@@ -35,3 +35,7 @@ Open the deployed GitHub Pages URL in Chrome on Android. Landscape orientation i
 
 ## Deploy
 Set repository Settings > Pages > Source to **GitHub Actions**. Pull requests run tests and build validation; pushes to `main` deploy after validation.
+
+
+## Opening menu
+The site opens on a title screen. Choose **New World** to enter the current exploration prototype. Settings and Credits are available from the menu; press **Escape** during play to pause, resume, or return to the title screen. Continue and persistent saving are not available until the SaveSystem is implemented.

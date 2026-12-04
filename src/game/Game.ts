@@ -33,6 +33,7 @@ export class Game {
   private readonly camera: CameraController;
   private wood = 0;
   private last = 0;
+  private running = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly status: HTMLElement) {
     const ctx = canvas.getContext('2d');
@@ -44,10 +45,22 @@ export class Game {
   }
 
   start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.last = 0;
     requestAnimationFrame(this.frame);
   }
 
+  pause(): void {
+    this.running = false;
+  }
+
+  resume(): void {
+    this.start();
+  }
+
   private frame = (now: number): void => {
+    if (!this.running) return;
     const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0);
     this.last = now;
     if (this.canvas.width !== window.innerWidth || this.canvas.height !== window.innerHeight) {

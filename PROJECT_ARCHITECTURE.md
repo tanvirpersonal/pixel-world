@@ -9,6 +9,7 @@ TypeScript, Vite, HTML5 Canvas 2D, Vitest. The game loop and world simulation ar
 - `src/player`, `src/camera` - player entity, movement, camera
 - `src/systems` - input, collision, saving, time
 - `src/audio` - background music playlist and playback controls; isolated from simulation/render loop
+- `src/ui` (DOM in `index.html` + `src/main.ts`) - title screen, main menu, settings, credits and pause overlays; gameplay starts only after an explicit New World action
 - `music/tracks` - bundled background music assets
 - `pixel-trees/` - deterministic pixel-art tree species, biome forests, sprite cache, wind-aware canvas renderer
 - `src/building`, `src/roads`, `src/territory`, `src/economy`, `src/npc`, `src/military`, `src/vehicles` - later phases

@@ -1,7 +1,16 @@
 # NEXT SESSION HANDOVER
 
 ## Current priority
-Verify the live GitHub Pages build and Android playability. The current main branch includes the startup music playlist; do not claim the live site is updated until the latest GitHub Actions deployment succeeds.
+Verify the title/menu flow, live GitHub Pages build and Android playability. Do not claim the live site is updated until the latest GitHub Actions deployment succeeds.
+
+## Opening/menu update
+- Site entry now displays a title screen instead of immediately starting the game.
+- New World enters the existing generated exploration world.
+- Settings and Credits open simple overlay panels.
+- Escape pauses; Resume returns to gameplay; Main Menu reloads the app to the title screen.
+- Continue is intentionally disabled and labelled coming soon because persistent world save/load does not exist yet.
+- Save is not offered as an active action until a real SaveSystem exists.
+- Test desktop/mobile layout and pause/resume after deployment.
 
 ## Latest music update
 - Opening theme: `music/tracks/opening-theme.mp3`.

@@ -23,6 +23,46 @@
         <button id="harvest-button" class="touch-button harvest-button" aria-label="Harvest">E<br/>HARVEST</button>
       </div>
     </div>
+
+    <main id="title-screen" class="screen-layer">
+      <div class="title-backdrop" aria-hidden="true"><span class="pixel-sun"></span><span class="pixel-hill hill-one"></span><span class="pixel-hill hill-two"></span><span class="pixel-tree tree-one"></span><span class="pixel-tree tree-two"></span><span class="pixel-tree tree-three"></span></div>
+      <section class="menu-card" aria-label="Main menu">
+        <p class="eyebrow">A WORLD THAT GROWS WITH YOU</p>
+        <h1>PIXEL <span>WORLD</span></h1>
+        <p class="menu-subtitle">Explore. Gather. Build your own story.</p>
+        <div class="menu-actions">
+          <button id="new-world" class="menu-primary">NEW WORLD <span>▶</span></button>
+          <button id="continue-world" class="menu-secondary" disabled>CONTINUE <small>COMING SOON</small></button>
+          <button id="open-settings" class="menu-secondary">SETTINGS</button>
+          <button id="open-credits" class="menu-secondary">CREDITS</button>
+        </div>
+        <p class="menu-footnote">EARLY ACCESS · VERSION 0.1</p>
+      </section>
+      <section id="settings-panel" class="menu-dialog" hidden>
+        <button class="dialog-close" data-close="settings" aria-label="Close settings">×</button>
+        <p class="eyebrow">PREFERENCES</p><h2>SETTINGS</h2>
+        <p>Background music</p><button id="settings-music" class="menu-secondary">♫ TOGGLE MUSIC</button>
+        <p class="dialog-note">More world and control settings will be added later.</p>
+      </section>
+      <section id="credits-panel" class="menu-dialog" hidden>
+        <button class="dialog-close" data-close="credits" aria-label="Close credits">×</button>
+        <p class="eyebrow">THE PEOPLE BEHIND THE WORLD</p><h2>CREDITS</h2>
+        <p><strong>PIXEL WORLD</strong><br/>An independent world exploration prototype.</p>
+        <p class="dialog-note">Created with TypeScript, Canvas and procedural pixel art.</p>
+      </section>
+    </main>
+
+    <div id="pause-screen" class="screen-layer pause-layer" hidden>
+      <section class="menu-card pause-card" aria-label="Pause menu">
+        <p class="eyebrow">TAKE A BREATHER</p><h2>GAME PAUSED</h2>
+        <div class="menu-actions">
+          <button id="resume-game" class="menu-primary">RESUME <span>▶</span></button>
+          <button id="pause-settings" class="menu-secondary">MUSIC SETTINGS</button>
+          <button id="return-title" class="menu-secondary">MAIN MENU</button>
+        </div>
+        <p class="menu-footnote">PROGRESS SAVING IS NOT AVAILABLE YET</p>
+      </section>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

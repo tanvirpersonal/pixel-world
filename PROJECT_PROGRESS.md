@@ -2,7 +2,16 @@
 
 Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
-**Current priority:** Verify the GitHub Pages deployment and Android playability. Keep music playback stable on desktop and mobile before expanding the soundtrack or starting new gameplay systems.
+**Current priority:** Verify the title/menu flow, GitHub Pages deployment and Android playability.
+
+## Opening and menu system (implemented; runtime verification pending)
+- [x] Landing on the site opens the title screen, not live gameplay.
+- [x] New World enters the existing exploration game.
+- [x] Settings and Credits panels.
+- [x] Escape pauses gameplay; Resume returns to play.
+- [x] Main Menu returns to the title screen by reloading the app.
+- [ ] Continue and Save remain disabled until persistent world saving exists.
+- [ ] Verify menu layout and controls on desktop and Android.
 
 ## Background music (implemented; runtime verification pending)
 - [x] Opening theme and Path Beyond the Canopy are included in the local soundtrack playlist.

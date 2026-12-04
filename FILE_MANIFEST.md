@@ -11,6 +11,13 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] NEXT_SESSION.md
 - [x] music/README.md - active soundtrack inventory and future music roadmap
 
+## Opening and menu
+- [x] index.html - title screen, main menu, settings, credits and pause overlay
+- [x] src/main.ts - menu navigation and game lifecycle wiring
+- [x] src/game/Game.ts - explicit start/pause/resume lifecycle
+- [ ] Continue and persistent SaveSystem (not implemented)
+- [ ] Verify menu and pause layouts on desktop and Android
+
 ## Audio
 - [x] src/audio/MusicController.ts - random playlist, next-track transition and autoplay fallback
 - [x] music/tracks/opening-theme.mp3
