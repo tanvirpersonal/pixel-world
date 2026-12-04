@@ -5,6 +5,7 @@ import { TERRAIN, Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
 import { findSpawn, generateWorld, hash2 } from '../world/WorldGenerator';
 import { createForest, createTreeCache, drawTrees } from '../../pixel-trees/src/index.js';
+import type { TreeInstance } from '../../pixel-trees/src/index.js';
 import { CONFIG } from './GameConfig';
 
 const T = CONFIG.tileSize;
@@ -87,7 +88,7 @@ export class Game {
   }
 
   /** Tiny deterministic leaf pixels drift around the crowns to keep the forest alive. */
-  private drawTreeMotes(trees: ReturnType<typeof this.forest.treesVisible>, time: number): void {
+  private drawTreeMotes(trees: TreeInstance[], time: number): void {
     const ctx = this.ctx;
     for (const tree of trees) {
       const chance = hash2(tree.x, tree.y, 91);
