@@ -5,7 +5,7 @@ Verify the title/menu flow, live GitHub Pages build and Android playability. Do 
 
 ## Opening/menu update
 - Site entry now displays a title screen instead of immediately starting the game.
-- New World enters the existing generated exploration world.
+- New World generates a fresh random seed and enters exploration.
 - Settings and Credits open simple overlay panels.
 - Escape pauses; Resume returns to gameplay; Main Menu reloads the app to the title screen.
 - Continue is intentionally disabled and labelled coming soon because persistent world save/load does not exist yet.

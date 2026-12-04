@@ -6,7 +6,7 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
 ## Opening and menu system (implemented; runtime verification pending)
 - [x] Landing on the site opens the title screen, not live gameplay.
-- [x] New World enters the existing exploration game.
+- [x] New World creates a fresh random seed and enters the exploration game.
 - [x] Settings and Credits panels.
 - [x] Escape pauses gameplay; Resume returns to play.
 - [x] Main Menu returns to the title screen by reloading the app.

@@ -15,18 +15,9 @@ const BIOME_REGION_TILES = 20;
 
 export class Game {
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly map: TileMap = generateWorld(CONFIG.mapWidth, CONFIG.mapHeight, CONFIG.seed);
-  private readonly forests: Forest[] = FOREST_BIOMES.map((biome, index) =>
-    createForest(
-      { seed: CONFIG.seed + (index + 1) * 7919, biome, density: 'normal', variants: 8 },
-      {
-        canPlace: (tree) => {
-          const tx = Math.floor(tree.x / T), ty = Math.floor(tree.y / T);
-          return this.map.get(tx, ty) === Terrain.Forest && this.biomeAt(tx, ty) === biome;
-        },
-      },
-    ),
-  );
+  private readonly map: TileMap;
+  private readonly forests: Forest[];
+  private readonly seed: number;
   private readonly treeCache = createTreeCache({ maxEntries: 512 });
   private readonly input = new InputManager(window);
   private readonly player: Player;
@@ -35,10 +26,23 @@ export class Game {
   private last = 0;
   private running = false;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly status: HTMLElement) {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly status: HTMLElement, seed = CONFIG.seed) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not supported by this browser');
     this.ctx = ctx;
+    this.seed = seed;
+    this.map = generateWorld(CONFIG.mapWidth, CONFIG.mapHeight, this.seed);
+    this.forests = FOREST_BIOMES.map((biome, index) =>
+      createForest(
+        { seed: this.seed + (index + 1) * 7919, biome, density: 'normal', variants: 8 },
+        {
+          canPlace: (tree) => {
+            const tx = Math.floor(tree.x / T), ty = Math.floor(tree.y / T);
+            return this.map.get(tx, ty) === Terrain.Forest && this.biomeAt(tx, ty) === biome;
+          },
+        },
+      ),
+    );
     const spawn = findSpawn(this.map);
     this.player = new Player((spawn.x + 0.5) * T, (spawn.y + 0.5) * T);
     this.camera = new CameraController(this.player.box.x, this.player.box.y);
@@ -78,7 +82,7 @@ export class Game {
   private biomeAt(tileX: number, tileY: number): Biome {
     const gx = Math.floor(tileX / BIOME_REGION_TILES);
     const gy = Math.floor(tileY / BIOME_REGION_TILES);
-    const roll = hash2(gx, gy, CONFIG.seed + 505);
+    const roll = hash2(gx, gy, this.seed + 505);
     if (roll < 0.18) return 'conifer';
     if (roll < 0.38) return 'birchwood';
     if (roll < 0.57) return 'riverside';

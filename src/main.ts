@@ -11,7 +11,8 @@ const creditsPanel = document.getElementById('credits-panel')!;
 const gameCanvas = document.getElementById('game')!;
 
 try {
-  const game = new Game(gameCanvas as HTMLCanvasElement, status);
+  const worldSeed = Math.floor(Math.random() * 2_147_483_647);
+  const game = new Game(gameCanvas as HTMLCanvasElement, status, worldSeed);
   const music = new MusicController(musicButton);
   void music.start();
 

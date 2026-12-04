@@ -45,5 +45,5 @@
 - 2026-12-05: Merged PR #5 to main as 9f57cce. Organized the opening soundtrack under music/tracks and added startup playback with an autoplay fallback.
 - 2026-12-05: Added Path Beyond the Canopy to music/tracks and changed startup music to choose a random track on each page load, then play a random next track at each track end without immediate repeats. Browser autoplay and live-site playback still require verification.
 
-- 2026-12-05: Added a title screen and main-menu flow. Opening the site now shows the menu instead of starting gameplay; New World starts the existing exploration world.
+- 2026-12-05: Added a title screen and main-menu flow. Opening the site now shows the menu instead of starting gameplay; New World creates a fresh random world seed and starts exploration.
 - 2026-12-05: Added Settings and Credits panels, Escape-to-pause, Resume and Main Menu return. Continue and Save remain clearly disabled/unavailable until a real SaveSystem exists.
