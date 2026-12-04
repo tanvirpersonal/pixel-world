@@ -4,7 +4,7 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
 **Current phase:** 0 - documentation, then Phase A (core gameplay)
 
-**Latest completed task:** Camera follow, bounds and smooth zoom added
+**Latest completed task:** Stylesheet added
 
 ## Milestones
 - [ ] Phase A: core gameplay

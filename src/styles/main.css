@@ -1,0 +1,8 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; }
+canvas { display: block; image-rendering: pixelated; }
+.panel {
+  position: fixed; padding: 8px 12px; color: #f4ecd8; background: rgba(18, 22, 40, 0.85);
+  border: 2px solid #c9a24b; font: 13px/1.4 ui-monospace, monospace; pointer-events: none;
+}
+#status { top: 10px; left: 10px; }
+#help { bottom: 10px; left: 10px; }

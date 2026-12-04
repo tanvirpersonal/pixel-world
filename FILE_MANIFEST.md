@@ -18,8 +18,9 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] package.json
 - [x] tsconfig.json
 - [ ] vite.config.ts
+- [ ] src/vite-env.d.ts
 - [ ] index.html
-- [ ] src/styles/main.css
+- [x] src/styles/main.css
 
 ## Core gameplay (Phase A)
 - [x] src/game/GameConfig.ts
