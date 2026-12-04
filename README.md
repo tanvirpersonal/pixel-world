@@ -20,3 +20,6 @@ npm test           # unit tests
 npm run typecheck
 npm run build      # production build
 ```
+
+## Play online (GitHub Pages)
+In the repository, set Settings > Pages > Source to **GitHub Actions**. Every push to `main` then builds and deploys the game. Serving the source folder directly does not work (404 for `main.ts`).

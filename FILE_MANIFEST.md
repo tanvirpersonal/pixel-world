@@ -18,6 +18,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] package.json
 - [x] tsconfig.json
 - [x] vite.config.ts
+- [x] .github/workflows/deploy.yml - build and deploy to GitHub Pages
 - [x] src/vite-env.d.ts
 - [x] index.html
 - [x] src/styles/main.css

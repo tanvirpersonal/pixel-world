@@ -24,6 +24,7 @@ src/player/PlayerInventory.ts
 Add an inventory (wood, stone), then an E-key interaction in Game.ts: harvest the facing forest or mountain tile into the inventory and show counts in the status panel. This completes Phase A and provides building costs for Phase B.
 
 ## Known Bugs
+User saw a 404 for main.ts. Deploy workflow added; needs Pages source set to GitHub Actions and the live site confirmed.
 None found. Limitations: fixed seed, no saving, no touch controls.
 
 ## Tests
