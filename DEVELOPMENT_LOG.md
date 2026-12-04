@@ -24,3 +24,4 @@
 - 2026-12-05: Entry point added
 - 2026-12-05: CSS type declaration added
 - 2026-12-05: index.html added; game is playable
+- 2026-12-05: Vite config with relative base added

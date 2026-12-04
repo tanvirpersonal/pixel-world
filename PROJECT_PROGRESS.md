@@ -4,7 +4,7 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
 **Current phase:** 0 - documentation, then Phase A (core gameplay)
 
-**Latest completed task:** index.html added; game is playable
+**Latest completed task:** Vite config with relative base added
 
 ## Milestones
 - [ ] Phase A: core gameplay
