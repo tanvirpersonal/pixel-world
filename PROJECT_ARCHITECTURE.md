@@ -6,6 +6,7 @@ TypeScript, Vite, HTML5 Canvas 2D, Vitest. The game loop and world simulation ar
 ## Modules
 - `src/game` - config, state, loop, orchestration
 - `src/world` - terrain definitions, tile map, seeded generation
+- `src/rendering` - isometric projection, terrain atlas, terrain and water renderers
 - `src/player`, `src/camera` - player entity, movement, camera
 - `src/systems` - input, collision, saving, time
 - `pixel-trees/` - deterministic pixel-art tree species, biome forests, sprite cache, wind-aware canvas renderer
@@ -16,12 +17,22 @@ TypeScript, Vite, HTML5 Canvas 2D, Vitest. The game loop and world simulation ar
 ## Design rules
 - Simulation logic is pure and testable; DOM and canvas access stay in the game, input and UI layers.
 - World generation and forest placement are deterministic from a seed, so saves store the seed plus changes.
-- World units are pixels; tiles are 16 px.
-- Five deterministic macro-biomes select distinct forest generators; each generator only places trees on matching forest terrain.
+- Logical map coordinates remain grid-based; rendering projection is a separate concern.
+- Terrain material visuals are separate from walkability/collision properties.
+- Generated textures must be deterministic and cached; do not generate texture noise in the per-frame tile loop.
+- Visible terrain and animated overlays are camera-culled.
 - Tree removal is recorded by the owning forest; harvesting rewards wood according to tree size.
 
 ## Rendering
-Draw only tiles and trees inside the camera view. Tree sprites are cached and depth-sorted with the player so the player can correctly pass in front of or behind trees. Visible tree sprites are prewarmed with a small time budget. A low-amplitude deterministic wind rotates each tree sprite around its trunk base; drifting leaf motes and water highlights add ambient motion.
+The current renderer is Cartesian square-tile Canvas rendering. The approved next renderer is isometric diamond-tile rendering.
+
+For tile width `W`, tile height `H`, and grid coordinate `(x, y)`:
+- `screenX = originX + (x - y) * W / 2`
+- `screenY = originY + (x + y) * H / 2`
+
+The projection layer must provide inverse screen-to-grid mapping and a shared depth key. Terrain, player and tree anchors must use one projection and consistent back-to-front ordering. Keep simulation and collision in logical grid/world coordinates.
+
+Terrain rendering will use a deterministic cached procedural pixel atlas, neighbor-aware material transitions and shoreline masks. Water animation will be a lightweight time-based overlay limited to visible water tiles. Static texture layers remain cached.
 
 ## Data flow
-Input -> systems update state -> renderer reads state -> HUD reflects state.
+Input -> systems update logical world state -> projection maps world objects to screen -> renderers draw terrain, trees and player -> HUD reflects state.
