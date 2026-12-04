@@ -29,3 +29,4 @@
 - 2026-12-05: Progress updated
 - 2026-12-05: Session handover updated
 - 2026-12-05: Added GitHub Pages deploy workflow to fix 404 for main.ts when source was served directly (deployment not yet confirmed)
+- 2026-12-05: Integrated the local pixel-trees engine into Game.ts: seeded mixed-biome forests are placed only on forest terrain, tree sprites are cached and depth-sorted with the player, and ambient leaf pixels add subtle motion.
