@@ -23,7 +23,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 
 ## Core gameplay (Phase A)
 - [x] src/game/GameConfig.ts
-- [ ] src/world/Terrain.ts
+- [x] src/world/Terrain.ts
 - [ ] src/world/TileMap.ts
 - [ ] src/world/WorldGenerator.ts
 - [ ] src/systems/CollisionSystem.ts

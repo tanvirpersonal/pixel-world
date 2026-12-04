@@ -11,3 +11,4 @@
 - 2026-12-05: package.json and lockfile added; dependencies installed
 - 2026-12-05: Strict TypeScript config added
 - 2026-12-05: Game configuration added
+- 2026-12-05: Terrain types added
