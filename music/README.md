@@ -1,14 +1,17 @@
 # Pixel World Music
 
-This directory contains the game's music assets and the soundtrack roadmap.
+This directory contains the background music assets and the soundtrack roadmap.
 
-## Current track
+## Active tracks
 
-| Role | File | Status |
+| Track | File | Playback role |
 | --- | --- | --- |
-| Opening / main-world background theme | `tracks/opening-theme.mp3` | Active at game startup |
+| Opening theme | `tracks/opening-theme.mp3` | Main-world exploration |
+| Path Beyond the Canopy | `tracks/path-beyond-the-canopy.mp3` | Main-world exploration |
 
-The opening theme starts automatically when the browser permits autoplay. Browsers commonly block unrequested audio; in that case, use the **♫ Tap to start music** control in the top-right corner. Playback loops continuously at a restrained default volume (35%).
+Both tracks are active in the startup playlist. On every page load, the controller chooses a random first track. When a track ends, it chooses the next track randomly without immediately repeating the previous one. The playlist reshuffles after each complete pass.
+
+The browser is asked to start playback automatically. Browsers may block autoplay until the player taps the **♫ Tap to start music** button. Default volume is 35%; the button toggles music on and off.
 
 ## Directory structure
 
@@ -16,16 +19,17 @@ The opening theme starts automatically when the browser permits autoplay. Browse
 music/
 ├── README.md
 └── tracks/
-    └── opening-theme.mp3
+    ├── opening-theme.mp3
+    └── path-beyond-the-canopy.mp3
 ```
 
 Keep audio files in `tracks/`. Use descriptive, lowercase, hyphen-separated names. Do not commit temporary exports, empty placeholder files, or duplicate names such as `(1)`.
 
 ## Future soundtrack plan
 
-These are planned slots, not implemented or available tracks yet. Add them one at a time and update this README when an actual file is committed.
+These are planned slots, not implemented or available tracks until an audio file is added and listed above.
 
-| Planned track | Intended use | Priority |
+| Planned track | Intended use | Status |
 | --- | --- | --- |
 | Main world / opening | Default exploration and peaceful world | Active |
 | Forest | Dense woodland and wildlife | Future |
@@ -44,19 +48,19 @@ These are planned slots, not implemented or available tracks yet. Add them one a
 ## Planned music system
 
 1. Keep music playback separate from the world simulation and rendering loop.
-2. Provide a small music controller with play, pause, volume and mute controls.
+2. Provide play, pause, volume and mute controls.
 3. Respect browser autoplay rules and always provide a visible user-gesture fallback.
 4. Later select tracks from game state (biome, time of day, settlement, travel and combat).
 5. Crossfade between tracks rather than abruptly cutting audio.
 6. Keep environmental sound effects in a separate audio category from background music.
-7. Support mobile browsers, reduced-motion/accessibility preferences where applicable, and persisted user volume settings only after a settings system exists.
+7. Support mobile browsers and persist user volume settings only after a settings system exists.
 8. Avoid restarting a track during ordinary frame updates; music state changes should be event-driven.
 9. Use properly licensed or original music and record source/licensing details for every added asset.
 
 ## Asset and performance guidelines
 
 - Prefer compressed OGG/MP3 delivery formats and retain high-quality source masters outside the runtime bundle when practical.
-- Keep filenames stable because the game imports the opening track by path.
+- Keep filenames stable because the game imports tracks by path.
 - Preload only the active or next likely track; do not eagerly load the entire future soundtrack.
 - Verify track duration, loop seam, loudness and licensing before release.
 - Do not claim a planned track is implemented until its audio file and playback behavior are present and tested.

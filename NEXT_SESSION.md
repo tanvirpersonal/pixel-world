@@ -1,9 +1,18 @@
 # NEXT SESSION HANDOVER
 
-## Current priority: Android playability
-Android touch controls are merged into `main`. Do not start new gameplay systems until the GitHub Pages deployment succeeds and the user tests the game on a real Android phone.
+## Current priority
+Verify the live GitHub Pages build and Android playability. The current main branch includes the startup music playlist; do not claim the live site is updated until the latest GitHub Actions deployment succeeds.
 
-## Added
+## Latest music update
+- Opening theme: `music/tracks/opening-theme.mp3`.
+- Path Beyond the Canopy: `music/tracks/path-beyond-the-canopy.mp3`.
+- On page load, a shuffled playlist chooses a random first track.
+- When a track ends, the next random track starts; immediate repeats are avoided, including when a shuffled cycle restarts.
+- Music control toggles play/pause; if browser autoplay is blocked, the user must tap the control.
+- Default volume: 35%.
+- Runtime playback, track transition and Android Chrome behavior still need verification.
+
+## Android playability
 - Responsive viewport and full-screen canvas.
 - Left-side virtual joystick.
 - Hold-to-run button.
@@ -14,22 +23,23 @@ Android touch controls are merged into `main`. Do not start new gameplay systems
 
 ## Deployment status
 - PR #3 merged as `c1867b4`.
-- Validation passed: tests, TypeScript typecheck and production build.
-- Initial Pages deploy failed because deploy-pages could not find the uploaded artifact; retry then found duplicate `github-pages` artifacts.
-- Workflow updated in commit `3ca644d` to use a unique artifact name based on `github.run_id` and `github.run_attempt` for both upload and deploy.
-- Fresh deployment after the workflow fix is still pending verification. Check GitHub Actions before telling the user the site is live.
+- Pages artifact naming fix committed as `3ca644d`.
+- PR #5 merged as `9f57cce` to add the opening music controller.
+- A new music playlist update is being committed directly to `main`; check GitHub Actions for a fresh validation and deployment run.
+- Confirm both validation and deployment jobs succeed before telling the user the live app is updated.
 
 ## Verify
 1. Check the latest `Validate and Deploy` workflow run on `main`.
-2. Confirm both validation and deployment jobs succeed.
-3. Open the deployed Pages URL on a real Android phone.
-4. Test movement in all directions, diagonal movement, running, harvesting, zoom and screen resize/orientation changes.
-5. Tune joystick size and button positions based on real device testing.
+2. Confirm validation and deployment jobs succeed.
+3. Open the deployed Pages URL on Android Chrome and desktop.
+4. Test random initial track selection, end-of-track transition, no immediate repeat, play/pause and autoplay fallback.
+5. Test movement, running, harvesting, zoom and orientation changes on a real phone.
 
-## Next after mobile validation
-Add PWA install/offline support if useful, then tree collision, inventory persistence and regrowth. Continue to defer buildings/economy until Android controls feel good.
+## Next after verification
+Add PWA install/offline support if useful, then tree collision, inventory persistence and regrowth. Expand biome-specific music only after the playlist works reliably.
 
 ## Known limitations
+- Browser autoplay may require a user gesture.
 - Real Android testing has not been performed by the assistant.
 - No PWA manifest or service worker yet.
 - Tree collision and save/load remain pending.

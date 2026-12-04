@@ -2,7 +2,7 @@
 
 A browser-based 2D pixel-art open-world city-building and territory conquest game.
 
-**Status:** playable exploration prototype with Android touch controls. Open the GitHub Pages game on an Android phone in Chrome. Use the left virtual joystick to move, RUN to sprint, E / HARVEST to gather wood, and + / − to zoom. Desktop keyboard controls remain available.
+**Status:** playable exploration prototype with Android touch controls and a two-track randomized background music playlist. Open the GitHub Pages game on an Android phone in Chrome. Use the left virtual joystick to move, RUN to sprint, E / HARVEST to gather wood, and + / − to zoom. Desktop keyboard controls remain available.
 
 ## Current features
 - Seeded procedural world and terrain.
@@ -11,12 +11,13 @@ A browser-based 2D pixel-art open-world city-building and territory conquest gam
 - Wind sway, drifting leaf motes and water highlights.
 - Face a nearby tree and press E / HARVEST to collect wood; larger trees yield more.
 - Responsive full-screen canvas and mobile touch controls with safe-area support.
+- Background music randomly selects a track on startup and advances to another random track when the current one ends. Browser autoplay restrictions are handled with a visible tap-to-start control.
 
 ## Concept
 Explore a large world, found settlements, build roads and cities, manage resources and citizens, expand borders, raise an army and conquer rival factions.
 
 ## Planned features
-Building and roads, economy, NPCs, territory, military, vehicles, save/load, tree collision and regrowth.
+Building and roads, economy, NPCs, territory, military, vehicles, save/load, tree collision and regrowth, plus biome-specific soundtrack tracks.
 
 ## Install and run
 Requires Node.js 20+.

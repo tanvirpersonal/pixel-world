@@ -41,4 +41,6 @@
 - 2026-12-05: Added Android play instructions. PR #3 opened; CI and real-device testing pending.
 - 2026-12-05: PR #3 merged to main as c1867b4. Tests, typecheck and production build passed; Pages deploy failed because deploy-pages could not resolve the uploaded artifact.
 - 2026-12-05: Retried deployment; GitHub then reported multiple artifacts named github-pages in the same workflow run.
-- 2026-12-05: Fixed Pages artifact ambiguity by naming artifacts with github.run_id and github.run_attempt and passing the exact same name to deploy-pages. Commit: 3ca644d. Fresh deployment validation pending.
+- 2026-12-05: Fixed Pages artifact ambiguity by naming artifacts with github.run_id and github.run_attempt and passing the exact same name to deploy-pages. Commit: 3ca644d. Fresh deployment validation pending verification.
+- 2026-12-05: Merged PR #5 to main as 9f57cce. Organized the opening soundtrack under music/tracks and added startup playback with an autoplay fallback.
+- 2026-12-05: Added Path Beyond the Canopy to music/tracks and changed startup music to choose a random track on each page load, then play a random next track at each track end without immediate repeats. Browser autoplay and live-site playback still require verification.

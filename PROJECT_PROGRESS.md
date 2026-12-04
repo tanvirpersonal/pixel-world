@@ -2,16 +2,26 @@
 
 Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
-**Current priority:** Android playability first. Do not move on to economy, buildings or other planned systems until Android controls and mobile rendering are validated on a real phone.
+**Current priority:** Verify the GitHub Pages deployment and Android playability. Keep music playback stable on desktop and mobile before expanding the soundtrack or starting new gameplay systems.
 
-## Android playability upgrade (in progress)
+## Background music (implemented; runtime verification pending)
+- [x] Opening theme and Path Beyond the Canopy are included in the local soundtrack playlist.
+- [x] Random first track selected on each page load.
+- [x] Random next track selected after the current track ends.
+- [x] Avoid immediate repeats between tracks and when reshuffling.
+- [x] Visible play/pause control and autoplay-blocked tap fallback.
+- [ ] Verify both tracks load and play on the deployed web app.
+- [ ] Verify next-track behavior after a track ends.
+- [ ] Verify autoplay fallback on Android Chrome.
+
+## Android playability upgrade
 - [x] Responsive viewport and full-screen canvas sizing.
 - [x] Virtual joystick for movement.
 - [x] Hold-to-run touch button.
 - [x] E / HARVEST touch action.
 - [x] Touch zoom in/out buttons.
 - [x] Safe-area spacing and touch gesture suppression.
-- [ ] GitHub Actions validation on this branch.
+- [ ] Fresh GitHub Actions validation and deployment after music update.
 - [ ] Real Android Chrome playtest and control tuning.
 - [ ] Verify landscape and portrait layouts on phone.
 - [ ] Add PWA manifest/service worker only after browser playability is stable.
@@ -22,6 +32,6 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 - Facing-tree harvesting with size-based wood reward.
 
 ## Known limitations
-- Android touch changes are committed to `android-touch-controls`; not yet merged to main.
+- Browser autoplay can be blocked until the user taps the music control.
+- Real Android device performance and music playback have not yet been verified.
 - Tree collision and save/load are not implemented.
-- Mobile performance has not yet been measured on a real Android device.

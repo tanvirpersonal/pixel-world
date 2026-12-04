@@ -9,6 +9,13 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] PROJECT_PROGRESS.md
 - [x] DEVELOPMENT_LOG.md
 - [x] NEXT_SESSION.md
+- [x] music/README.md - active soundtrack inventory and future music roadmap
+
+## Audio
+- [x] src/audio/MusicController.ts - random playlist, next-track transition and autoplay fallback
+- [x] music/tracks/opening-theme.mp3
+- [x] music/tracks/path-beyond-the-canopy.mp3
+- [ ] Runtime playback and transition verification on desktop and Android Chrome
 
 ## Android mobile support
 - [x] index.html - mobile viewport and touch-control markup
@@ -38,7 +45,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 ## Tests and build
 - [x] tests/world/WorldGenerator.test.ts
 - [x] tests/player/PlayerMovement.test.ts
-- [~] npm test, typecheck and production build - Android PR validation running
+- [~] npm test, typecheck and production build - run after the playlist update
 
 ## Planned gameplay systems
 - [ ] Player inventory persistence and SaveSystem

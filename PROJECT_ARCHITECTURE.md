@@ -8,6 +8,8 @@ TypeScript, Vite, HTML5 Canvas 2D, Vitest. The game loop and world simulation ar
 - `src/world` - terrain definitions, tile map, seeded generation
 - `src/player`, `src/camera` - player entity, movement, camera
 - `src/systems` - input, collision, saving, time
+- `src/audio` - background music playlist and playback controls; isolated from simulation/render loop
+- `music/tracks` - bundled background music assets
 - `pixel-trees/` - deterministic pixel-art tree species, biome forests, sprite cache, wind-aware canvas renderer
 - `src/building`, `src/roads`, `src/territory`, `src/economy`, `src/npc`, `src/military`, `src/vehicles` - later phases
 - `src/ui` - HUD and menus (DOM over the canvas)
@@ -19,9 +21,11 @@ TypeScript, Vite, HTML5 Canvas 2D, Vitest. The game loop and world simulation ar
 - World units are pixels; tiles are 16 px.
 - Five deterministic macro-biomes select distinct forest generators; each generator only places trees on matching forest terrain.
 - Tree removal is recorded by the owning forest; harvesting rewards wood according to tree size.
+- Music playback is event-driven and must never run inside the world update/render loop.
+- The music controller selects a random first track per page load and advances to a random different track when playback ends.
 
 ## Rendering
 Draw only tiles and trees inside the camera view. Tree sprites are cached and depth-sorted with the player so the player can correctly pass in front of or behind trees. Visible tree sprites are prewarmed with a small time budget. A low-amplitude deterministic wind rotates each tree sprite around its trunk base; drifting leaf motes and water highlights add ambient motion.
 
 ## Data flow
-Input -> systems update state -> renderer reads state -> HUD reflects state.
+Input -> systems update state -> renderer reads state -> HUD reflects state. Audio playback runs independently from this frame loop.
