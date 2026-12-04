@@ -12,7 +12,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [ ] docs/GAME_DESIGN.md
 - [ ] docs/CONTROLS.md
 - [ ] docs/TECHNICAL_NOTES.md
-its 1.38  am, i added a new file nam epixels trees, that may handel tree engine in this game, you will use it as foundationof biom tree engine in the game, and must add some piexel motion to feel the game 
+....................admin note;(5 december)its 1.38  am, i added a new file nam epixels trees, that may handel tree engine in this game, you will use it as foundationof biom tree engine in the game, and must add some piexel motion to feel the game 
 ## Configuration
 - [x] .gitignore
 - [x] package.json
