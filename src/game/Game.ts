@@ -4,13 +4,24 @@ import { InputManager } from '../systems/InputManager';
 import { TERRAIN, Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
 import { findSpawn, generateWorld, hash2 } from '../world/WorldGenerator';
+import { createForest, createTreeCache, drawTrees } from '../../pixel-trees/src/index.js';
+import type { TreeInstance } from '../../pixel-trees/src/index.js';
 import { CONFIG } from './GameConfig';
 
 const T = CONFIG.tileSize;
+const TREE_SEASON = 'summer' as const;
 
 export class Game {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly map: TileMap = generateWorld(CONFIG.mapWidth, CONFIG.mapHeight, CONFIG.seed);
+  private readonly forest = createForest(
+    { seed: CONFIG.seed, biome: 'mixed', density: 'normal', variants: 8 },
+    {
+      // The tree engine uses world pixels; keep trunks on generated forest tiles.
+      canPlace: (tree) => this.map.get(Math.floor(tree.x / T), Math.floor(tree.y / T)) === Terrain.Forest,
+    },
+  );
+  private readonly treeCache = createTreeCache({ maxEntries: 384 });
   private readonly input = new InputManager(window);
   private readonly player: Player;
   private readonly camera: CameraController;
@@ -52,13 +63,42 @@ export class Game {
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(z, 0, 0, z, Math.round(canvas.width / 2 - camera.x * z), Math.round(canvas.height / 2 - camera.y * z));
     const hw = canvas.width / z / 2, hh = canvas.height / z / 2;
-    const x0 = Math.max(0, Math.floor((camera.x - hw) / T) - 1), x1 = Math.min(this.map.width - 1, Math.ceil((camera.x + hw) / T) + 1);
-    const y0 = Math.max(0, Math.floor((camera.y - hh) / T) - 1), y1 = Math.min(this.map.height - 1, Math.ceil((camera.y + hh) / T) + 1);
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.drawTile(x, y, time);
-    this.player.draw(ctx);
+    const view = { x: camera.x - hw, y: camera.y - hh, width: hw * 2, height: hh * 2 };
+    const x0 = Math.max(0, Math.floor(view.x / T) - 1), x1 = Math.min(this.map.width - 1, Math.ceil((view.x + view.width) / T) + 1);
+    const y0 = Math.max(0, Math.floor(view.y / T) - 1), y1 = Math.min(this.map.height - 1, Math.ceil((view.y + view.height) / T) + 1);
+
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) this.drawTile(x, y, time);
+    }
+
+    const visibleTrees = this.forest.treesVisible(view);
+    this.treeCache.prewarm(visibleTrees, TREE_SEASON, 2);
+    drawTrees(ctx, visibleTrees, {
+      cache: this.treeCache,
+      season: TREE_SEASON,
+      camera: { x: 0, y: 0 },
+      focus: { x: this.player.box.x, y: this.player.box.y },
+      entities: [{ y: this.player.box.y, draw: () => this.player.draw(ctx) }],
+    });
+    this.drawTreeMotes(visibleTrees, time);
+
     const tx = Math.floor(this.player.box.x / T), ty = Math.floor(this.player.box.y / T);
     const text = `${TERRAIN[this.map.get(tx, ty)].name} (${tx}, ${ty})`;
     if (this.status.textContent !== text) this.status.textContent = text;
+  }
+
+  /** Tiny deterministic leaf pixels drift around the crowns to keep the forest alive. */
+  private drawTreeMotes(trees: TreeInstance[], time: number): void {
+    const ctx = this.ctx;
+    for (const tree of trees) {
+      const chance = hash2(tree.x, tree.y, 91);
+      if (chance > 0.18) continue;
+      const phase = hash2(tree.x, tree.y, 92) * Math.PI * 2;
+      const x = Math.round(tree.x + Math.sin(time * 0.75 + phase) * 10);
+      const y = Math.round(tree.y - 27 + Math.cos(time * 0.9 + phase) * 4);
+      ctx.fillStyle = chance > 0.09 ? '#c6d978' : '#e3c879';
+      ctx.fillRect(x, y, 2, 1);
+    }
   }
 
   private drawTile(x: number, y: number, time: number): void {
@@ -72,8 +112,10 @@ export class Game {
       const drift = Math.floor((time * 4 + a) % 10);
       ctx.fillRect(px + drift, py + 2 + b, 5, 1);
     } else if (t === Terrain.Forest) {
-      ctx.fillStyle = '#5a3825'; ctx.fillRect(px + 7, py + 10, 2, 4);
-      ctx.fillStyle = info.detail; ctx.fillRect(px + 3, py + 6, 10, 5); ctx.fillRect(px + 5, py + 2, 6, 4);
+      // The pixel-trees engine renders the actual forest canopy and trunks.
+      ctx.fillStyle = '#315d2c';
+      const shimmer = Math.floor((Math.sin(time * 1.4 + a) + 1) * 1.5);
+      ctx.fillRect(px + 2 + (a % 5), py + 3 + shimmer, 1, 1);
     } else if (t === Terrain.Mountain) {
       ctx.fillStyle = '#55535b'; ctx.fillRect(px + 2, py + 10, 12, 4); ctx.fillRect(px + 4, py + 6, 8, 4);
       ctx.fillStyle = info.detail; ctx.fillRect(px + 6, py + 3, 4, 3);

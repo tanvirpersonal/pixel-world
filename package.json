@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run && npm --prefix pixel-trees test"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
