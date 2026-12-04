@@ -44,3 +44,5 @@
 - 2026-12-05: Fixed Pages artifact ambiguity by naming artifacts with github.run_id and github.run_attempt and passing the exact same name to deploy-pages. Commit: 3ca644d. Fresh deployment validation pending.
 - 2026-12-05: Created branch visual/isometric-world-engine from main after approval of detailed pixel-art, isometric camera and animated-water direction.
 - 2026-12-05: Audited the current renderer: square Cartesian tiles, six coarse terrain types, and no dedicated material atlas or shoreline system. Documented the implementation phases in VISUAL_WORLD_ENGINE_PLAN.md.
+- 2026-12-05: Added WORLD_SIMULATION_ENGINE_PLAN.md to define the long-term autonomous living-world vision, planned engine responsibilities, shared contracts, dependencies, development order and mandatory AI-agent workflow.
+- 2026-12-05: Updated root README, architecture, progress, file manifest and session handover. Set the standalone Soil Texture Engine as the immediate next task; no simulation engine implementations were added in this documentation-only change.
