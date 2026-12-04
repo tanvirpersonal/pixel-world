@@ -16,3 +16,4 @@
 - 2026-12-05: Seeded world generator added; tests pass
 - 2026-12-05: Collision system added
 - 2026-12-05: Collision-aware movement added; tests pass
+- 2026-12-05: Keyboard and wheel input added

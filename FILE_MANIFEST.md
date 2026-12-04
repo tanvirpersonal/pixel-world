@@ -27,7 +27,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/world/TileMap.ts
 - [x] src/world/WorldGenerator.ts
 - [x] src/systems/CollisionSystem.ts
-- [ ] src/systems/InputManager.ts
+- [x] src/systems/InputManager.ts
 - [x] src/player/PlayerMovement.ts
 - [ ] src/player/Player.ts
 - [ ] src/camera/CameraController.ts
