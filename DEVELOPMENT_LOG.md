@@ -8,3 +8,4 @@
 - 2026-12-05: Development log started
 - 2026-12-05: Session handover added
 - 2026-12-05: gitignore added
+- 2026-12-05: package.json and lockfile added; dependencies installed

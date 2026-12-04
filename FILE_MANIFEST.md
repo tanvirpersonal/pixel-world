@@ -15,7 +15,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 
 ## Configuration
 - [x] .gitignore
-- [ ] package.json
+- [x] package.json
 - [ ] tsconfig.json
 - [ ] vite.config.ts
 - [ ] index.html
