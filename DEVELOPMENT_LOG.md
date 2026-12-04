@@ -39,3 +39,6 @@
 - 2026-12-05: Added virtual joystick, hold-to-run, E/HARVEST action and touch zoom controls.
 - 2026-12-05: Retained keyboard and mouse controls for desktop.
 - 2026-12-05: Added Android play instructions. PR #3 opened; CI and real-device testing pending.
+- 2026-12-05: PR #3 merged to main as c1867b4. Tests, typecheck and production build passed; Pages deploy failed because deploy-pages could not resolve the uploaded artifact.
+- 2026-12-05: Retried deployment; GitHub then reported multiple artifacts named github-pages in the same workflow run.
+- 2026-12-05: Fixed Pages artifact ambiguity by naming artifacts with github.run_id and github.run_attempt and passing the exact same name to deploy-pages. Commit: 3ca644d. Fresh deployment validation pending.
