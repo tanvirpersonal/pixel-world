@@ -4,7 +4,7 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
 **Current phase:** 0 - documentation, then Phase A (core gameplay)
 
-**Latest completed task:** Tile map with bounds handling added
+**Latest completed task:** Seeded world generator added; tests pass
 
 ## Milestones
 - [ ] Phase A: core gameplay

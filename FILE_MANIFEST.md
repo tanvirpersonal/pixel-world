@@ -25,7 +25,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/game/GameConfig.ts
 - [x] src/world/Terrain.ts
 - [x] src/world/TileMap.ts
-- [ ] src/world/WorldGenerator.ts
+- [x] src/world/WorldGenerator.ts
 - [ ] src/systems/CollisionSystem.ts
 - [ ] src/systems/InputManager.ts
 - [ ] src/player/PlayerMovement.ts
@@ -43,7 +43,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [ ] src/world/BiomeGenerator.ts
 
 ## Tests
-- [ ] tests/world/WorldGenerator.test.ts
+- [x] tests/world/WorldGenerator.test.ts
 - [ ] tests/player/PlayerMovement.test.ts
 
 ## Building and roads

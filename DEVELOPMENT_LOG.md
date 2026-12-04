@@ -13,3 +13,4 @@
 - 2026-12-05: Game configuration added
 - 2026-12-05: Terrain types added
 - 2026-12-05: Tile map with bounds handling added
+- 2026-12-05: Seeded world generator added; tests pass
