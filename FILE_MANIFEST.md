@@ -7,7 +7,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] PROJECT_ARCHITECTURE.md - technical design
 - [x] FILE_MANIFEST.md - this checklist
 - [x] PROJECT_PROGRESS.md - milestones
-- [ ] DEVELOPMENT_LOG.md - history
+- [x] DEVELOPMENT_LOG.md - history
 - [ ] NEXT_SESSION.md - handover
 - [ ] docs/GAME_DESIGN.md
 - [ ] docs/CONTROLS.md

@@ -1,0 +1,8 @@
+# Development Log
+
+- 2026-12-05: Audit - the GitHub repository was empty (no commits). Chose TypeScript + Vite + Canvas 2D.
+- 2026-12-05: README added
+- 2026-12-05: Architecture documented
+- 2026-12-05: File manifest planned
+- 2026-12-05: Progress tracking added
+- 2026-12-05: Development log started
