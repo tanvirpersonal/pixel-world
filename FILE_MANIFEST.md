@@ -2,8 +2,32 @@
 
 Status: `[ ]` not started, `[~]` in progress, `[x]` implemented and validated.
 
+## Project plans and instructions
+- [x] WORLD_SIMULATION_ENGINE_PLAN.md - long-term engine roadmap, boundaries, dependencies and mandatory AI/contributor workflow
+- [x] VISUAL_WORLD_ENGINE_PLAN.md - detailed pixel-art/isometric/animated-water implementation plan
+- [x] README.md
+- [x] PROJECT_ARCHITECTURE.md
+- [x] FILE_MANIFEST.md
+- [x] PROJECT_PROGRESS.md
+- [x] DEVELOPMENT_LOG.md
+- [x] NEXT_SESSION.md
+
+## Immediate next engine — Soil Texture Engine
+- [ ] pixel-soil/src/SoilEngine.ts
+- [ ] pixel-soil/src/SoilGenerator.ts
+- [ ] pixel-soil/src/SoilMaterials.ts
+- [ ] pixel-soil/src/SoilPalette.ts
+- [ ] pixel-soil/src/SoilAtlas.ts
+- [ ] pixel-soil/src/SeamlessTexture.ts
+- [ ] pixel-soil/src/types.ts
+- [ ] pixel-soil/src/index.ts
+- [ ] pixel-soil/tests/
+- [ ] pixel-soil/examples/
+- [ ] pixel-soil/README.md
+- [ ] pixel-soil/package.json
+- [ ] pixel-soil/tsconfig.json
+
 ## Visual world engine
-- [x] VISUAL_WORLD_ENGINE_PLAN.md - approved detailed pixel-art/isometric/animated-water implementation plan
 - [ ] src/rendering/IsometricProjection.ts - projection and inverse projection helpers
 - [ ] tests/rendering/IsometricProjection.test.ts - projection and depth tests
 - [ ] src/world/Terrain.ts - expanded terrain/material definitions
@@ -12,14 +36,6 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented and validated.
 - [ ] src/rendering/WaterRenderer.ts - animated water, reflections, ripples and foam
 - [ ] Integrate player/tree anchors and depth sorting with isometric projection
 - [ ] Android rendering/performance validation
-
-## Documentation
-- [x] README.md
-- [x] PROJECT_ARCHITECTURE.md
-- [x] FILE_MANIFEST.md
-- [x] PROJECT_PROGRESS.md
-- [x] DEVELOPMENT_LOG.md
-- [x] NEXT_SESSION.md
 
 ## Android mobile support
 - [x] index.html - mobile viewport and touch-control markup
@@ -46,10 +62,10 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented and validated.
 - [x] pixel-trees/src/index.d.ts
 - [x] pixel-trees/test/engine.test.js
 
-## Planned gameplay systems (deferred)
-- [ ] Player inventory persistence and SaveSystem
-- [ ] Tree collision and regrowth
-- [ ] Building and roads
-- [ ] Economy and NPCs
-- [ ] Territory and military
-- [ ] Vehicles, weather and extended UI
+## Planned simulation engines — not implemented
+- [ ] Environment/resources: Water/Terrain Visual, Sea, Underwater, Resource
+- [ ] Living world: NPC, Birth & Life-Cycle, Animal & Wildlife, Farm
+- [ ] Settlements: Building, Castle, Territory, Population
+- [ ] Economy/logistics: Inventory, Trade, Road & Transport, Ship & Boat, Fishing
+- [ ] Conflict: Combat & Death, War, Diplomacy
+- [ ] Shared foundations: Entity IDs, World Clock, Event Scheduler, Navigation/Pathfinding, Save/Load
