@@ -18,3 +18,4 @@
 - 2026-12-05: Collision-aware movement added; tests pass
 - 2026-12-05: Keyboard and wheel input added
 - 2026-12-05: Player entity with procedural sprite and walk animation added
+- 2026-12-05: Camera follow, bounds and smooth zoom added
