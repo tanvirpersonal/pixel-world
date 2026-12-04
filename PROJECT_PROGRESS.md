@@ -2,17 +2,21 @@
 
 Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
-**Current phase:** A - core gameplay (exploration playable; interaction system still missing)
+**Current phase:** A - core gameplay (exploration and basic tree harvesting implemented; full inventory/save systems remain).
 
-**Latest completed task:** Integrated the pixel-trees engine into the live game renderer and connected its test suite to the root test command. Build/test verification for this latest integration remains pending.
+**Latest task:** Tree ecosystem upgrade implemented on branch `tree-ecosystem-upgrade`. CI/typecheck/build verification is pending.
 
-## Completed rendering upgrade
-- Deterministic seeded forest generation with mixed tree species/biomes.
-- Tree placement filtered to generated forest terrain.
-- Camera-visible tree culling and sprite caching.
-- Tree/player depth sorting for correct foreground/background overlap.
-- Small-budget sprite prewarming and subtle drifting leaf pixels for ambient motion.
-- Root `npm test` now includes both the main project tests and `pixel-trees` tests.
+## Tree ecosystem upgrade
+- Five deterministic macro-biomes: temperate, conifer, birchwood, riverside and tropical.
+- Separate seeded forest generators filtered by both biome region and forest terrain.
+- Deterministic wind sway in the canvas renderer, without regenerating cached sprites.
+- One-shot E-key input handling.
+- Face a nearby tree and press E to remove it and collect wood; large trees yield 4, medium 3, small/saplings 1.
+- Wood count is displayed in the status panel.
+- Existing tree sprite caching, camera culling, depth sorting, prewarming and leaf motes retained.
+
+## Validation
+The previous Actions test-discovery collision was fixed by restricting Vitest to `tests/` and running the tree package suite separately. This new branch still needs a fresh Actions run, typecheck and production build before merging.
 
 ## Milestones
 - [ ] Phase A: core gameplay
@@ -24,7 +28,6 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 - [ ] Phase G: polish and save/load
 
 ## Known issues
-- The whole world is fixed to one seed; nothing is saved yet.
+- Harvested tree IDs and wood inventory are not yet persisted; save/load is still pending.
 - No touch controls.
-- No basic interaction system yet.
-- The first post-merge CI run found a test discovery collision: Vitest was collecting the pixel-trees Node test file. Root Vitest is now restricted to tests/ and the tree package is tested separately. A fresh CI/build/deploy run is still required.
+- Tree collision is not yet connected to player movement.

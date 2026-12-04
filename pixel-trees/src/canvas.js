@@ -46,11 +46,6 @@ export function createTreeCache({ maxEntries = 600, createSurface = defaultSurfa
     return entry;
   }
 
-  /**
-   * Render missing sprites within a time budget, e.g. during loading or ahead of
-   * the camera. Returns how many are still missing, so calling until 0 always
-   * ends: requests beyond the cache's capacity are ignored.
-   */
   function prewarm(trees, season = 'summer', budgetMs = 6) {
     const wanted = new Map();
     for (const tree of trees) {
@@ -59,7 +54,6 @@ export function createTreeCache({ maxEntries = 600, createSurface = defaultSurfa
     }
     const missing = [];
     for (const [key, tree] of wanted) {
-      // Refresh what is already here so new sprites do not evict it.
       if (entries.has(key)) get(tree, season);
       else missing.push(tree);
     }
@@ -76,16 +70,11 @@ export function createTreeCache({ maxEntries = 600, createSurface = defaultSurfa
 
 const blit = (ctx, sprite, x, y) => ctx.drawImage(sprite.image, x - sprite.anchorX, y - sprite.anchorY);
 
-/**
- * Draw trees in two passes: everything flat on the ground, then trunks and
- * crowns depth-sorted together with the game's own entities.
- *
- * @param camera    world position of the canvas' top-left corner, in art pixels
- * @param entities  [{ y, draw(ctx, camera) }] to interleave by y
- * @param focus     {x, y} world point (usually the player); trees that would
- *                  hide it turn translucent
- */
-export function drawTrees(ctx, trees, { cache, season = 'summer', camera = { x: 0, y: 0 }, entities = [], focus = null }) {
+/** Draw trees depth-sorted with entities; a deterministic breeze gently sways each crown. */
+export function drawTrees(ctx, trees, {
+  cache, season = 'summer', camera = { x: 0, y: 0 }, entities = [], focus = null,
+  windTime = 0, windStrength = 0,
+}) {
   ctx.imageSmoothingEnabled = false;
   const camX = Math.round(camera.x);
   const camY = Math.round(camera.y);
@@ -111,7 +100,19 @@ export function drawTrees(ctx, trees, { cache, season = 'summer', camera = { x: 
       && focus.y > top;
     const alpha = ctx.globalAlpha;
     if (hides) ctx.globalAlpha = alpha * 0.45;
-    blit(ctx, body, Math.round(tree.x) - camX, Math.round(tree.y) - camY);
+    const phase = (tree.x * 0.013 + tree.y * 0.007) % (Math.PI * 2);
+    const sway = Math.sin(windTime * 1.15 + phase) * 0.022 * Math.max(0, Math.min(1, windStrength));
+    const drawX = Math.round(tree.x) - camX;
+    const drawY = Math.round(tree.y) - camY;
+    if (sway) {
+      ctx.save();
+      ctx.translate(drawX, drawY);
+      ctx.rotate(sway);
+      ctx.drawImage(body.image, -body.anchorX, -body.anchorY);
+      ctx.restore();
+    } else {
+      blit(ctx, body, drawX, drawY);
+    }
     ctx.globalAlpha = alpha;
   }
 }
