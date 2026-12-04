@@ -8,7 +8,7 @@ TypeScript, Vite, HTML5 Canvas 2D, Vitest. The game loop and world simulation ar
 - `src/world` - terrain definitions, tile map, seeded generation
 - `src/player`, `src/camera` - player entity, movement, camera
 - `src/systems` - input, collision, saving, time
-- `pixel-trees/` - deterministic pixel-art tree species, biome forests, sprite cache, and depth-sorted canvas renderer
+- `pixel-trees/` - deterministic pixel-art tree species, biome forests, sprite cache, depth-sorted canvas renderer
 - `src/building`, `src/roads`, `src/territory`, `src/economy`, `src/npc`, `src/military`, `src/vehicles` - later phases
 - `src/ui` - HUD and menus (DOM over the canvas)
 - `tests/` - unit tests for pure logic
@@ -20,7 +20,7 @@ TypeScript, Vite, HTML5 Canvas 2D, Vitest. The game loop and world simulation ar
 - Tree placement is filtered by the generated terrain; the tree engine owns tree species, sprite generation, and forest spacing.
 
 ## Rendering
-Draw only tiles and trees inside the camera view. Tree sprites are cached and depth-sorted with the player; small deterministic leaf motes and water highlights provide ambient pixel motion.
+Draw only tiles and trees inside the camera view. Tree sprites are cached and depth-sorted with the player so the player can correctly pass in front of or behind trees. Visible tree sprites are prewarmed with a small time budget to avoid expensive generation during a frame. Tree crowns receive subtle deterministic drifting leaf motes; water highlights add ambient pixel motion.
 
 ## Data flow
 Input -> systems update state -> renderer reads state -> HUD reflects state.
