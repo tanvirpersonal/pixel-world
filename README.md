@@ -28,4 +28,4 @@ npm run build      # production build
 ```
 
 ## Play online (GitHub Pages)
-In the repository, set Settings > Pages > Source to **GitHub Actions**. Every push to `main` then builds and deploys the game. The deploy workflow runs project tests and the production build before deployment.
+In the repository, set Settings > Pages > Source to **GitHub Actions**. Every push to `main` then builds and deploys the game. The deploy workflow runs the project Vitest suite from tests/, the pixel-trees Node test suite, and the production build before deployment.
