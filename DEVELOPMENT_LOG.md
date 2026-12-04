@@ -7,3 +7,4 @@
 - 2026-12-05: Progress tracking added
 - 2026-12-05: Development log started
 - 2026-12-05: Session handover added
+- 2026-12-05: gitignore added

@@ -14,7 +14,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [ ] docs/TECHNICAL_NOTES.md
 
 ## Configuration
-- [ ] .gitignore
+- [x] .gitignore
 - [ ] package.json
 - [ ] tsconfig.json
 - [ ] vite.config.ts
