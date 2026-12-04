@@ -12,7 +12,7 @@ Exploration prototype is playable. A procedural pixel-tree engine is now integra
 Integrated `pixel-trees/` with deterministic forest placement, terrain filtering, cached/camera-culled sprites, player/tree depth sorting, sprite prewarming, and ambient leaf motes. Root `npm test` now invokes the tree package tests too.
 
 ## Validation Status
-The tree-engine integration and updated test command were not executed in this session. Do not assume the latest build or tests pass until the commands above complete and GitHub Actions is green.
+The first GitHub Actions run failed because root Vitest discovered pixel-trees/test/engine.test.js, which uses Node's built-in node:test runner. The root command now limits Vitest to tests/ and runs pixel-trees tests separately. Confirm a fresh Actions run passes before assuming build/deploy success.
 
 ## Next Development Action
 Run and fix the validation commands first. Then implement `src/player/PlayerInventory.ts` and an E-key interaction in Game.ts: harvest the facing forest or mountain tile into inventory and show counts in the status panel. This completes Phase A and provides building costs for Phase B.
