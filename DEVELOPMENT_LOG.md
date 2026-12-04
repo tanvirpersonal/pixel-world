@@ -30,11 +30,11 @@
 - 2026-12-05: Session handover updated
 - 2026-12-05: Added GitHub Pages deploy workflow to fix 404 for main.ts when source was served directly (deployment not yet confirmed)
 - 2026-12-05: Integrated the local pixel-trees engine into Game.ts: seeded mixed-biome forests are placed only on forest terrain, tree sprites are cached and depth-sorted with the player, and ambient leaf pixels add subtle motion.
-- 2026-12-05: Updated the root test script so `npm test` runs the main Vitest suite and the `pixel-trees` package tests.
+- 2026-12-05: Updated the root test script so npm test runs the main Vitest suite and the pixel-trees package tests.
 - 2026-12-05: GitHub Actions exposed a test-runner collision: root Vitest auto-discovered pixel-trees/test/engine.test.js (Node's built-in node:test suite) and failed with 'No test suite found'. Restricted root Vitest to tests/ and runs pixel-trees tests separately.
 - 2026-12-05: Added five deterministic macro-biomes, deterministic wind sway, E-key tree harvesting and size-based wood rewards on tree-ecosystem-upgrade.
 - 2026-12-05: Merged the tree ecosystem upgrade into main after pull-request validation.
-- 2026-12-05: Started Android-first usability pass on branch `android-touch-controls`.
+- 2026-12-05: Started Android-first usability pass on branch android-touch-controls.
 - 2026-12-05: Added mobile viewport metadata, full-screen responsive canvas and safe-area-aware layout.
 - 2026-12-05: Added virtual joystick, hold-to-run, E/HARVEST action and touch zoom controls.
 - 2026-12-05: Retained keyboard and mouse controls for desktop.
@@ -42,3 +42,5 @@
 - 2026-12-05: PR #3 merged to main as c1867b4. Tests, typecheck and production build passed; Pages deploy failed because deploy-pages could not resolve the uploaded artifact.
 - 2026-12-05: Retried deployment; GitHub then reported multiple artifacts named github-pages in the same workflow run.
 - 2026-12-05: Fixed Pages artifact ambiguity by naming artifacts with github.run_id and github.run_attempt and passing the exact same name to deploy-pages. Commit: 3ca644d. Fresh deployment validation pending.
+- 2026-12-05: Created branch visual/isometric-world-engine from main after approval of detailed pixel-art, isometric camera and animated-water direction.
+- 2026-12-05: Audited the current renderer: square Cartesian tiles, six coarse terrain types, and no dedicated material atlas or shoreline system. Documented the implementation phases in VISUAL_WORLD_ENGINE_PLAN.md.
