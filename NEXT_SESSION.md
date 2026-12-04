@@ -1,35 +1,33 @@
 # NEXT SESSION HANDOVER
 
-## Current priority: Android playability
-Android touch controls are merged into `main`. Do not start new gameplay systems until the GitHub Pages deployment succeeds and the user tests the game on a real Android phone.
+## Current visual project
+Branch: `visual/isometric-world-engine`
 
-## Added
-- Responsive viewport and full-screen canvas.
-- Left-side virtual joystick.
-- Hold-to-run button.
-- E / HARVEST action button.
-- Touch zoom in/out buttons.
-- Safe-area-aware controls and disabled browser touch gestures over the game.
-- Keyboard and mouse support retained.
+Approved direction:
+- Detailed pixel art
+- Isometric camera
+- Animated water
 
-## Deployment status
-- PR #3 merged as `c1867b4`.
-- Validation passed: tests, TypeScript typecheck and production build.
-- Initial Pages deploy failed because deploy-pages could not find the uploaded artifact; retry then found duplicate `github-pages` artifacts.
-- Workflow updated in commit `3ca644d` to use a unique artifact name based on `github.run_id` and `github.run_attempt` for both upload and deploy.
-- Fresh deployment after the workflow fix is still pending verification. Check GitHub Actions before telling the user the site is live.
+The visual implementation plan is in `VISUAL_WORLD_ENGINE_PLAN.md`.
 
-## Verify
-1. Check the latest `Validate and Deploy` workflow run on `main`.
-2. Confirm both validation and deployment jobs succeed.
-3. Open the deployed Pages URL on a real Android phone.
-4. Test movement in all directions, diagonal movement, running, harvesting, zoom and screen resize/orientation changes.
-5. Tune joystick size and button positions based on real device testing.
+## First implementation tasks
+1. Add and test isometric projection helpers while retaining logical grid coordinates for simulation.
+2. Expand terrain materials: grass, forest floor, dry/wet soil, mud, sand, gravel, rock, shallow water, water and deep water.
+3. Build a deterministic cached procedural pixel texture atlas.
+4. Implement diamond-tile rendering, terrain transitions and shoreline masks.
+5. Add animated water overlays, reflections, ripples and foam.
+6. Integrate tree/player depth sorting and verify Android performance.
 
-## Next after mobile validation
-Add PWA install/offline support if useful, then tree collision, inventory persistence and regrowth. Continue to defer buildings/economy until Android controls feel good.
+## Important architecture constraints
+- Current renderer is square-tile Cartesian Canvas rendering, not isometric.
+- Player, camera and tree renderer currently use Cartesian world coordinates.
+- Do not switch only the tile renderer to isometric: player, tree anchors, camera bounds, input direction mapping and depth sorting must be migrated coherently.
+- Keep map storage and collision in logical grid coordinates.
+- Generate textures outside the hot render loop; cache them and cull off-screen tiles.
+- Keep deterministic visuals for a fixed world seed.
 
-## Known limitations
-- Real Android testing has not been performed by the assistant.
-- No PWA manifest or service worker yet.
-- Tree collision and save/load remain pending.
+## Android status
+Touch controls exist in the project, but the Pages deployment and real-device playtest still require verification. Do not claim Android visual performance is validated until tested on a phone.
+
+## Out of scope
+Do not begin buildings, roads, economy, NPCs, crafting, territory or combat during the visual foundation phase.
