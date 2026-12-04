@@ -21,3 +21,4 @@
 - 2026-12-05: Camera follow, bounds and smooth zoom added
 - 2026-12-05: Stylesheet added
 - 2026-12-05: Game loop and tile renderer added; build and browser test pass
+- 2026-12-05: Entry point added
