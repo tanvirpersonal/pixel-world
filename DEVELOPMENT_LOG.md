@@ -33,4 +33,9 @@
 - 2026-12-05: Updated the root test script so `npm test` runs the main Vitest suite and the `pixel-trees` package tests.
 - 2026-12-05: GitHub Actions exposed a test-runner collision: root Vitest auto-discovered pixel-trees/test/engine.test.js (Node's built-in node:test suite) and failed with 'No test suite found'. Restricted root Vitest to tests/ and runs pixel-trees tests separately.
 - 2026-12-05: Added five deterministic macro-biomes, deterministic wind sway, E-key tree harvesting and size-based wood rewards on tree-ecosystem-upgrade.
-- 2026-12-05: Preserved the full project history and updated handover/progress documentation. CI is being repaired to validate pull requests without attempting deployment.
+- 2026-12-05: Merged the tree ecosystem upgrade into main after pull-request validation.
+- 2026-12-05: Started Android-first usability pass on branch `android-touch-controls`.
+- 2026-12-05: Added mobile viewport metadata, full-screen responsive canvas and safe-area-aware layout.
+- 2026-12-05: Added virtual joystick, hold-to-run, E/HARVEST action and touch zoom controls.
+- 2026-12-05: Retained keyboard and mouse controls for desktop.
+- 2026-12-05: Added Android play instructions. PR #3 opened; CI and real-device testing pending.

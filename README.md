@@ -2,21 +2,21 @@
 
 A browser-based 2D pixel-art open-world city-building and territory conquest game.
 
-**Status:** playable exploration prototype. Walk (WASD or arrows), run (Shift), zoom (mouse wheel) around a generated world with collision.
+**Status:** playable exploration prototype with Android touch controls. Open the GitHub Pages game on an Android phone in Chrome. Use the left virtual joystick to move, RUN to sprint, E / HARVEST to gather wood, and + / − to zoom. Desktop keyboard controls remain available.
 
-## Current rendering features
+## Current features
 - Seeded procedural world and terrain.
-- Local `pixel-trees/` engine for deterministic pixel-art tree species and biome forests.
-- Five forest ecologies: temperate, conifer, birchwood, riverside and tropical.
-- Trees are placed only on forest terrain and matching biome regions, sprite-cached, camera-culled and depth-sorted with the player.
-- Gentle deterministic wind sway, drifting leaf motes and water highlights.
-- Press **E** while facing a nearby tree to harvest wood; larger trees yield more.
+- Five deterministic forest ecologies: temperate, conifer, birchwood, riverside and tropical.
+- Cached, camera-culled trees depth-sorted with the player.
+- Wind sway, drifting leaf motes and water highlights.
+- Face a nearby tree and press E / HARVEST to collect wood; larger trees yield more.
+- Responsive full-screen canvas and mobile touch controls with safe-area support.
 
 ## Concept
 Explore a large world, found settlements, build roads and cities, manage resources and citizens, expand borders, raise an army and conquer rival factions.
 
 ## Planned features
-Procedural world, player exploration, building and roads, economy, NPCs, territory, military, vehicles, save/load.
+Building and roads, economy, NPCs, territory, military, vehicles, save/load, tree collision and regrowth.
 
 ## Install and run
 Requires Node.js 20+.
@@ -29,5 +29,8 @@ npm run typecheck
 npm run build
 ```
 
-## Play online (GitHub Pages)
-In the repository, set Settings > Pages > Source to **GitHub Actions**. Every push to `main` then builds and deploys the game. Pull requests run tests and build validation but do not deploy.
+## Android play
+Open the deployed GitHub Pages URL in Chrome on Android. Landscape orientation is recommended for the current control layout. Touch controls are shown automatically on touch/coarse-pointer devices. For an app-like full-screen shortcut, use Chrome's menu > Add to Home screen (PWA install metadata and offline caching are not configured yet).
+
+## Deploy
+Set repository Settings > Pages > Source to **GitHub Actions**. Pull requests run tests and build validation; pushes to `main` deploy after validation.
