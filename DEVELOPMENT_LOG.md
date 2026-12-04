@@ -23,3 +23,4 @@
 - 2026-12-05: Game loop and tile renderer added; build and browser test pass
 - 2026-12-05: Entry point added
 - 2026-12-05: CSS type declaration added
+- 2026-12-05: index.html added; game is playable
