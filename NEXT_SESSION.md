@@ -1,9 +1,36 @@
 # NEXT SESSION HANDOVER
 
-Run `git pull --ff-only origin main`, then read the docs in the order README, PROJECT_ARCHITECTURE, PROJECT_PROGRESS, FILE_MANIFEST, DEVELOPMENT_LOG, this file.
+Run `git pull --ff-only origin main` and `npm install`, then read README, PROJECT_ARCHITECTURE, PROJECT_PROGRESS, FILE_MANIFEST, DEVELOPMENT_LOG, this file.
 
 ## Current Phase
-Phase 0 -> Phase A
+Phase A - core gameplay
+
+## Overall Progress
+Exploration prototype is playable. See checked entries in FILE_MANIFEST.md.
+
+## Last Completed Task
+World generation, rendering, player movement and collision, camera follow and zoom.
+
+## Last Successful Commit
+973aa82 (this handover is committed on top of it)
+
+## Currently Incomplete Task
+None.
 
 ## Next File To Implement
-The first unchecked entry in FILE_MANIFEST.md.
+src/player/PlayerInventory.ts
+
+## Next Development Action
+Add an inventory (wood, stone), then an E-key interaction in Game.ts: harvest the facing forest or mountain tile into the inventory and show counts in the status panel. This completes Phase A and provides building costs for Phase B.
+
+## Known Bugs
+None found. Limitations: fixed seed, no saving, no touch controls.
+
+## Tests
+9 unit tests pass; production build passes; headless Chromium run moved in four directions and zoomed with no console errors. Not tested: other browsers, low-end hardware, collision by hand in the browser.
+
+## Important Technical Decisions
+Canvas 2D without an engine; procedural art; deterministic seeded world; Game.ts holds rendering and the loop for now (split into GameLoop/GameState when it grows).
+
+## Git Status
+Clean after this commit; pushed to origin/main.
