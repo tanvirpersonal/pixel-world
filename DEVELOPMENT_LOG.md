@@ -31,3 +31,4 @@
 - 2026-12-05: Added GitHub Pages deploy workflow to fix 404 for main.ts when source was served directly (deployment not yet confirmed)
 - 2026-12-05: Integrated the local pixel-trees engine into Game.ts: seeded mixed-biome forests are placed only on forest terrain, tree sprites are cached and depth-sorted with the player, and ambient leaf pixels add subtle motion.
 - 2026-12-05: Updated the root test script so `npm test` runs the main Vitest suite and the `pixel-trees` package tests. Execution/build validation of this new integration is still pending.
+- 2026-12-05: GitHub Actions exposed a test-runner collision: root Vitest auto-discovered pixel-trees/test/engine.test.js (Node's built-in node:test suite) and failed with 'No test suite found' even though its 14 Node tests passed. Restricted root Vitest to the top-level tests/ directory; pixel-trees tests remain run separately by npm --prefix pixel-trees test. Awaiting a fresh CI run to validate build and deployment.
