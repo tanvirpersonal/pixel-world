@@ -2,9 +2,9 @@
 
 Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
-**Current phase:** 0 - documentation, then Phase A (core gameplay)
+**Current phase:** A - core gameplay (exploration playable; interaction system still missing)
 
-**Latest completed task:** README updated
+**Latest completed task:** Progress updated
 
 ## Milestones
 - [ ] Phase A: core gameplay
@@ -16,4 +16,6 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 - [ ] Phase G: polish and save/load
 
 ## Known issues
-None recorded.
+- The whole world is fixed to one seed; nothing is saved yet.
+- No touch controls.
+- No basic interaction system yet.
