@@ -4,7 +4,7 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
 **Current phase:** 0 - documentation, then Phase A (core gameplay)
 
-**Latest completed task:** package.json and lockfile added; dependencies installed
+**Latest completed task:** Strict TypeScript config added
 
 ## Milestones
 - [ ] Phase A: core gameplay
