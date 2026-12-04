@@ -5,26 +5,33 @@ import { TERRAIN, Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
 import { findSpawn, generateWorld, hash2 } from '../world/WorldGenerator';
 import { createForest, createTreeCache, drawTrees } from '../../pixel-trees/src/index.js';
-import type { TreeInstance } from '../../pixel-trees/src/index.js';
+import type { Biome, Forest, TreeInstance } from '../../pixel-trees/src/index.js';
 import { CONFIG } from './GameConfig';
 
 const T = CONFIG.tileSize;
 const TREE_SEASON = 'summer' as const;
+const FOREST_BIOMES: Biome[] = ['temperate', 'conifer', 'birchwood', 'riverside', 'tropical'];
+const BIOME_REGION_TILES = 20;
 
 export class Game {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly map: TileMap = generateWorld(CONFIG.mapWidth, CONFIG.mapHeight, CONFIG.seed);
-  private readonly forest = createForest(
-    { seed: CONFIG.seed, biome: 'mixed', density: 'normal', variants: 8 },
-    {
-      // The tree engine uses world pixels; keep trunks on generated forest tiles.
-      canPlace: (tree) => this.map.get(Math.floor(tree.x / T), Math.floor(tree.y / T)) === Terrain.Forest,
-    },
+  private readonly forests: Forest[] = FOREST_BIOMES.map((biome, index) =>
+    createForest(
+      { seed: CONFIG.seed + (index + 1) * 7919, biome, density: 'normal', variants: 8 },
+      {
+        canPlace: (tree) => {
+          const tx = Math.floor(tree.x / T), ty = Math.floor(tree.y / T);
+          return this.map.get(tx, ty) === Terrain.Forest && this.biomeAt(tx, ty) === biome;
+        },
+      },
+    ),
   );
-  private readonly treeCache = createTreeCache({ maxEntries: 384 });
+  private readonly treeCache = createTreeCache({ maxEntries: 512 });
   private readonly input = new InputManager(window);
   private readonly player: Player;
   private readonly camera: CameraController;
+  private wood = 0;
   private last = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly status: HTMLElement) {
@@ -54,6 +61,45 @@ export class Game {
     requestAnimationFrame(this.frame);
   };
 
+  /** Large deterministic regions give each forest a distinct ecological identity. */
+  private biomeAt(tileX: number, tileY: number): Biome {
+    const gx = Math.floor(tileX / BIOME_REGION_TILES);
+    const gy = Math.floor(tileY / BIOME_REGION_TILES);
+    const roll = hash2(gx, gy, CONFIG.seed + 505);
+    if (roll < 0.18) return 'conifer';
+    if (roll < 0.38) return 'birchwood';
+    if (roll < 0.57) return 'riverside';
+    if (roll < 0.76) return 'tropical';
+    return 'temperate';
+  }
+
+  private visibleTrees(view: { x: number; y: number; width: number; height: number }): TreeInstance[] {
+    return this.forests.flatMap((forest) => forest.treesVisible(view));
+  }
+
+  private harvestFacingTree(trees: TreeInstance[]): void {
+    if (!this.input.consumePressed('KeyE')) return;
+    const facing = this.player.facing;
+    const fx = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
+    const fy = facing === 'up' ? -1 : facing === 'down' ? 1 : 0;
+    let target: TreeInstance | undefined;
+    let best = 34;
+    for (const tree of trees) {
+      const dx = tree.x - this.player.box.x;
+      const dy = tree.y - this.player.box.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > best || dx * fx + dy * fy < 0) continue;
+      best = distance;
+      target = tree;
+    }
+    if (!target) return;
+    const tx = Math.floor(target.x / T), ty = Math.floor(target.y / T);
+    const biome = this.biomeAt(tx, ty);
+    const forest = this.forests[FOREST_BIOMES.indexOf(biome)];
+    forest?.remove(target.id);
+    this.wood += target.size === 'large' ? 4 : target.size === 'medium' ? 3 : 1;
+  }
+
   private render(time: number): void {
     const { ctx, canvas, camera } = this;
     const z = camera.zoom;
@@ -71,19 +117,22 @@ export class Game {
       for (let x = x0; x <= x1; x++) this.drawTile(x, y, time);
     }
 
-    const visibleTrees = this.forest.treesVisible(view);
-    this.treeCache.prewarm(visibleTrees, TREE_SEASON, 2);
-    drawTrees(ctx, visibleTrees, {
+    const trees = this.visibleTrees(view);
+    this.harvestFacingTree(trees);
+    this.treeCache.prewarm(trees, TREE_SEASON, 2);
+    drawTrees(ctx, trees, {
       cache: this.treeCache,
       season: TREE_SEASON,
       camera: { x: 0, y: 0 },
       focus: { x: this.player.box.x, y: this.player.box.y },
+      windTime: time,
+      windStrength: 1,
       entities: [{ y: this.player.box.y, draw: () => this.player.draw(ctx) }],
     });
-    this.drawTreeMotes(visibleTrees, time);
+    this.drawTreeMotes(trees, time);
 
     const tx = Math.floor(this.player.box.x / T), ty = Math.floor(this.player.box.y / T);
-    const text = `${TERRAIN[this.map.get(tx, ty)].name} (${tx}, ${ty})`;
+    const text = `${TERRAIN[this.map.get(tx, ty)].name} (${tx}, ${ty})  |  Wood: ${this.wood}  |  E: harvest`;
     if (this.status.textContent !== text) this.status.textContent = text;
   }
 
@@ -112,7 +161,6 @@ export class Game {
       const drift = Math.floor((time * 4 + a) % 10);
       ctx.fillRect(px + drift, py + 2 + b, 5, 1);
     } else if (t === Terrain.Forest) {
-      // The pixel-trees engine renders the actual forest canopy and trunks.
       ctx.fillStyle = '#315d2c';
       const shimmer = Math.floor((Math.sin(time * 1.4 + a) + 1) * 1.5);
       ctx.fillRect(px + 2 + (a % 5), py + 3 + shimmer, 1, 1);

@@ -7,8 +7,10 @@ A browser-based 2D pixel-art open-world city-building and territory conquest gam
 ## Current rendering features
 - Seeded procedural world and terrain.
 - Local `pixel-trees/` engine for deterministic pixel-art tree species and biome forests.
-- Forest trees are placed against generated forest terrain, sprite-cached, camera-culled and depth-sorted with the player.
-- Subtle ambient pixel motion: drifting leaf motes and water highlights.
+- Five forest ecologies: temperate, conifer, birchwood, riverside and tropical.
+- Trees are placed only on forest terrain and matching biome regions, sprite-cached, camera-culled and depth-sorted with the player.
+- Gentle deterministic wind sway, drifting leaf motes and water highlights.
+- Press **E** while facing a nearby tree to harvest wood; larger trees yield more.
 
 ## Concept
 Explore a large world, found settlements, build roads and cities, manage resources and citizens, expand borders, raise an army and conquer rival factions.
@@ -21,11 +23,11 @@ Requires Node.js 20+.
 
 ```bash
 npm install
-npm run dev        # development server
-npm test           # project and pixel-trees tests
+npm run dev
+npm test
 npm run typecheck
-npm run build      # production build
+npm run build
 ```
 
 ## Play online (GitHub Pages)
-In the repository, set Settings > Pages > Source to **GitHub Actions**. Every push to `main` then builds and deploys the game. The deploy workflow runs the project Vitest suite from tests/, the pixel-trees Node test suite, and the production build before deployment.
+In the repository, set Settings > Pages > Source to **GitHub Actions**. Every push to `main` then builds and deploys the game. Pull requests run tests and build validation but do not deploy.

@@ -18,7 +18,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] package.json
 - [x] tsconfig.json
 - [x] vite.config.ts
-- [x] .github/workflows/deploy.yml - build and deploy to GitHub Pages
+- [x] .github/workflows/deploy.yml - pull-request validation and main-branch deployment
 - [x] src/vite-env.d.ts
 - [x] index.html
 - [x] src/styles/main.css
@@ -29,11 +29,11 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/world/TileMap.ts
 - [x] src/world/WorldGenerator.ts
 - [x] src/systems/CollisionSystem.ts
-- [x] src/systems/InputManager.ts
+- [x] src/systems/InputManager.ts - one-shot key press tracking
 - [x] src/player/PlayerMovement.ts
 - [x] src/player/Player.ts
 - [x] src/camera/CameraController.ts
-- [x] src/game/Game.ts - tree engine integrated; fresh validation pending
+- [~] src/game/Game.ts - biome-aware forests and tree harvesting; validation pending
 - [x] src/main.ts
 - [ ] src/game/GameState.ts
 - [ ] src/game/GameLoop.ts
@@ -45,14 +45,16 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [ ] src/world/BiomeGenerator.ts
 
 ## Pixel tree engine
-- [x] pixel-trees/src/index.js - imported by Game.ts
-- [x] pixel-trees/src/index.d.ts - TypeScript declarations
-- [x] pixel-trees/test/engine.test.js - included in root npm test command
+- [x] pixel-trees/src/index.js
+- [~] pixel-trees/src/canvas.js - wind sway; validation pending
+- [~] pixel-trees/src/index.d.ts - wind option types; validation pending
+- [x] pixel-trees/test/engine.test.js
+- [ ] Automated tests for wind and harvesting
 
 ## Tests
 - [x] tests/world/WorldGenerator.test.ts
 - [x] tests/player/PlayerMovement.test.ts
-- [x] root test command includes pixel-trees package suite (execution pending)
+- [~] npm test, typecheck and production build - run on this branch
 
 ## Building and roads
 - [ ] src/building/BuildingTypes.ts

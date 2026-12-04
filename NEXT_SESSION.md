@@ -1,27 +1,35 @@
 # NEXT SESSION HANDOVER
 
-Start from the merged `main` branch: `git pull --ff-only origin main`. Then run `npm ci`, `npm test`, `npm run typecheck`, and `npm run build`. Read README, PROJECT_ARCHITECTURE, PROJECT_PROGRESS, FILE_MANIFEST, DEVELOPMENT_LOG, and this file before making changes.
+Start from branch `tree-ecosystem-upgrade` (not main): `git checkout tree-ecosystem-upgrade`. Run `npm ci`, `npm test`, `npm run typecheck`, and `npm run build` before further feature work.
 
 ## Current Phase
-Phase A - core gameplay
+Phase A - core gameplay.
 
 ## Overall Progress
-Exploration prototype is playable. A procedural pixel-tree engine is now integrated into the game renderer. See FILE_MANIFEST.md and PROJECT_PROGRESS.md.
+Exploration prototype is playable. The tree system now has deterministic biome forests, wind sway and basic wood harvesting. See README, PROJECT_PROGRESS and FILE_MANIFEST.
 
 ## Last Completed Task
-Integrated `pixel-trees/` with deterministic forest placement, terrain filtering, cached/camera-culled sprites, player/tree depth sorting, sprite prewarming, and ambient leaf motes. Root `npm test` now invokes the tree package tests too.
+- Five deterministic macro-biomes with separate seeded forest generators.
+- Tree placement filtered by both forest terrain and macro-biome region.
+- Gentle deterministic wind sway, while keeping sprites cached.
+- E-key one-shot input and facing-tree harvesting.
+- Size-based wood yield shown in the status panel.
+- Existing tree cache, camera culling, depth sorting, prewarming and ambient leaf motes retained.
 
 ## Validation Status
-The first GitHub Actions run failed because root Vitest discovered pixel-trees/test/engine.test.js, which uses Node's built-in node:test runner. The root command now limits Vitest to tests/ and runs pixel-trees tests separately. Confirm a fresh Actions run passes before assuming build/deploy success.
+The first feature-branch Actions run failed, but the available job summary did not expose step details or logs. The workflow is being separated into PR validation and main-only deployment. Confirm a fresh green run before merging.
 
 ## Next Development Action
-Run and fix the validation commands first. Then implement `src/player/PlayerInventory.ts` and an E-key interaction in Game.ts: harvest the facing forest or mountain tile into inventory and show counts in the status panel. This completes Phase A and provides building costs for Phase B.
+1. Fix any CI, TypeScript or production-build failures.
+2. Add automated tests for wind rendering and harvesting.
+3. Extract wood into `src/player/PlayerInventory.ts` and persist harvested tree IDs plus inventory.
+4. Add tree-trunk collision and planted-tree regrowth.
 
 ## Known Limitations
-- Fixed world seed; no save/load yet.
+- Harvested tree IDs and wood inventory are not saved yet.
 - No touch controls.
-- No basic interaction system yet.
+- No tree-trunk collision.
 - GitHub Pages deploy requires repository Pages source to be set to GitHub Actions.
 
 ## Important Technical Decisions
-Canvas 2D without a game engine; procedural art; deterministic seeded world; Game.ts currently owns rendering and the loop (split into GameLoop/GameState when it grows). The `pixel-trees/` module remains the source of truth for tree species and forest sprite rendering.
+Canvas 2D without a game engine; procedural art; deterministic seeded world. The `pixel-trees/` module remains the source of truth for tree species, sprite generation and forest spacing.
