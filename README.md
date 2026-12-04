@@ -4,6 +4,11 @@ A browser-based open-world city-building and territory conquest game, built with
 
 **Visual direction:** detailed pixel art, isometric camera, animated water. The current prototype renderer is still orthographic; the isometric visual engine is planned in `VISUAL_WORLD_ENGINE_PLAN.md`.
 
+## Project vision
+Pixel World is planned as an autonomous living-world simulation: NPCs can live, work, farm, trade, build settlements, form territories, travel and participate in conflicts as the world evolves.
+
+Read **`WORLD_SIMULATION_ENGINE_PLAN.md`** before implementing new systems. It defines the long-term engine roadmap, module responsibilities, dependencies and mandatory workflow for AI agents and contributors. Build one independent engine at a time; the active task is defined in `NEXT_SESSION.md`.
+
 ## Current features
 - Seeded procedural world and terrain.
 - Five deterministic forest ecologies: temperate, conifer, birchwood, riverside and tropical.
@@ -19,10 +24,10 @@ A browser-based open-world city-building and territory conquest game, built with
 - Shoreline blending, shallow water, reflections and animated water.
 - Consistent depth sorting for terrain, trees and player.
 
-See `VISUAL_WORLD_ENGINE_PLAN.md` for the implementation sequence and architecture constraints.
+See `VISUAL_WORLD_ENGINE_PLAN.md` for the visual implementation sequence and architecture constraints.
 
-## Concept
-Explore a large world, found settlements, build roads and cities, manage resources and citizens, expand borders, raise an army and conquer rival factions.
+## Planned simulation engines
+Soil, water/terrain visuals, sea, underwater, resources, NPC, birth/life-cycle, animals, farm, buildings, castle, territory, population, inventory, trade, roads/transport, ships/boats, fishing, combat/death, war and diplomacy. These are roadmap items, not all implemented features.
 
 ## Install and run
 Requires Node.js 20+.
