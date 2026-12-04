@@ -18,7 +18,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] package.json
 - [x] tsconfig.json
 - [ ] vite.config.ts
-- [ ] src/vite-env.d.ts
+- [x] src/vite-env.d.ts
 - [ ] index.html
 - [x] src/styles/main.css
 
