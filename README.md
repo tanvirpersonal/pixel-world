@@ -2,7 +2,7 @@
 
 A browser-based 2D pixel-art open-world city-building and territory conquest game.
 
-**Status:** early development. See `PROJECT_PROGRESS.md` for what actually works.
+**Status:** playable exploration prototype. Walk (WASD or arrows), run (Shift), zoom (mouse wheel) around a generated world with collision.
 
 ## Concept
 Explore a large world, found settlements, build roads and cities, manage resources and citizens, expand borders, raise an army and conquer rival factions.
@@ -11,7 +11,7 @@ Explore a large world, found settlements, build roads and cities, manage resourc
 Procedural world, player exploration, building and roads, economy, NPCs, territory, military, vehicles, save/load.
 
 ## Install and run
-Requires Node.js 20+. (Available once `package.json` is committed.)
+Requires Node.js 20+.
 
 ```bash
 npm install
