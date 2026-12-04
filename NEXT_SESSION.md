@@ -5,27 +5,31 @@ Start from branch `tree-ecosystem-upgrade` (not main): `git checkout tree-ecosys
 ## Current Phase
 Phase A - core gameplay.
 
-## Latest Work
-- Five deterministic macro-biomes with separate seeded tree generators.
-- Wind sway in the tree canvas renderer.
-- E-key harvesting of a nearby tree in the player's facing direction.
-- Wood count displayed in the status panel; yield scales with tree size.
-- Existing cache, culling, depth sorting, prewarm and ambient motes retained.
+## Overall Progress
+Exploration prototype is playable. The tree system now has deterministic biome forests, wind sway and basic wood harvesting. See README, PROJECT_PROGRESS and FILE_MANIFEST.
 
-## Validation
-This branch has not yet been validated by GitHub Actions. Do not merge until tests, typecheck and build pass.
+## Last Completed Task
+- Five deterministic macro-biomes with separate seeded forest generators.
+- Tree placement filtered by both forest terrain and macro-biome region.
+- Gentle deterministic wind sway, while keeping sprites cached.
+- E-key one-shot input and facing-tree harvesting.
+- Size-based wood yield shown in the status panel.
+- Existing tree cache, camera culling, depth sorting, prewarming and ambient leaf motes retained.
 
-## Next Actions
+## Validation Status
+The first feature-branch Actions run failed, but the available job summary did not expose step details or logs. The workflow is being separated into PR validation and main-only deployment. Confirm a fresh green run before merging.
+
+## Next Development Action
 1. Fix any CI, TypeScript or production-build failures.
-2. Add automated tests for wind drawing and harvesting behavior.
-3. Move wood into a dedicated PlayerInventory module and persist felled tree IDs plus inventory.
-4. Add tree collision and planted-tree regrowth.
+2. Add automated tests for wind rendering and harvesting.
+3. Extract wood into `src/player/PlayerInventory.ts` and persist harvested tree IDs plus inventory.
+4. Add tree-trunk collision and planted-tree regrowth.
 
 ## Known Limitations
-- Harvested trees and wood are not saved yet.
+- Harvested tree IDs and wood inventory are not saved yet.
 - No touch controls.
 - No tree-trunk collision.
-- GitHub Pages deployment requires Pages source set to GitHub Actions.
+- GitHub Pages deploy requires repository Pages source to be set to GitHub Actions.
 
-## Technical Decisions
-Canvas 2D without a game engine; procedural art; deterministic seeded world. `pixel-trees/` remains the source of truth for species, sprite generation and forest spacing.
+## Important Technical Decisions
+Canvas 2D without a game engine; procedural art; deterministic seeded world. The `pixel-trees/` module remains the source of truth for tree species, sprite generation and forest spacing.

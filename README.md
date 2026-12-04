@@ -6,9 +6,9 @@ A browser-based 2D pixel-art open-world city-building and territory conquest gam
 
 ## Current rendering features
 - Seeded procedural world and terrain.
-- Five deterministic forest ecologies: temperate, conifer, birchwood, riverside and tropical.
-- Tree placement is restricted to forest terrain and matching macro-biome regions.
-- Cached, camera-culled tree sprites depth-sorted with the player.
+- Local `pixel-trees/` engine for deterministic pixel-art tree species and biome forests.
+- Five forest ecologies: temperate, conifer, birchwood, riverside and tropical.
+- Trees are placed only on forest terrain and matching biome regions, sprite-cached, camera-culled and depth-sorted with the player.
 - Gentle deterministic wind sway, drifting leaf motes and water highlights.
 - Press **E** while facing a nearby tree to harvest wood; larger trees yield more.
 
@@ -30,4 +30,4 @@ npm run build
 ```
 
 ## Play online (GitHub Pages)
-In the repository, set Settings > Pages > Source to **GitHub Actions**. Every push to `main` builds and deploys the game. The deploy workflow runs project tests, pixel-tree engine tests and the production build before deployment.
+In the repository, set Settings > Pages > Source to **GitHub Actions**. Every push to `main` then builds and deploys the game. Pull requests run tests and build validation but do not deploy.

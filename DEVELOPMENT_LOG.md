@@ -1,11 +1,36 @@
 # Development Log
 
 - 2026-12-05: Audit - the GitHub repository was empty (no commits). Chose TypeScript + Vite + Canvas 2D.
-- 2026-12-05: Initial playable exploration prototype, seeded terrain, collision, player movement and camera completed.
-- 2026-12-05: Integrated local pixel-trees engine: deterministic forest placement on forest terrain, cached/camera-culled sprites, player/tree depth sorting and ambient leaf motes.
-- 2026-12-05: Fixed root test discovery collision by limiting Vitest to `tests/` and running `pixel-trees` Node tests separately.
-- 2026-12-05: Started `tree-ecosystem-upgrade` branch from main.
-- 2026-12-05: Added five deterministic macro-biomes with separate forest generators and terrain/biome-aware placement.
-- 2026-12-05: Added subtle deterministic wind sway around each tree's trunk base; sprites remain cached.
-- 2026-12-05: Added one-shot E key handling and nearby facing-tree harvesting; wood yield scales with tree size and appears in the status panel.
-- 2026-12-05: Updated architecture, progress, manifest, README and handover docs. Automated validation is pending.
+- 2026-12-05: README added
+- 2026-12-05: Architecture documented
+- 2026-12-05: File manifest planned
+- 2026-12-05: Progress tracking added
+- 2026-12-05: Development log started
+- 2026-12-05: Session handover added
+- 2026-12-05: gitignore added
+- 2026-12-05: package.json and lockfile added; dependencies installed
+- 2026-12-05: Strict TypeScript config added
+- 2026-12-05: Game configuration added
+- 2026-12-05: Terrain types added
+- 2026-12-05: Tile map with bounds handling added
+- 2026-12-05: Seeded world generator added; tests pass
+- 2026-12-05: Collision system added
+- 2026-12-05: Collision-aware movement added; tests pass
+- 2026-12-05: Keyboard and wheel input added
+- 2026-12-05: Player entity with procedural sprite and walk animation added
+- 2026-12-05: Camera follow, bounds and smooth zoom added
+- 2026-12-05: Stylesheet added
+- 2026-12-05: Game loop and tile renderer added; build and browser test pass
+- 2026-12-05: Entry point added
+- 2026-12-05: CSS type declaration added
+- 2026-12-05: index.html added; game is playable
+- 2026-12-05: Vite config with relative base added
+- 2026-12-05: README updated
+- 2026-12-05: Progress updated
+- 2026-12-05: Session handover updated
+- 2026-12-05: Added GitHub Pages deploy workflow to fix 404 for main.ts when source was served directly (deployment not yet confirmed)
+- 2026-12-05: Integrated the local pixel-trees engine into Game.ts: seeded mixed-biome forests are placed only on forest terrain, tree sprites are cached and depth-sorted with the player, and ambient leaf pixels add subtle motion.
+- 2026-12-05: Updated the root test script so `npm test` runs the main Vitest suite and the `pixel-trees` package tests.
+- 2026-12-05: GitHub Actions exposed a test-runner collision: root Vitest auto-discovered pixel-trees/test/engine.test.js (Node's built-in node:test suite) and failed with 'No test suite found'. Restricted root Vitest to tests/ and runs pixel-trees tests separately.
+- 2026-12-05: Added five deterministic macro-biomes, deterministic wind sway, E-key tree harvesting and size-based wood rewards on tree-ecosystem-upgrade.
+- 2026-12-05: Preserved the full project history and updated handover/progress documentation. CI is being repaired to validate pull requests without attempting deployment.
