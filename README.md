@@ -1,22 +1,28 @@
 # Pixel World
 
-A browser-based 2D pixel-art open-world city-building and territory conquest game.
+A browser-based open-world city-building and territory conquest game, built with TypeScript, Vite and HTML5 Canvas 2D.
 
-**Status:** playable exploration prototype with Android touch controls. Open the GitHub Pages game on an Android phone in Chrome. Use the left virtual joystick to move, RUN to sprint, E / HARVEST to gather wood, and + / − to zoom. Desktop keyboard controls remain available.
+**Visual direction:** detailed pixel art, isometric camera, animated water. The current prototype renderer is still orthographic; the isometric visual engine is planned in `VISUAL_WORLD_ENGINE_PLAN.md`.
 
 ## Current features
 - Seeded procedural world and terrain.
 - Five deterministic forest ecologies: temperate, conifer, birchwood, riverside and tropical.
 - Cached, camera-culled trees depth-sorted with the player.
-- Wind sway, drifting leaf motes and water highlights.
-- Face a nearby tree and press E / HARVEST to collect wood; larger trees yield more.
-- Responsive full-screen canvas and mobile touch controls with safe-area support.
+- Wind sway and drifting leaf motes.
+- Tree harvesting with size-based wood rewards.
+- Responsive canvas and mobile touch controls (real-device validation pending).
+
+## Visual engine roadmap
+- Isometric diamond-grid projection.
+- Detailed grass, soil, mud, sand, gravel and rock materials.
+- Cached procedural pixel textures and terrain transitions.
+- Shoreline blending, shallow water, reflections and animated water.
+- Consistent depth sorting for terrain, trees and player.
+
+See `VISUAL_WORLD_ENGINE_PLAN.md` for the implementation sequence and architecture constraints.
 
 ## Concept
 Explore a large world, found settlements, build roads and cities, manage resources and citizens, expand borders, raise an army and conquer rival factions.
-
-## Planned features
-Building and roads, economy, NPCs, territory, military, vehicles, save/load, tree collision and regrowth.
 
 ## Install and run
 Requires Node.js 20+.
