@@ -32,7 +32,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/player/PlayerMovement.ts
 - [x] src/player/Player.ts
 - [x] src/camera/CameraController.ts
-- [ ] src/game/Game.ts
+- [x] src/game/Game.ts
 - [ ] src/main.ts
 - [ ] src/game/GameState.ts
 - [ ] src/game/GameLoop.ts

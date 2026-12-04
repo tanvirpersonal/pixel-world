@@ -20,3 +20,4 @@
 - 2026-12-05: Player entity with procedural sprite and walk animation added
 - 2026-12-05: Camera follow, bounds and smooth zoom added
 - 2026-12-05: Stylesheet added
+- 2026-12-05: Game loop and tile renderer added; build and browser test pass

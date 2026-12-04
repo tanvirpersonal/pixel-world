@@ -4,7 +4,7 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 
 **Current phase:** 0 - documentation, then Phase A (core gameplay)
 
-**Latest completed task:** Stylesheet added
+**Latest completed task:** Game loop and tile renderer added; build and browser test pass
 
 ## Milestones
 - [ ] Phase A: core gameplay
