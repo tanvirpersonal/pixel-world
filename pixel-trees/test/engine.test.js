@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   generateTree, getTreeCollider, createForest, createGrove, createTreeCache,
+  computeTreeMotion, sampleWindField, TREE_ANIMATION_TYPES,
   SPECIES_NAMES, SEASONS, SIZES,
 } from '../src/index.js';
 
@@ -179,4 +180,45 @@ test('prewarm finishes even when more trees are wanted than the cache holds', ()
   let calls = 0;
   while (cache.prewarm(trees, 'summer', 0) > 0) assert.ok(++calls < 20, 'prewarm never finished');
   assert.equal(cache.size, 5);
+});
+
+test('tree animation keeps trunk roots anchored and differentiates species & modes', () => {
+  for (const species of SPECIES_NAMES) {
+    for (const animationType of TREE_ANIMATION_TYPES) {
+      const motion = computeTreeMotion(
+        { x: 120, y: 80, species, size: 'medium', seed: 11 },
+        { windTime: 2.3, windStrength: 0.9, animationType },
+      );
+      assert.equal(motion.evalBandOffset(0), 0, `${species}/${animationType} base must stay rooted`);
+    }
+  }
+
+  const willowMotion = computeTreeMotion(
+    { x: 64, y: 64, species: 'willow', size: 'large', seed: 7 },
+    { windTime: 1.8, windStrength: 1, animationType: 'species' },
+  );
+  assert.equal(willowMotion.curtainSplit, true);
+  assert.notEqual(willowMotion.evalCurtainOffset(0.25, -1), 0);
+
+  const stillMotion = computeTreeMotion(
+    { x: 64, y: 64, species: 'oak', size: 'medium', seed: 1 },
+    { windTime: 2.0, windStrength: 1, animationType: 'still' },
+  );
+  assert.equal(stillMotion.mode, 'still');
+
+  const classicMotion = computeTreeMotion(
+    { x: 64, y: 64, species: 'oak', size: 'medium', seed: 1 },
+    { windTime: 2.0, windStrength: 1, animationType: 'classic' },
+  );
+  assert.equal(classicMotion.mode, 'classic');
+
+  const blended = computeTreeMotion(
+    { x: 64, y: 64, species: 'palm', size: 'large', seed: 5 },
+    { windTime: 2.0, windStrength: 1, animationType: 'storm', previousAnimationType: 'still', animationBlend: 0.5 },
+  );
+  assert.equal(blended.mode, 'bands');
+  assert.ok(Math.abs(blended.evalBandOffset(1)) > 0);
+
+  const wind = sampleWindField(100, 50, 1.5, 0.8);
+  assert.ok(Number.isFinite(wind.force) && wind.gust >= 0 && wind.gust <= 1);
 });

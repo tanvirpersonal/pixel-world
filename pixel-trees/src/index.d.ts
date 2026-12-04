@@ -16,7 +16,7 @@ export interface Tree extends Sprite {
   species: Species; seed: number | string; size: TreeSize; season: Season; version: number;
   shadow: Sprite; litter: Sprite; collider: Rect;
 }
-export interface TreeInstance { id: string; x: number; y: number; species: Species; size: TreeSize; seed: number }
+export interface TreeInstance { id: string; x: number; y: number; species: Species; size: TreeSize; seed: number; season?: Season }
 export interface ForestOptions {
   seed?: number | string; biome?: Biome | Partial<Record<Species, number>>; density?: Density;
   sizes?: Partial<Record<TreeSize, number>>; variants?: number; removed?: string[];
@@ -52,6 +52,40 @@ export function createTreeCache(options?: {
   maxEntries?: number; createSurface?: (width: number, height: number) => HTMLCanvasElement | OffscreenCanvas;
 }): TreeCache;
 export function toCanvas(sprite: Sprite, createSurface?: (width: number, height: number) => HTMLCanvasElement | OffscreenCanvas): CanvasSprite;
+export type TreeAnimationType = 'species' | 'breeze' | 'gust' | 'storm' | 'ripple' | 'classic' | 'still';
+export interface TreeInteraction {
+  shakeX?: number;
+  shakeY?: number;
+  fallAngle?: number;
+  alpha?: number;
+}
+export interface SpeciesAnimationProfile {
+  stiffBase: number; power: number; freq: number; amp: number;
+  tipWhip: number; flutter: number; waveK: number; squash: number;
+  splitCurtain: boolean; frondSnap: boolean;
+}
+export interface TreeMotion {
+  mode: 'still' | 'classic' | 'bands';
+  bands: number; scaleX: number; scaleY: number; rotation: number; alpha: number;
+  shadowShiftX: number; shadowShiftY: number;
+  curtainSplit: boolean; trunkHalfRatio: number; curtainTopH: number;
+  evalBandOffset: (h: number) => number;
+  evalCurtainOffset: (h: number, side: number) => number;
+}
+export const TREE_ANIMATION_TYPES: TreeAnimationType[];
+export const SPECIES_ANIMATION_PROFILES: Record<Species, SpeciesAnimationProfile>;
+export const SIZE_MOTION_SCALE: Record<TreeSize, { freq: number; amp: number }>;
+export function sampleWindField(
+  x: number, y: number, windTime: number, windStrength?: number, windAngle?: number,
+): { force: number; gust: number; dirX: number; dirY: number };
+export function computeTreeMotion(
+  tree: Pick<TreeInstance, 'x' | 'y' | 'species' | 'size' | 'seed'>,
+  options?: {
+    windTime?: number; windStrength?: number; animationType?: TreeAnimationType;
+    previousAnimationType?: TreeAnimationType; animationBlend?: number;
+    windAngle?: number; interaction?: TreeInteraction | null;
+  },
+): TreeMotion;
 export function drawTrees(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   trees: TreeInstance[],
@@ -59,5 +93,8 @@ export function drawTrees(
     cache: TreeCache; season?: Season; camera?: { x: number; y: number };
     entities?: { y: number; draw: (ctx: any, camera: { x: number; y: number }) => void }[];
     focus?: { x: number; y: number } | null; windTime?: number; windStrength?: number;
+    animationType?: TreeAnimationType; previousAnimationType?: TreeAnimationType;
+    animationBlend?: number; windAngle?: number;
+    interactions?: Map<string, TreeInteraction> | Record<string, TreeInteraction> | null;
   },
 ): void;

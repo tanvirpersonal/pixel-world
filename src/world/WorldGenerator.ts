@@ -21,21 +21,70 @@ function fbm(x: number, y: number, seed: number): number {
   return noise(x / 40, y / 40, seed) * 0.6 + noise(x / 18, y / 18, seed + 1) * 0.28 + noise(x / 7, y / 7, seed + 2) * 0.12;
 }
 
+/** Ridged noise forms sweeping alpine mountain ranges and valleys. */
+function ridgeNoise(x: number, y: number, seed: number): number {
+  const warpX = x + (noise(x / 24, y / 24, seed + 21) - 0.5) * 14;
+  const warpY = y + (noise(x / 24, y / 24, seed + 37) - 0.5) * 14;
+  const primary = 1 - Math.abs(noise(warpX / 36, warpY / 36, seed + 53) * 2 - 1);
+  const secondary = 1 - Math.abs(noise(warpX / 15, warpY / 15, seed + 71) * 2 - 1);
+  return primary * primary * 0.72 + secondary * secondary * 0.28;
+}
+
+export function isMountainTerrain(t: Terrain): boolean {
+  return t === Terrain.Mountain || t === Terrain.Peak;
+}
+
+/** Continuous alpine elevation field used for both terrain tiers and 3D hill slope shading. */
+export function sampleAlpineElevation(x: number, y: number, seed: number): number {
+  return fbm(x, y, seed) * 0.58 + ridgeNoise(x, y, seed + 200) * 0.42;
+}
+
 export function generateWorld(width: number, height: number, seed: number): TileMap {
   const map = new TileMap(width, height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const e = fbm(x, y, seed);
       const moisture = fbm(x, y, seed + 100);
+      const alpine = sampleAlpineElevation(x, y, seed);
+
       let t = Terrain.Grass;
       if (e < 0.28) t = Terrain.DeepWater;
       else if (e < 0.36) t = Terrain.Water;
       else if (e < 0.40) t = Terrain.Sand;
-      else if (e > 0.72) t = Terrain.Mountain;
-      else if (moisture > 0.58) t = Terrain.Forest;
+      else if (alpine > 0.755 && e > 0.52) t = Terrain.Peak;
+      else if (alpine > 0.665 && e > 0.48) t = Terrain.Mountain;
+      else if (alpine > 0.575 && e > 0.43) t = Terrain.Foothills;
+      else if (moisture > 0.56) t = Terrain.Forest;
       map.set(x, y, t);
     }
   }
+
+  // Smooth isolated 1-tile spikes and ensure alpine peaks crown true ranges.
+  const copy = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) copy[y * width + x] = map.get(x, y);
+  }
+  const at = (x: number, y: number): Terrain =>
+    x >= 0 && y >= 0 && x < width && y < height ? copy[y * width + x] : Terrain.DeepWater;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const curr = at(x, y);
+      if (!isMountainTerrain(curr)) continue;
+      let mountNeighbors = 0;
+      if (isMountainTerrain(at(x - 1, y))) mountNeighbors++;
+      if (isMountainTerrain(at(x + 1, y))) mountNeighbors++;
+      if (isMountainTerrain(at(x, y - 1))) mountNeighbors++;
+      if (isMountainTerrain(at(x, y + 1))) mountNeighbors++;
+
+      if (mountNeighbors === 0) {
+        map.set(x, y, Terrain.Foothills);
+      } else if (curr === Terrain.Peak && mountNeighbors < 3) {
+        map.set(x, y, Terrain.Mountain);
+      }
+    }
+  }
+
   return map;
 }
 

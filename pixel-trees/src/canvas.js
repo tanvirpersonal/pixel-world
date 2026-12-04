@@ -2,6 +2,7 @@
 // itself never touches the DOM, so it also runs in workers and on servers.
 
 import { generateTree } from './generate.js';
+import { computeTreeMotion } from './animation.js';
 
 function defaultSurface(width, height) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
@@ -69,19 +70,90 @@ export function createTreeCache({ maxEntries = 600, createSurface = defaultSurfa
 }
 
 const blit = (ctx, sprite, x, y) => ctx.drawImage(sprite.image, x - sprite.anchorX, y - sprite.anchorY);
+const snapHalf = (v) => Math.round(v * 2) * 0.5;
+const getInteraction = (interactions, id) => {
+  if (!interactions) return null;
+  return typeof interactions.get === 'function' ? interactions.get(id) ?? null : interactions[id] ?? null;
+};
 
-/** Draw trees depth-sorted with entities; a deterministic breeze gently sways each crown. */
+function drawBandTree(ctx, body, drawX, drawY, motion) {
+  const { width: w, height: h, anchorX, anchorY, image } = body;
+  const { bands, scaleX, scaleY, rotation, curtainSplit, trunkHalfRatio, curtainTopH } = motion;
+
+  ctx.save();
+  ctx.translate(drawX, drawY);
+  if (rotation) ctx.rotate(rotation);
+  if (scaleX !== 1 || scaleY !== 1) ctx.scale(scaleX, scaleY);
+
+  const trunkHalf = Math.max(2, Math.round(w * trunkHalfRatio));
+  const trunkL = Math.max(0, Math.round(anchorX - trunkHalf));
+  const trunkR = Math.min(w, Math.round(anchorX + trunkHalf));
+
+  for (let b = 0; b < bands; b++) {
+    const sy = Math.floor((b * h) / bands);
+    const sh = Math.floor(((b + 1) * h) / bands) - sy;
+    if (sh <= 0) continue;
+    const midY = sy + sh * 0.5;
+    const normH = Math.max(0, Math.min(1, (anchorY - midY) / Math.max(1, anchorY)));
+    const dy = -anchorY + sy;
+
+    if (curtainSplit && normH > 0.05 && normH < curtainTopH) {
+      const leftDx = snapHalf(motion.evalCurtainOffset(normH, -1));
+      const trunkDx = snapHalf(motion.evalBandOffset(normH));
+      const rightDx = snapHalf(motion.evalCurtainOffset(normH, 1));
+      if (trunkL > 0) {
+        ctx.drawImage(image, 0, sy, trunkL, sh, -anchorX + leftDx, dy, trunkL, sh);
+      }
+      const trunkW = trunkR - trunkL;
+      if (trunkW > 0) {
+        ctx.drawImage(image, trunkL, sy, trunkW, sh, -anchorX + trunkL + trunkDx, dy, trunkW, sh);
+      }
+      const rightW = w - trunkR;
+      if (rightW > 0) {
+        ctx.drawImage(image, trunkR, sy, rightW, sh, -anchorX + trunkR + rightDx, dy, rightW, sh);
+      }
+    } else {
+      const dx = snapHalf(motion.evalBandOffset(normH));
+      ctx.drawImage(image, 0, sy, w, sh, -anchorX + dx, dy, w, sh);
+    }
+  }
+  ctx.restore();
+}
+
+/** Draw trees depth-sorted with entities; species-aware wind and interactions animate each crown. */
 export function drawTrees(ctx, trees, {
   cache, season = 'summer', camera = { x: 0, y: 0 }, entities = [], focus = null,
   windTime = 0, windStrength = 0,
+  animationType = 'species', previousAnimationType = animationType, animationBlend = 1,
+  windAngle = 0.28, interactions = null,
 }) {
   ctx.imageSmoothingEnabled = false;
   const camX = Math.round(camera.x);
   const camY = Math.round(camera.y);
-  const placed = trees.map((tree) => ({ tree, y: tree.y, art: cache.get(tree, season) }));
+  const placed = trees.map((tree) => {
+    const art = cache.get(tree, tree.season ?? season);
+    const motion = computeTreeMotion(tree, {
+      windTime,
+      windStrength,
+      animationType,
+      previousAnimationType,
+      animationBlend,
+      windAngle,
+      interaction: getInteraction(interactions, tree.id),
+    });
+    return { tree, y: tree.y, art, motion };
+  });
 
-  for (const { tree, art } of placed) {
-    blit(ctx, art.shadow, Math.round(tree.x) - camX, Math.round(tree.y) - camY);
+  for (const { tree, art, motion } of placed) {
+    const baseAlpha = ctx.globalAlpha;
+    if (motion.alpha < 1) ctx.globalAlpha = baseAlpha * motion.alpha;
+    blit(
+      ctx,
+      art.shadow,
+      Math.round(tree.x + motion.shadowShiftX) - camX,
+      Math.round(tree.y + motion.shadowShiftY) - camY,
+    );
+    ctx.globalAlpha = baseAlpha;
     blit(ctx, art.litter, Math.round(tree.x) - camX, Math.round(tree.y) - camY);
   }
 
@@ -91,7 +163,7 @@ export function drawTrees(ctx, trees, {
       item.entity.draw(ctx, camera);
       continue;
     }
-    const { tree, art } = item;
+    const { tree, art, motion } = item;
     const { body } = art;
     const left = tree.x - body.anchorX;
     const top = tree.y - body.anchorY;
@@ -99,19 +171,22 @@ export function drawTrees(ctx, trees, {
       && focus.x > left + body.width * 0.12 && focus.x < left + body.width * 0.88
       && focus.y > top;
     const alpha = ctx.globalAlpha;
-    if (hides) ctx.globalAlpha = alpha * 0.45;
-    const phase = (tree.x * 0.013 + tree.y * 0.007) % (Math.PI * 2);
-    const sway = Math.sin(windTime * 1.15 + phase) * 0.022 * Math.max(0, Math.min(1, windStrength));
+    let nextAlpha = alpha * motion.alpha;
+    if (hides) nextAlpha *= 0.45;
+    if (nextAlpha !== alpha) ctx.globalAlpha = nextAlpha;
+
     const drawX = Math.round(tree.x) - camX;
     const drawY = Math.round(tree.y) - camY;
-    if (sway) {
+    if (motion.mode === 'still') {
+      blit(ctx, body, drawX, drawY);
+    } else if (motion.mode === 'classic') {
       ctx.save();
       ctx.translate(drawX, drawY);
-      ctx.rotate(sway);
+      ctx.rotate(motion.rotation);
       ctx.drawImage(body.image, -body.anchorX, -body.anchorY);
       ctx.restore();
     } else {
-      blit(ctx, body, drawX, drawY);
+      drawBandTree(ctx, body, drawX, drawY, motion);
     }
     ctx.globalAlpha = alpha;
   }

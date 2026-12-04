@@ -4,6 +4,8 @@ import { MusicController } from './audio/MusicController';
 
 const status = document.getElementById('status')!;
 const musicButton = document.getElementById('music-toggle') as HTMLButtonElement;
+const animButton = document.getElementById('anim-toggle') as HTMLButtonElement | null;
+const seasonButton = document.getElementById('season-toggle') as HTMLButtonElement | null;
 const titleScreen = document.getElementById('title-screen')!;
 const pauseScreen = document.getElementById('pause-screen')!;
 const settingsPanel = document.getElementById('settings-panel')!;
@@ -12,7 +14,18 @@ const gameCanvas = document.getElementById('game')!;
 
 try {
   const worldSeed = Math.floor(Math.random() * 2_147_483_647);
-  const game = new Game(gameCanvas as HTMLCanvasElement, status, worldSeed);
+  const game = new Game(
+    gameCanvas as HTMLCanvasElement,
+    status,
+    worldSeed,
+    (hud) => {
+      if (animButton) animButton.textContent = `Anim: ${hud.animationLabel} [T]`;
+      if (seasonButton) seasonButton.textContent = `Season: ${hud.seasonLabel} [Q]`;
+    },
+  );
+  animButton?.addEventListener('click', () => game.cycleAnimationType());
+  seasonButton?.addEventListener('click', () => game.cycleSeason());
+
   const music = new MusicController(musicButton);
   void music.start();
 

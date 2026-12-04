@@ -5,6 +5,8 @@ export enum Terrain {
   Grass,
   Forest,
   Mountain,
+  Foothills,
+  Peak,
 }
 
 export interface TerrainInfo {
@@ -20,5 +22,7 @@ export const TERRAIN: Record<Terrain, TerrainInfo> = {
   [Terrain.Sand]: { name: 'Sand', color: '#dcc785', detail: '#c4ac68', walkable: true },
   [Terrain.Grass]: { name: 'Grass', color: '#5ba343', detail: '#74bc54', walkable: true },
   [Terrain.Forest]: { name: 'Forest', color: '#3d7a35', detail: '#1f4d25', walkable: true },
-  [Terrain.Mountain]: { name: 'Mountain', color: '#7c7a80', detail: '#c9c8d0', walkable: false },
+  [Terrain.Mountain]: { name: 'Mountain', color: '#6b6a7a', detail: '#b8b8c8', walkable: false },
+  [Terrain.Foothills]: { name: 'Highland meadow', color: '#78b848', detail: '#92d050', walkable: true },
+  [Terrain.Peak]: { name: 'Alpine peak', color: '#8f91a3', detail: '#f4eee8', walkable: false },
 };
