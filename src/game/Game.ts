@@ -26,7 +26,7 @@ export class Game {
   private last = 0;
   private running = false;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly status: HTMLElement, seed = CONFIG.seed) {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly status: HTMLElement, seed: number = CONFIG.seed) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not supported by this browser');
     this.ctx = ctx;
