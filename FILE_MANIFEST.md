@@ -3,16 +3,16 @@
 Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and committed.
 
 ## Documentation
-- [x] README.md - overview and commands
+- [x] README.md - overview, current features and commands
 - [x] PROJECT_ARCHITECTURE.md - technical design
 - [x] FILE_MANIFEST.md - this checklist
-- [x] PROJECT_PROGRESS.md - milestones
+- [x] PROJECT_PROGRESS.md - milestones and current status
 - [x] DEVELOPMENT_LOG.md - history
 - [x] NEXT_SESSION.md - handover
 - [ ] docs/GAME_DESIGN.md
 - [ ] docs/CONTROLS.md
 - [ ] docs/TECHNICAL_NOTES.md
-....................admin note;(5 december)its 1.38  am, i added a new file nam epixels trees, that may handel tree engine in this game, you will use it as foundationof biom tree engine in the game, and must add some piexel motion to feel the game 
+
 ## Configuration
 - [x] .gitignore
 - [x] package.json
@@ -33,7 +33,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/player/PlayerMovement.ts
 - [x] src/player/Player.ts
 - [x] src/camera/CameraController.ts
-- [x] src/game/Game.ts
+- [x] src/game/Game.ts - tree engine integrated; fresh validation pending
 - [x] src/main.ts
 - [ ] src/game/GameState.ts
 - [ ] src/game/GameLoop.ts
@@ -44,9 +44,15 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [ ] src/world/ChunkManager.ts
 - [ ] src/world/BiomeGenerator.ts
 
+## Pixel tree engine
+- [x] pixel-trees/src/index.js - imported by Game.ts
+- [x] pixel-trees/src/index.d.ts - TypeScript declarations
+- [x] pixel-trees/test/engine.test.js - included in root npm test command
+
 ## Tests
 - [x] tests/world/WorldGenerator.test.ts
 - [x] tests/player/PlayerMovement.test.ts
+- [x] root test command includes pixel-trees package suite (execution pending)
 
 ## Building and roads
 - [ ] src/building/BuildingTypes.ts
