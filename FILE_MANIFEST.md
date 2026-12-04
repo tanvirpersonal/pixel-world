@@ -1,6 +1,17 @@
 # File Manifest
 
-Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and committed.
+Status: `[ ]` not started, `[~]` in progress, `[x]` implemented and validated.
+
+## Visual world engine
+- [x] VISUAL_WORLD_ENGINE_PLAN.md - approved detailed pixel-art/isometric/animated-water implementation plan
+- [ ] src/rendering/IsometricProjection.ts - projection and inverse projection helpers
+- [ ] tests/rendering/IsometricProjection.test.ts - projection and depth tests
+- [ ] src/world/Terrain.ts - expanded terrain/material definitions
+- [ ] src/rendering/TerrainTextureAtlas.ts - seeded, cached procedural textures
+- [ ] src/rendering/IsometricTerrainRenderer.ts - diamond tiles, transitions and shoreline
+- [ ] src/rendering/WaterRenderer.ts - animated water, reflections, ripples and foam
+- [ ] Integrate player/tree anchors and depth sorting with isometric projection
+- [ ] Android rendering/performance validation
 
 ## Documentation
 - [x] README.md
@@ -26,7 +37,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/player/PlayerMovement.ts
 - [x] src/player/Player.ts
 - [x] src/camera/CameraController.ts
-- [x] src/game/Game.ts - biome-aware forests and tree harvesting
+- [x] src/game/Game.ts
 - [x] src/main.ts
 
 ## Pixel tree engine
@@ -35,12 +46,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] pixel-trees/src/index.d.ts
 - [x] pixel-trees/test/engine.test.js
 
-## Tests and build
-- [x] tests/world/WorldGenerator.test.ts
-- [x] tests/player/PlayerMovement.test.ts
-- [~] npm test, typecheck and production build - Android PR validation running
-
-## Planned gameplay systems
+## Planned gameplay systems (deferred)
 - [ ] Player inventory persistence and SaveSystem
 - [ ] Tree collision and regrowth
 - [ ] Building and roads
