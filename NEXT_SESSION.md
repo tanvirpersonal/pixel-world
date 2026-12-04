@@ -1,35 +1,28 @@
 # NEXT SESSION HANDOVER
 
-Start from branch `tree-ecosystem-upgrade` (not main): `git checkout tree-ecosystem-upgrade`. Run `npm ci`, `npm test`, `npm run typecheck`, and `npm run build` before further feature work.
+## Current priority: Android playability
+Work on branch `android-touch-controls`. Do not start new gameplay systems until mobile browser controls are tested and stable.
 
-## Current Phase
-Phase A - core gameplay.
+## Added
+- Responsive viewport and full-screen canvas.
+- Left-side virtual joystick.
+- Hold-to-run button.
+- E / HARVEST action button.
+- Touch zoom in/out buttons.
+- Safe-area-aware controls and disabled browser touch gestures over the game.
+- Keyboard and mouse support retained.
 
-## Overall Progress
-Exploration prototype is playable. The tree system now has deterministic biome forests, wind sway and basic wood harvesting. See README, PROJECT_PROGRESS and FILE_MANIFEST.
+## Verify
+1. Run `npm ci`, `npm test`, `npm run typecheck`, `npm run build`.
+2. Open the GitHub Pages preview on a real Android phone.
+3. Test movement in all directions, diagonal movement, running, harvesting, zoom and screen resize/orientation changes.
+4. Tune joystick size and button positions based on real device testing.
+5. Merge only after CI passes and the user confirms Android playability.
 
-## Last Completed Task
-- Five deterministic macro-biomes with separate seeded forest generators.
-- Tree placement filtered by both forest terrain and macro-biome region.
-- Gentle deterministic wind sway, while keeping sprites cached.
-- E-key one-shot input and facing-tree harvesting.
-- Size-based wood yield shown in the status panel.
-- Existing tree cache, camera culling, depth sorting, prewarming and ambient leaf motes retained.
+## Next after mobile validation
+Add PWA install/offline support if useful, then tree collision, inventory persistence and regrowth. Continue to defer buildings/economy until Android controls feel good.
 
-## Validation Status
-The first feature-branch Actions run failed, but the available job summary did not expose step details or logs. The workflow is being separated into PR validation and main-only deployment. Confirm a fresh green run before merging.
-
-## Next Development Action
-1. Fix any CI, TypeScript or production-build failures.
-2. Add automated tests for wind rendering and harvesting.
-3. Extract wood into `src/player/PlayerInventory.ts` and persist harvested tree IDs plus inventory.
-4. Add tree-trunk collision and planted-tree regrowth.
-
-## Known Limitations
-- Harvested tree IDs and wood inventory are not saved yet.
-- No touch controls.
-- No tree-trunk collision.
-- GitHub Pages deploy requires repository Pages source to be set to GitHub Actions.
-
-## Important Technical Decisions
-Canvas 2D without a game engine; procedural art; deterministic seeded world. The `pixel-trees/` module remains the source of truth for tree species, sprite generation and forest spacing.
+## Known limitations
+- Real Android testing has not been performed by the assistant.
+- No PWA manifest or service worker yet.
+- Tree collision and save/load remain pending.
