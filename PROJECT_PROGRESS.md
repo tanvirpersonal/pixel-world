@@ -27,4 +27,4 @@ Progress is measured by checked entries in `FILE_MANIFEST.md`.
 - The whole world is fixed to one seed; nothing is saved yet.
 - No touch controls.
 - No basic interaction system yet.
-- The new tree-engine integration has not yet been validated by a fresh CI/build run.
+- The first post-merge CI run found a test discovery collision: Vitest was collecting the pixel-trees Node test file. Root Vitest is now restricted to tests/ and the tree package is tested separately. A fresh CI/build/deploy run is still required.
