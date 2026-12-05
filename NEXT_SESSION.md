@@ -4,7 +4,7 @@
 Exploration/survival prototype complete enough to start city-building systems.
 
 ## Last Completed Task
-Road system (`src/roads/`). Road tool: typecheck, 124/124 Vitest tests, build, and a headless desktop Chromium check (drag build, erase, reload + Continue) passed. Not tested on a real phone.
+Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, build, and a headless phone-size Chromium check (road drag, place cabin/campfire, erase, move camera, exit) passed. Tree erase and a real phone were not tested.
 
 ## Last Verified Code Commit
 `97ad47a` - typecheck, 117/117 Vitest tests, 15/15 pixel-trees tests and production build passed at `97ad47a`; its `Validate and Deploy` run succeeded. No gameplay or real-device playtest in this check.
@@ -16,14 +16,14 @@ Road system (`src/roads/`). Road tool: typecheck, 124/124 Vitest tests, build, a
 - Land, air and marine wildlife with AI.
 - Inventory, crafting, equipment, campfires and cabins.
 - Browser-local save (version 1): manual save, autosave on pause, crafting and cabin rest; Continue on the title screen.
-- Road tool: build/erase/save.
+- Build mode editor (button or B): hidden player, free camera, road/cabin/campfire placement, erase; free of cost. Coordinate-only HUD.
 - Title and in-game menus, local map, touch controls.
 
 ## Next File To Implement
-`src/building/BuildingRegistry.ts` (new).
+`src/world/TerrainEdits.ts` (new).
 
 ## Next Development Action
-Building definitions and costs (house, farm, warehouse) with tests, then placement and save. Reuse `src/world/Structures.ts` where sensible.
+Saved terrain overrides painted from build mode (`src/building/BuildEditor.ts`); invalidate land chunk cache. Owner preference: HUD shows coordinates only.
 
 ## Remaining
 - Road bridges, road costs.

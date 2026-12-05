@@ -12,7 +12,7 @@ Exploration/survival prototype is playable in code; city-building and conquest s
 - Land, air and marine wildlife with AI.
 - Inventory, crafting, equipment, campfires and cabins.
 - Browser-local save (version 1): manual save, autosave on pause, crafting and cabin rest; Continue on the title screen.
-- Road tool (B or menu): drag to build/erase dirt roads with auto connections, saved with the world.
+- Build mode editor (button or B): hidden player, free camera, road/cabin/campfire placement, erase; free of cost. Coordinate-only HUD.
 - Title and in-game menus, local map, touch controls.
 
 ## Remaining
@@ -29,5 +29,8 @@ typecheck, 117/117 Vitest tests, 15/15 pixel-trees tests and production build pa
 ## Road verification
 Road tool: typecheck, 124/124 Vitest tests, build, and a headless desktop Chromium check (drag build, erase, reload + Continue) passed. Not tested on a real phone.
 
+## Build mode verification
+Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, build, and a headless phone-size Chromium check (road drag, place cabin/campfire, erase, move camera, exit) passed. Tree erase and a real phone were not tested.
+
 ## Exact next task
-Building system first step: a building registry (house, farm, warehouse) with wood/stone costs and tile placement, with tests.
+Terrain painting in build mode (grass/sand/water) with saved tile overrides.

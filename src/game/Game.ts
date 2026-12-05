@@ -1,12 +1,12 @@
+import { EDITOR_PAN_SPEED, STRUCTURE_SPACING, type BuildTool } from '../building/BuildEditor';
 import { CameraController } from '../camera/CameraController';
-import { DEFAULT_ZONE_THRESHOLDS, MountainZone, type Mountain, type ResourceType } from '../engines/mountain';
+import { DEFAULT_ZONE_THRESHOLDS, type Mountain, type ResourceType } from '../engines/mountain';
 import { UnderwaterBiome, type SeaResourceType } from '../engines/water';
 import { MobManager, type MobInteractionHint } from '../mobs';
-import { LOW_GRIP_THRESHOLD, MAX_GRIP } from '../player/Climbing';
 import { Player } from '../player/Player';
 import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
 import { RoadManager, type RoadTile } from '../roads/RoadManager';
-import { applyRoadStroke, nextRoadMode, type RoadMode } from '../roads/RoadPlacement';
+import { applyRoadStroke, tileLine } from '../roads/RoadPlacement';
 import { drawRoads } from '../roads/RoadRenderer';
 import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
@@ -69,7 +69,8 @@ export interface TreeHudState {
   season: Season;
   seasonLabel: string;
   underwater: boolean;
-  roadMode: RoadMode;
+  buildMode: boolean;
+  buildTool: BuildTool;
 }
 
 export class Game {
@@ -90,8 +91,11 @@ export class Game {
   private readonly particles = new TreeParticles();
   private readonly timeCycle = new TimeCycle();
   private readonly structures = new StructureManager();
-  private readonly roads = new RoadManager((x, y) => this.canBuildRoad(x, y));
-  private roadMode: RoadMode = 'off';
+  private readonly roads = new RoadManager((x, y) => this.isClearGround(x, y));
+  private buildMode = false;
+  private buildTool: BuildTool = 'road';
+  private editX = 0;
+  private editY = 0;
   private readonly discoveredSummits = new Set<string>();
   private readonly discoveredUnderwater = new Set<string>();
   private readonly felledTreeIds = new Set<string>();
@@ -127,8 +131,8 @@ export class Game {
   private summitTimer = 0;
   private diveToggleRequested = false;
   private lastUnderwaterState = false;
-  private currentHarvestPrompt: string | null = null;
   private readonly summitToast: HTMLElement | null;
+  private readonly feedbackToast: HTMLElement | null;
   private readonly harvestButton: HTMLButtonElement | null;
   private readonly collectToggle: HTMLButtonElement | null;
   private onTreeHudChange?: (state: TreeHudState) => void;
@@ -145,6 +149,7 @@ export class Game {
     this.ctx = ctx;
     this.seed = savedState?.seed ?? seed;
     this.onTreeHudChange = onTreeHudChange;
+    this.feedbackToast = typeof document !== 'undefined' ? document.getElementById('feedback-toast') : null;
     this.summitToast = typeof document !== 'undefined' ? document.getElementById('summit-toast') : null;
     this.harvestButton = typeof document !== 'undefined'
       ? (document.getElementById('harvest-button') as HTMLButtonElement | null)
@@ -207,7 +212,7 @@ export class Game {
     this.lastPlayerX = this.player.box.x;
     this.lastPlayerY = this.player.box.y;
     this.camera = new CameraController(this.player.box.x, this.player.box.y);
-    this.bindRoadPointer();
+    this.bindEditorPointer();
     this.notifyHud();
   }
 
@@ -241,18 +246,41 @@ export class Game {
     return next;
   }
 
-  cycleRoadMode(): RoadMode {
-    this.roadMode = nextRoadMode(this.roadMode);
-    this.setFeedback(
-      this.roadMode === 'build' ? 'Road building: drag on the ground'
-        : this.roadMode === 'erase' ? 'Road removal: drag over roads' : 'Road tool closed',
-      2.0,
-    );
-    this.notifyHud();
-    return this.roadMode;
+  get isBuilding(): boolean {
+    return this.buildMode;
   }
 
-  private canBuildRoad(x: number, y: number): boolean {
+  /** Switches between playing and the editor. The player is hidden and frozen while editing. */
+  toggleBuildMode(): boolean {
+    if (!this.buildMode && this.player.underwater) {
+      this.setFeedback('Surface before building', 2.0);
+      return false;
+    }
+    this.buildMode = !this.buildMode;
+    this.editX = this.player.box.x;
+    this.editY = this.player.box.y;
+    if (typeof document !== 'undefined') document.body.classList.toggle('build-mode', this.buildMode);
+    if (!this.buildMode) this.saveProgress();
+    this.notifyHud();
+    return this.buildMode;
+  }
+
+  setBuildTool(tool: BuildTool): void {
+    this.buildTool = tool;
+    this.notifyHud();
+  }
+
+  private updateEditor(dt: number): void {
+    // Drop one-shot play actions so they do not fire after leaving the editor.
+    for (const code of ['KeyE', 'KeyF', 'Space']) this.input.consumePressed(code);
+    this.diveToggleRequested = false;
+    const [ax, ay] = this.input.axis();
+    const speed = EDITOR_PAN_SPEED * (this.input.down('ShiftLeft', 'ShiftRight') ? 2.5 : 1) / this.camera.zoom;
+    this.editX += ax * speed * dt;
+    this.editY += ay * speed * dt;
+  }
+
+  private isClearGround(x: number, y: number): boolean {
     const t = this.map.get(x, y);
     if (t !== Terrain.Grass && t !== Terrain.Sand && t !== Terrain.Forest) return false;
     if (this.mountains.owns(x, y)) return false;
@@ -261,41 +289,82 @@ export class Game {
     return !this.visibleTrees({ x: x * T, y: y * T, width: T, height: T }).some(onTile);
   }
 
-  private tileAtPointer(event: PointerEvent): RoadTile {
+  private worldAtPointer(event: PointerEvent): { x: number; y: number } {
     const rect = this.canvas.getBoundingClientRect();
     const sx = (event.clientX - rect.left) * (this.canvas.width / rect.width) - this.canvas.width / 2;
     const sy = (event.clientY - rect.top) * (this.canvas.height / rect.height) - this.canvas.height / 2;
-    return {
-      x: Math.floor((this.camera.x + sx / this.camera.zoom) / T),
-      y: Math.floor((this.camera.y + sy / this.camera.zoom) / T),
-    };
+    return { x: this.camera.x + sx / this.camera.zoom, y: this.camera.y + sy / this.camera.zoom };
   }
 
-  private bindRoadPointer(): void {
+  private placeStructure(kind: 'cabin' | 'campfire', x: number, y: number): boolean {
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    if (!this.isClearGround(tx, ty) || this.roads.has(tx, ty)) return false;
+    if (this.structures.getAll().some((s) => Math.hypot(s.x - x, s.y - y) < STRUCTURE_SPACING)) return false;
+    this.structures.place(kind, x, y);
+    return true;
+  }
+
+  /** Removes one thing under the pointer: a structure first, then a road, then a tree. */
+  private eraseAt(x: number, y: number): boolean {
+    if (this.structures.removeNear(x, y, 20)) return true;
+    if (this.roads.remove(Math.floor(x / T), Math.floor(y / T))) return true;
+    // Tree sprites rise above their base, so accept taps on the trunk and lower canopy.
+    let target: TreeInstance | null = null;
+    let best = Infinity;
+    for (const tree of this.visibleTrees({ x: x - T, y: y - T, width: T * 2, height: T * 2 })) {
+      if (Math.abs(tree.x - x) > 14 || y > tree.y + 6 || y < tree.y - 40) continue;
+      const d = Math.hypot(tree.x - x, tree.y - 12 - y);
+      if (d < best) { best = d; target = tree; }
+    }
+    if (!target) return false;
+    const biome = this.biomeAt(Math.floor(target.x / T), Math.floor(target.y / T));
+    this.forests[FOREST_BIOMES.indexOf(biome)]?.remove(target.id);
+    this.felledTreeIds.add(target.id);
+    return true;
+  }
+
+  private bindEditorPointer(): void {
     let pointer: number | null = null;
-    let last: RoadTile | null = null;
-    let changed = 0;
-    const stroke = (event: PointerEvent) => {
-      const tile = this.tileAtPointer(event);
-      changed += applyRoadStroke(this.roads, this.roadMode, last ?? tile, tile);
-      last = tile;
+    let lastWorld = { x: 0, y: 0 };
+    let lastClient = { x: 0, y: 0 };
+    let changed = false;
+    const tileOf = (p: { x: number; y: number }): RoadTile => ({ x: Math.floor(p.x / T), y: Math.floor(p.y / T) });
+    const apply = (event: PointerEvent, first: boolean) => {
+      const world = this.worldAtPointer(event);
+      const from = first ? world : lastWorld;
+      if (this.buildTool === 'move') {
+        if (!first) {
+          this.editX -= (event.clientX - lastClient.x) / this.camera.zoom;
+          this.editY -= (event.clientY - lastClient.y) / this.camera.zoom;
+        }
+      } else if (this.buildTool === 'road') {
+        changed = applyRoadStroke(this.roads, 'build', tileOf(from), tileOf(world)) > 0 || changed;
+      } else if (this.buildTool === 'erase') {
+        for (const tile of tileLine(tileOf(from), tileOf(world))) {
+          changed = this.roads.remove(tile.x, tile.y) || changed;
+        }
+        if (first) changed = this.eraseAt(world.x, world.y) || changed;
+      } else if (first) {
+        changed = this.placeStructure(this.buildTool, world.x, world.y) || changed;
+      }
+      lastWorld = world;
+      lastClient = { x: event.clientX, y: event.clientY };
     };
     const end = (event: PointerEvent) => {
       if (event.pointerId !== pointer) return;
       pointer = null;
-      last = null;
-      if (changed > 0) this.saveProgress();
-      changed = 0;
+      if (changed) this.saveProgress();
+      changed = false;
     };
     this.canvas.addEventListener('pointerdown', (event) => {
-      if (!this.running || this.roadMode === 'off' || pointer !== null || event.button !== 0 || this.player.underwater) return;
+      if (!this.running || !this.buildMode || pointer !== null || event.button !== 0) return;
       event.preventDefault();
       pointer = event.pointerId;
       this.canvas.setPointerCapture(pointer);
-      stroke(event);
+      apply(event, true);
     });
     this.canvas.addEventListener('pointermove', (event) => {
-      if (event.pointerId === pointer && this.running && !this.player.underwater) stroke(event);
+      if (event.pointerId === pointer && this.running && this.buildMode) apply(event, false);
     });
     this.canvas.addEventListener('pointerup', end);
     this.canvas.addEventListener('pointercancel', end);
@@ -313,7 +382,8 @@ export class Game {
       season: this.treeAnim.currentSeason,
       seasonLabel: this.treeAnim.seasonLabel,
       underwater: this.player?.underwater ?? false,
-      roadMode: this.roadMode,
+      buildMode: this.buildMode,
+      buildTool: this.buildTool,
     };
   }
 
@@ -334,45 +404,49 @@ export class Game {
 
     if (this.input.consumePressed('KeyT')) this.cycleAnimationType();
     if (this.input.consumePressed('KeyQ')) this.cycleSeason();
-    if (this.input.consumePressed('KeyB')) this.cycleRoadMode();
+    if (this.input.consumePressed('KeyB')) this.toggleBuildMode();
     if (this.feedbackTimer > 0) this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
     if (this.summitTimer > 0) {
       this.summitTimer = Math.max(0, this.summitTimer - dt);
       if (this.summitTimer === 0 && this.summitToast) this.summitToast.hidden = true;
     }
 
-    const divePressed = this.input.consumePressed('KeyF') || this.diveToggleRequested;
-    this.diveToggleRequested = false;
-    this.timeCycle.update(dt);
-    this.nearWarmth = !this.player.inWater && this.structures.isNearWarmth(this.player.box.x, this.player.box.y);
+    if (this.buildMode) {
+      this.updateEditor(dt);
+    } else {
+      const divePressed = this.input.consumePressed('KeyF') || this.diveToggleRequested;
+      this.diveToggleRequested = false;
+      this.timeCycle.update(dt);
+      this.nearWarmth = !this.player.inWater && this.structures.isNearWarmth(this.player.box.x, this.player.box.y);
 
-    this.player.update(
-      this.map,
-      this.input.axis(),
-      this.input.down('ShiftLeft', 'ShiftRight'),
-      dt,
-      this.mountains,
-      Math.random,
-      this.input.consumePressed('Space'),
-      this.water,
-      divePressed,
-      {
-        oxygenDrainMult: this.gear.snorkel ? 0.55 : 1,
-        gripDrainMult: this.gear.woolCloak ? 0.5 : 1,
-        nearWarmth: this.nearWarmth,
-      },
-    );
-    if (this.player.autoSurfacedOutOfBreath) {
-      this.setFeedback('Out of breath · Surfaced!', 2.0);
-    }
-    if (this.player.underwater !== this.lastUnderwaterState) {
-      this.lastUnderwaterState = this.player.underwater;
-      this.notifyHud();
+      this.player.update(
+        this.map,
+        this.input.axis(),
+        this.input.down('ShiftLeft', 'ShiftRight'),
+        dt,
+        this.mountains,
+        Math.random,
+        this.input.consumePressed('Space'),
+        this.water,
+        divePressed,
+        {
+          oxygenDrainMult: this.gear.snorkel ? 0.55 : 1,
+          gripDrainMult: this.gear.woolCloak ? 0.5 : 1,
+          nearWarmth: this.nearWarmth,
+        },
+      );
+      if (this.player.autoSurfacedOutOfBreath) {
+        this.setFeedback('Out of breath · Surfaced!', 2.0);
+      }
+      if (this.player.underwater !== this.lastUnderwaterState) {
+        this.lastUnderwaterState = this.player.underwater;
+        this.notifyHud();
+      }
     }
     this.camera.zoomBy(this.input.takeWheel());
     const worldSpanW = this.map.infinite ? Infinity : this.map.width * T;
     const worldSpanH = this.map.infinite ? Infinity : this.map.height * T;
-    this.camera.update(this.player.box.x, this.player.box.y, this.canvas.width, this.canvas.height, worldSpanW, worldSpanH, dt);
+    this.camera.update(this.buildMode ? this.editX : this.player.box.x, this.buildMode ? this.editY : this.player.box.y, this.canvas.width, this.canvas.height, worldSpanW, worldSpanH, dt);
     this.treeAnim.update(dt);
     this.render(dt);
     requestAnimationFrame(this.frame);
@@ -562,7 +636,6 @@ export class Game {
 
   private updateHarvestAvailability(trees: TreeInstance[]): void {
     const target = this.findCollectableTarget(trees);
-    this.currentHarvestPrompt = target ? target.hintText : null;
     const active = target !== null;
     if (typeof document !== 'undefined') {
       document.body.classList.toggle('can-harvest', active);
@@ -773,20 +846,6 @@ export class Game {
       this.player.waterMode === 'underwater' && this.player.oxygen < LOW_OXYGEN_THRESHOLD,
     );
     document.body.classList.toggle('player-hurt', this.player.damageFlash > 0);
-  }
-
-  private formatInventory(): string {
-    const parts: string[] = [`Wood ${this.wood}`];
-    for (const key of ['stone', 'coal', 'iron', 'gold', 'snow_water'] as const) {
-      if (this.minerals[key] > 0) parts.push(`${RESOURCE_LABELS[key]} ${this.minerals[key]}`);
-    }
-    for (const key of ['pearl', 'coral_shard', 'sea_salt', 'kelp', 'sunken_relic'] as const) {
-      if (this.seaResources[key] > 0) parts.push(`${SEA_RESOURCE_LABELS[key]} ${this.seaResources[key]}`);
-    }
-    for (const [label, count] of Object.entries(this.wildLoot)) {
-      if (count > 0) parts.push(`${label} ${count}`);
-    }
-    return parts.join(' · ');
   }
 
   getInventoryState(): InventoryState {
@@ -1019,8 +1078,10 @@ export class Game {
     const hw = canvas.width / z / 2, hh = canvas.height / z / 2;
     const view = { x: camera.x - hw, y: camera.y - hh, width: hw * 2, height: hh * 2 };
 
-    this.water.update(view, dt, this.player.box.x, this.player.box.y, this.player.inWater, this.player.underwater, time);
-    const mobAttacks = this.mobs.update(view, dt, time, {
+    const focus = this.buildMode ? { x: this.editX, y: this.editY } : this.player.box;
+    const simDt = this.buildMode ? 0 : dt;
+    this.water.update(view, simDt, focus.x, focus.y, this.player.inWater, this.player.underwater, time);
+    const mobAttacks = this.buildMode ? [] : this.mobs.update(view, dt, time, {
       x: this.player.box.x,
       y: this.player.box.y,
       running: this.player.running,
@@ -1118,10 +1179,12 @@ export class Game {
       drawRoads(ctx, this.roads, view, T);
 
       const standingTrees = this.visibleTrees(view);
-      this.rustleNearbyTrees(standingTrees);
-      this.mountains.updateWildlife(view, dt, this.player.box.x, this.player.box.y, time);
-      this.harvestFacingTarget(standingTrees);
-      this.updateHarvestAvailability(standingTrees);
+      this.mountains.updateWildlife(view, simDt, focus.x, focus.y, time);
+      if (!this.buildMode) {
+        this.rustleNearbyTrees(standingTrees);
+        this.harvestFacingTarget(standingTrees);
+        this.updateHarvestAvailability(standingTrees);
+      }
 
       const fellingTrees = this.treeAnim.getFellingTrees();
       const renderTrees = fellingTrees.length > 0 ? [...standingTrees, ...fellingTrees] : standingTrees;
@@ -1141,7 +1204,7 @@ export class Game {
         cache: this.treeCache,
         season,
         camera: { x: 0, y: 0 },
-        focus: { x: this.player.box.x, y: this.player.box.y },
+        focus: { x: focus.x, y: focus.y },
         windTime: time,
         windStrength: this.treeAnim.strength,
         animationType: this.treeAnim.type,
@@ -1150,7 +1213,7 @@ export class Game {
         windAngle: this.treeAnim.angle,
         interactions: this.treeAnim.getInteractions(),
         entities: [
-          { y: this.player.box.y, draw: () => this.player.draw(ctx) },
+          ...(this.buildMode ? [] : [{ y: this.player.box.y, draw: () => this.player.draw(ctx) }]),
           ...this.structures.getDepthItems(ctx, view, time),
           ...this.mountains.depthItems(ctx, view, time, false),
           ...this.water.getDepthItems(ctx, view, false, time),
@@ -1176,36 +1239,14 @@ export class Game {
     this.checkUnderwaterDiscovery(tx, ty);
     this.updateColdVignette();
 
-    const terrain = this.map.get(tx, ty);
-    const biomeLabel = terrain === Terrain.Forest ? ` · ${this.biomeAt(tx, ty)}` : '';
-    const tileInfo = this.mountains.tileInfoAt(tx, ty);
-    const waterInfo = this.water.tileInfoAt(tx, ty);
-
-    let place: string;
-    if (this.player.underwater) {
-      place = `Underwater · ${waterInfo.biomeName} · -${waterInfo.depthMeters} m`;
-    } else if (this.player.waterMode === 'surface') {
-      place = `Sea · ${waterInfo.biomeName} · ${waterInfo.depthMeters} m deep`;
-    } else if (tileInfo.zone !== MountainZone.Lowland) {
-      place = `${tileInfo.zoneName} · ${tileInfo.elevationMeters.toLocaleString()} m`;
-    } else {
-      place = `${TERRAIN[terrain].name}${biomeLabel} · ${tileInfo.elevationMeters.toLocaleString()} m`;
-    }
-
-    const dayTag = `${timeSnap.phaseLabel} · D${timeSnap.day}`;
-    const oxygenTag = this.player.underwater ? `  |  O₂ ${Math.round(this.player.oxygen)}%` : '';
-    const hpTag = this.player.hp < this.player.maxHp || this.player.combatTimer > 0
-      ? `  |  HP ${Math.round(this.player.hp)}%`
-      : '';
-    const warmTag = this.nearWarmth && (timeSnap.nightFactor > 0.2 || this.player.hp < this.player.maxHp)
-      ? '  |  WARM ♥'
-      : '';
-    const hazardTag = !this.player.underwater && this.player.hazard === 'extreme'
-      ? '  |  EXTREME COLD'
-      : !this.player.underwater && this.player.hazard === 'cold' ? '  |  COLD' : '';
-    const hint = this.feedbackTimer > 0 ? this.feedbackText : this.climbHint();
-    const text = `${dayTag}  |  ${place}${oxygenTag}${hpTag}${warmTag}${hazardTag}  |  ${this.formatInventory()}  |  ${hint}`;
+    const shown = this.buildMode ? focus : this.player.box;
+    const text = `X ${Math.floor(shown.x / T)} · Y ${Math.floor(shown.y / T)}`;
     if (this.status.textContent !== text) this.status.textContent = text;
+    if (this.feedbackToast) {
+      const message = this.feedbackTimer > 0 ? this.feedbackText : '';
+      if (this.feedbackToast.textContent !== message) this.feedbackToast.textContent = message;
+      this.feedbackToast.hidden = message === '';
+    }
   }
 
   private drawNightFireflies(
@@ -1237,27 +1278,6 @@ export class Game {
         ctx.fillRect(Math.round(fx), Math.round(fy), 2, 2);
       }
     }
-  }
-
-  private climbHint(): string {
-    const interactSuffix = this.currentHarvestPrompt ? ` · ${this.currentHarvestPrompt}` : '';
-    if (this.player.waterMode === 'underwater') {
-      return this.player.oxygen < LOW_OXYGEN_THRESHOLD
-        ? `LOW O₂! F / Space: surface${interactSuffix}`
-        : `F / Space: surface${interactSuffix}`;
-    }
-    if (this.player.waterMode === 'surface') {
-      return `F: dive underwater · Shift: fast swim${interactSuffix}`;
-    }
-    const phase = this.player.climb?.phase;
-    if (phase === 'climb') {
-      const pct = Math.round(this.player.grip);
-      return this.player.grip < LOW_GRIP_THRESHOLD ? `Climbing · Grip ${pct}% LOW!` : `Climbing · Grip ${pct}%`;
-    }
-    if (phase) return 'You slipped and fell!';
-    if (this.player.jumping) return 'Leaping…';
-    if (this.player.grip < MAX_GRIP - 1) return `Grip ${Math.round(this.player.grip)}%`;
-    return this.currentHarvestPrompt ?? 'Space: jump';
   }
 
   /** Which ground creeps over which: grass over dirt, dirt over sand, any soil over mountain rock. */

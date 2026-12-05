@@ -77,8 +77,6 @@ body.in-game.water-underwater #dive-toggle { display: inline-block; }
 .game-menu #dive-toggle { display: none; }
 body.in-game.water-surface .game-menu #dive-toggle,
 body.in-game.water-underwater .game-menu #dive-toggle { display: block; }
-#road-mode { padding: 7px 11px; border: 2px solid #c9a24b; border-radius: 5px; color: #fff4d7; background: rgba(110, 86, 54, .95); font: 700 11px/1.2 ui-monospace, monospace; cursor: pointer; touch-action: manipulation; }
-#road-mode[hidden] { display: none; }
 #music-toggle, .hud-action {
   padding: 9px 13px; border: 2px solid #c9a24b; border-radius: 5px;
   color: #fff4d7; background: rgba(18, 22, 40, .92); font: 700 12px/1.2 ui-monospace, monospace;
@@ -244,3 +242,19 @@ body.in-game #touch-controls { display: none; }
   .run-button { right: calc(max(16px, env(safe-area-inset-right)) + 62px); width: 48px; height: 48px; }.jump-button { width: 52px; height: 52px; font-size: 11px; }.harvest-button { width: 62px; height: 62px; }
   .menu-card { padding: 28px 22px 22px; }
 }
+
+/* Build mode editor */
+#build-bar {
+  position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); top: max(52px, calc(env(safe-area-inset-top) + 46px));
+  display: flex; gap: 5px; max-width: calc(100vw - 16px);
+}
+#build-bar[hidden] { display: none; }
+#build-bar button, #build-toggle[aria-pressed="true"] { border: 2px solid #c9a24b; border-radius: 5px; color: #fff4d7; background: rgba(18, 22, 40, .92); }
+#build-bar button { min-height: 34px; padding: 6px 10px; font: 700 11px/1.2 ui-monospace, monospace; cursor: pointer; touch-action: manipulation; }
+#build-bar button[aria-pressed="true"], #build-toggle[aria-pressed="true"] { background: rgba(169, 119, 48, .95); }
+body.build-mode #run-button, body.build-mode #jump-button, body.build-mode #dive-button,
+body.build-mode #harvest-button, body.build-mode #collect-toggle, body.build-mode #help,
+body.build-mode #craft-toggle, body.build-mode #dive-toggle, body.build-mode #summit-toast,
+body.build-mode #cold-vignette, body.build-mode #damage-vignette { display: none !important; }
+#feedback-toast { position: fixed; z-index: 4; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 4px 10px; font-size: 11px; max-width: 46vw; text-align: center; pointer-events: none; }
+#feedback-toast[hidden] { display: none; }

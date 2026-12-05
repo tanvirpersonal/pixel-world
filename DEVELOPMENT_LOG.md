@@ -62,3 +62,4 @@
 - 2026-12-05: Synced progress, manifest and handover docs with the source code.
 - 2026-12-05: Added RoadManager (sparse road tiles, 4-bit connection mask, serialise/load) with tests; typecheck, tests and build passed.
 - 2026-12-05: Wired roads into the game (renderer, drag placement/erase, optional `roads` save field). Road tool: typecheck, 124/124 Vitest tests, build, and a headless desktop Chromium check (drag build, erase, reload + Continue) passed. Not tested on a real phone.
+- 2026-12-05: Replaced the road tool toggle with a Build Mode editor and reduced the HUD to coordinates. Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, build, and a headless phone-size Chromium check (road drag, place cabin/campfire, erase, move camera, exit) passed. Tree erase and a real phone were not tested.

@@ -17,17 +17,17 @@
     <div id="underwater-vignette" aria-hidden="true"></div>
     <div id="damage-vignette" aria-hidden="true"></div>
     <div id="status" class="panel"></div>
+    <div id="feedback-toast" class="panel" role="status" hidden></div>
     <div id="summit-toast" class="panel" role="status" aria-live="polite" hidden></div>
     <div id="top-actions">
       <button id="collect-toggle" class="hud-action" type="button" aria-label="Collect nearby resource" hidden disabled>Collect [E]</button>
-      <button id="road-mode" type="button" aria-label="Change road tool mode" hidden></button>
+      <button id="build-toggle" class="hud-action" type="button" aria-pressed="false">BUILD MODE</button>
       <button id="menu-toggle" type="button" aria-label="Open game menu" aria-expanded="false">☰ MENU</button>
       <div id="game-menu" class="game-menu" hidden>
         <p class="game-menu-title">WORLD MENU</p>
         <button id="music-toggle" type="button" aria-label="Toggle background music" aria-pressed="false">♫ Tap to start music</button>
         <button id="dive-toggle" class="hud-action" type="button" aria-label="Dive or surface in water">Dive [F]</button>
         <button id="craft-toggle" class="hud-action" type="button" aria-label="Open craft and build menu">Crafting</button>
-        <button id="road-toggle" class="hud-action" type="button" aria-label="Cycle road tool">Road Tool [B]</button>
         <button id="map-toggle" class="hud-action" type="button" aria-label="Open world map">World Map</button>
         <button id="anim-toggle" class="hud-action" type="button" aria-label="Cycle tree animation type">Tree Animation: Species</button>
         <button id="season-toggle" class="hud-action" type="button" aria-label="Cycle season">Season: Summer</button>
@@ -35,7 +35,14 @@
         <button id="pause-menu-button" class="hud-action" type="button">Pause Game</button>
       </div>
     </div>
-    <div id="help" class="panel">WASD / arrows: move · Space: jump / surface · F: dive · Shift: run · E: interact / gather · C: craft · B: road · M: map · T: anim · Q: season</div>
+    <div id="build-bar" role="toolbar" aria-label="Build tools" hidden>
+      <button type="button" data-tool="move" aria-pressed="false">MOVE</button>
+      <button type="button" data-tool="road" aria-pressed="false">ROAD</button>
+      <button type="button" data-tool="cabin" aria-pressed="false">CABIN</button>
+      <button type="button" data-tool="campfire" aria-pressed="false">FIRE</button>
+      <button type="button" data-tool="erase" aria-pressed="false">ERASE</button>
+    </div>
+    <div id="help" class="panel">WASD / arrows: move · Space: jump / surface · F: dive · Shift: run · E: interact / gather · C: craft · B: build mode · M: map · T: anim · Q: season</div>
     <div id="touch-controls" aria-label="Touch game controls">
       <div id="joystick" class="joystick" aria-label="Movement joystick"><div id="joystick-stick" class="joystick-stick"></div></div>
       <div class="touch-actions">

@@ -115,3 +115,4 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] tests/world/MountainGameplay.test.ts
 - [x] tests/world/MountainTiles.test.ts
 - [x] tests/world/TerrainTileRenderer.test.ts
+- [x] src/building/BuildEditor.ts

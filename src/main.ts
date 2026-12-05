@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { Game } from './game/Game';
 import { MusicController } from './audio/MusicController';
+import { isBuildTool } from './building/BuildEditor';
 import { CRAFT_RECIPES, canCraft, countCostOwned } from './systems/Crafting';
 import {
   enterFullscreenLandscape,
@@ -16,8 +17,9 @@ const menuToggle = document.getElementById('menu-toggle') as HTMLButtonElement |
 const gameMenu = document.getElementById('game-menu') as HTMLDivElement | null;
 const diveButton = document.getElementById('dive-toggle') as HTMLButtonElement | null;
 const craftButton = document.getElementById('craft-toggle') as HTMLButtonElement | null;
-const roadButton = document.getElementById('road-toggle') as HTMLButtonElement | null;
-const roadModeButton = document.getElementById('road-mode') as HTMLButtonElement | null;
+const buildButton = document.getElementById('build-toggle') as HTMLButtonElement | null;
+const buildBar = document.getElementById('build-bar') as HTMLDivElement;
+const toolButtons = [...buildBar.querySelectorAll<HTMLButtonElement>('[data-tool]')];
 const mapButton = document.getElementById('map-toggle') as HTMLButtonElement | null;
 const animButton = document.getElementById('anim-toggle') as HTMLButtonElement | null;
 const seasonButton = document.getElementById('season-toggle') as HTMLButtonElement | null;
@@ -57,11 +59,12 @@ try {
       (hud) => {
         if (animButton) animButton.textContent = `Anim: ${hud.animationLabel} [T]`;
         if (seasonButton) seasonButton.textContent = `Season: ${hud.seasonLabel} [Q]`;
-        if (roadButton) roadButton.textContent = `Road: ${hud.roadMode} [B]`;
-        if (roadModeButton) {
-          roadModeButton.hidden = hud.roadMode === 'off';
-          roadModeButton.textContent = hud.roadMode === 'build' ? 'ROAD: BUILD' : 'ROAD: ERASE';
+        if (buildButton) {
+          buildButton.textContent = hud.buildMode ? 'EXIT BUILD' : 'BUILD MODE';
+          buildButton.setAttribute('aria-pressed', String(hud.buildMode));
         }
+        buildBar.hidden = !hud.buildMode;
+        for (const b of toolButtons) b.setAttribute('aria-pressed', String(b.dataset.tool === hud.buildTool));
         if (diveButton) diveButton.textContent = hud.underwater ? 'Surface [F]' : 'Dive [F]';
       },
       saved,
@@ -83,8 +86,13 @@ try {
     gameMenu.hidden = !gameMenu.hidden;
     menuToggle.setAttribute('aria-expanded', String(!gameMenu.hidden));
   });
-  roadButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleRoadMode(); });
-  roadModeButton?.addEventListener('click', () => { game?.cycleRoadMode(); });
+  buildButton?.addEventListener('click', () => { closeGameMenu(); buildButton.blur(); game?.toggleBuildMode(); });
+  for (const b of toolButtons) {
+    b.addEventListener('click', () => {
+      b.blur();
+      if (isBuildTool(b.dataset.tool)) game?.setBuildTool(b.dataset.tool);
+    });
+  }
   diveButton?.addEventListener('click', () => { closeGameMenu(); game?.requestDiveToggle(); });
   animButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleAnimationType(); });
   seasonButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleSeason(); });
@@ -206,7 +214,7 @@ try {
   };
 
   const openCraft = () => {
-    if (!game || !pauseScreen.hidden || !titleScreen.hidden) return;
+    if (!game || game.isBuilding || !pauseScreen.hidden || !titleScreen.hidden) return;
     mapScreen.hidden = true;
     game.pause();
     renderCraftModal();

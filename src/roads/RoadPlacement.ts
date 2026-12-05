@@ -1,9 +1,6 @@
 import type { RoadManager, RoadTile } from './RoadManager';
 
-export type RoadMode = 'off' | 'build' | 'erase';
-
-export const nextRoadMode = (mode: RoadMode): RoadMode =>
-  mode === 'off' ? 'build' : mode === 'build' ? 'erase' : 'off';
+export type RoadMode = 'build' | 'erase';
 
 /** Tiles from a to b, stepping one side at a time so a dragged road never has diagonal gaps. */
 export function tileLine(a: RoadTile, b: RoadTile): RoadTile[] {
@@ -21,7 +18,6 @@ export function tileLine(a: RoadTile, b: RoadTile): RoadTile[] {
 
 /** Builds or erases along the segment; returns how many tiles changed. */
 export function applyRoadStroke(roads: RoadManager, mode: RoadMode, from: RoadTile, to: RoadTile): number {
-  if (mode === 'off') return 0;
   let changed = 0;
   for (const { x, y } of tileLine(from, to)) {
     if (mode === 'build' ? roads.add(x, y) : roads.remove(x, y)) changed++;

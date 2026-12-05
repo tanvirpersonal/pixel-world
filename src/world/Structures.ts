@@ -29,6 +29,18 @@ export class StructureManager {
     return item;
   }
 
+  /** Removes the closest structure within `radius` pixels of (x, y). */
+  removeNear(x: number, y: number, radius: number): boolean {
+    let best = -1, bestD = radius;
+    this.items.forEach((s, i) => {
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d <= bestD) { best = i; bestD = d; }
+    });
+    if (best < 0) return false;
+    this.items.splice(best, 1);
+    return true;
+  }
+
   getAll(): readonly WorldStructure[] {
     return this.items;
   }

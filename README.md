@@ -200,7 +200,7 @@ World progress is stored in the browser's local storage using a versioned save f
 
 ## Roads
 
-Press **B** (or use the menu) to switch the road tool between Build, Erase and Off, then drag on the ground. Roads can be laid on clear grass, sand and forest floor, and are saved with the world. Roads are currently free.
+Tap **BUILD MODE** (or press **B**) to open the editor: the player is hidden, and the tools are Move, Road, Cabin, Fire and Erase (structures, roads, trees). The HUD shows only tile coordinates. Roads can be laid on clear grass, sand and forest floor, and are saved with the world. Roads are currently free.
 
 ## Technology
 
