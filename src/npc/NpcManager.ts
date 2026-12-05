@@ -87,7 +87,7 @@ export class NpcManager {
       this.updateNeeds(npc, step);
       this.moveCitizen(npc, step);
       this.reactToThreats(npc, mobs);
-      if (npc.action !== 'fighting' && npc.action !== 'fleeing') this.performWork(npc, step);
+      if (npc.action !== 'fighting' && npc.action !== 'fleeing') this.performWork(npc);
     }
     if (day > this.state.lastSimulatedDay) {
       for (let d = this.state.lastSimulatedDay + 1; d <= day; d++) this.simulateDay(d);
@@ -139,7 +139,7 @@ export class NpcManager {
     return nodes;
   }
 
-  private performWork(npc: NpcCitizen, dt: number): void {
+  private performWork(npc: NpcCitizen): void {
     if (npc.age < 10 || npc.energy < 18 || npc.hunger > 82) return;
     const kind: NpcResourceNode['kind'] | null = npc.job === 'woodcutter' ? 'wood' : npc.job === 'builder' ? 'stone' : npc.job === 'farmer' || npc.job === 'hunter' ? 'food' : null;
     if (!kind) return;
