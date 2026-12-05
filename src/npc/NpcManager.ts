@@ -100,7 +100,8 @@ export class NpcManager {
     const citizens = this.state.citizens.filter(n => n.alive && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
     const houses = this.state.houses.filter(h => h.x >= view.x-pad && h.x <= view.x+view.width+pad && h.y >= view.y-pad && h.y <= view.y+view.height+pad);
     const settlements = this.state.settlements.filter(s => s.centerX >= view.x-300 && s.centerX <= view.x+view.width+300 && s.centerY >= view.y-300 && s.centerY <= view.y+view.height+300);
-    return npcDepthItems(ctx, citizens, houses, settlements, time);
+    const resources = (this.state.resources ?? []).filter(n => n.stock > 0 && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
+    return npcDepthItems(ctx, citizens, houses, settlements, time, resources);
   }
 
   private assignInitialHomes(): void {
@@ -187,7 +188,14 @@ export class NpcManager {
     const txTile = Math.floor(nx / this.tileSize), tyTile = Math.floor(ny / this.tileSize);
     if (this.map.isWalkable(txTile, tyTile) && this.map.get(txTile, tyTile) !== Terrain.DeepWater) {
       npc.x = nx; npc.y = ny; npc.facing = dx >= 0 ? 1 : -1;
-    } else { npc.targetX = npc.x; npc.targetY = npc.y; }
+    } else {
+      const candidates = [[0,-1],[1,0],[0,1],[-1,0],[1,-1],[1,1],[-1,1],[-1,-1]]
+        .map(([ox,oy]) => ({ x: (Math.floor(npc.x / this.tileSize) + ox + .5) * this.tileSize, y: (Math.floor(npc.y / this.tileSize) + oy + .5) * this.tileSize }))
+        .filter(p => this.map.isWalkable(Math.floor(p.x / this.tileSize), Math.floor(p.y / this.tileSize)) && this.map.get(Math.floor(p.x / this.tileSize), Math.floor(p.y / this.tileSize)) !== Terrain.DeepWater)
+        .sort((a,b) => Math.hypot(a.x-tx,a.y-ty)-Math.hypot(b.x-tx,b.y-ty));
+      const next = candidates[0];
+      if (next) { const nd = Math.hypot(next.x-npc.x,next.y-npc.y) || 1; npc.x += (next.x-npc.x)/nd*speed*dt; npc.y += (next.y-npc.y)/nd*speed*dt; npc.facing = next.x >= npc.x ? 1 : -1; }
+    }
   }
 
   private reactToThreats(npc: NpcCitizen, mobs: readonly MobEntity[]): void {
