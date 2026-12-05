@@ -49,7 +49,8 @@ export class BuildingEngine {
     ctx.translate(s.x, s.y);
     ctx.rotate((s.rotation ?? 0) * Math.PI / 2);
     ctx.translate(-s.x, -s.y);
-    for (let y = Math.round(s.y); y < end; y++) {
+    const pathEnd = s.y + end;
+    for (let y = Math.round(s.y); y < pathEnd; y++) {
       const mid = s.x + (noise(y / 9, s.x / 9, 51) - 0.5) * 6;
       for (let x = Math.floor(mid - 6); x <= mid + 6; x++) {
         const d = Math.abs(x - mid) / 5 + (noise(x / 3, y / 3, 53) - 0.5) * 0.7;
