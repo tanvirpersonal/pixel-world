@@ -5,7 +5,7 @@
 - `src/world/MountainLayer.ts` activates it: engine zones set mountain terrain and walkability; engine renders ground and vegetation.
 - `src/world/MountainSystem.ts` is no longer used by `Game.ts` (kept, with its tests).
 - Verified: typecheck, tests, build, one headless desktop screenshot. Not verified on Android or the live site.
-- Deploy: validate job passed, but `deploy-pages` returned "Deployment failed, try again later" for a5ccf61 and 1d47f3d. Check the latest Actions run before claiming the live site is updated.
+- Deploy: a5ccf61 and 1d47f3d failed in `deploy-pages` ("try again later"); 5084383 deployed successfully with the mountain engine active.
 - Pending: harvesting mountain trees, season support on mountains, mining/wildlife/cave gameplay, removing the duplicate `pixel-world-mountain-engine/` folder (needs owner approval).
 
 ## Current priority
