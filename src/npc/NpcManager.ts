@@ -47,6 +47,7 @@ export class NpcManager {
   constructor(private readonly map: TileMap, private readonly seed: number, private readonly tileSize: number, centerX: number, centerY: number, saved?: NpcWorldState) {
     if (saved && Array.isArray(saved.citizens) && Array.isArray(saved.houses) && Array.isArray(saved.settlements)) {
       this.state = structuredClone(saved);
+      for (const settlement of this.state.settlements) { settlement.coins ??= 0; settlement.tradeCount ??= 0; }
       return;
     }
     const cx = centerX, cy = centerY;
@@ -64,7 +65,7 @@ export class NpcManager {
     this.state = {
       citizens, houses: [], settlements: [{
         id: 'settlement-1', name: 'Greenhaven', centerX: cx, centerY: cy,
-        houseIds: [], food: 48, wood: 36, stone: 8, hasMarket: false, marketX: cx + 54, marketY: cy + 34,
+        houseIds: [], food: 48, wood: 36, stone: 8, coins: 12, tradeCount: 0, hasMarket: false, marketX: cx + 54, marketY: cy + 34,
       }], nextId: 7, lastSimulatedDay: 0,
     };
     this.assignInitialHomes();
@@ -136,7 +137,7 @@ export class NpcManager {
     if (d < 3) {
       npc.x = tx; npc.y = ty;
       if (npc.action === 'sleeping') npc.energy = Math.min(100, npc.energy + dt * .4);
-      if (npc.action === 'eating') { npc.hunger = Math.max(10, npc.hunger - dt * .18); this.state.settlements[0].food = Math.max(0, this.state.settlements[0].food - dt * .02); }
+      if (npc.action === 'eating' && this.state.settlements[0].food > 0) { npc.hunger = Math.max(10, npc.hunger - dt * .18); this.state.settlements[0].food = Math.max(0, this.state.settlements[0].food - dt * .02); }
       return;
     }
     const speed = npc.age < 3 ? 7 : npc.age < 18 ? 13 : 20;
@@ -185,6 +186,7 @@ export class NpcManager {
       }
     }
     this.growSettlement();
+    if (settlement.hasMarket) this.runMarketTrades(settlement);
     for (const npc of living) {
       if (npc.age >= 18 && !npc.homeId) this.assignHome(npc);
       if (npc.age >= 18 && npc.homeId && !npc.spouseId && !this.state.citizens.some(c => c.alive && c.spouseId === npc.id)) this.tryMarriage(npc, day);
@@ -229,6 +231,18 @@ export class NpcManager {
     if (!house.ownerIds.includes(npc.id)) house.ownerIds.push(npc.id);
     npc.homeId = house.id;
     return house;
+  }
+
+  private runMarketTrades(settlement: NpcSettlement): void {
+    settlement.coins ??= 0;
+    settlement.tradeCount ??= 0;
+    if (settlement.food > 55 && settlement.wood < 24) {
+      settlement.food -= 5; settlement.wood += 8; settlement.coins += 2; settlement.tradeCount++;
+    } else if (settlement.wood > 55 && settlement.food < 24) {
+      settlement.wood -= 6; settlement.food += 8; settlement.coins += 2; settlement.tradeCount++;
+    } else if (settlement.stone > 18 && settlement.food < 34) {
+      settlement.stone -= 4; settlement.food += 5; settlement.coins += 1; settlement.tradeCount++;
+    }
   }
 
   private areRelated(a: NpcCitizen, b: NpcCitizen): boolean {
