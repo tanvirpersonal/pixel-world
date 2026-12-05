@@ -56,6 +56,8 @@ export interface NpcSettlement {
   food: number;
   wood: number;
   stone: number;
+  coins?: number;
+  tradeCount?: number;
   hasMarket: boolean;
   marketX: number;
   marketY: number;
