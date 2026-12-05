@@ -35,8 +35,10 @@ export function drawNpc(ctx: CanvasRenderingContext2D, npc: NpcCitizen, time: nu
 
 export function drawNpcHouse(ctx: CanvasRenderingContext2D, house: NpcHouse): void {
   const x = Math.round(house.x), y = Math.round(house.y);
-  pixel(ctx, '#57402e', x - 13, y - 4, 26, 15);
-  pixel(ctx, '#a65f3c', x - 16, y - 12, 32, 10);
+  const roof: Record<string, string> = { farmer: '#66884d', woodcutter: '#98613a', hunter: '#4e6848', builder: '#8b8272', guard: '#536d91', trader: '#a84f45' };
+  const walls: Record<string, string> = { farmer: '#8a6746', woodcutter: '#75513b', hunter: '#65533b', builder: '#77736b', guard: '#6b6255', trader: '#986044' };
+  pixel(ctx, walls[house.specialty ?? 'farmer'], x - 13, y - 4, 26, 15);
+  pixel(ctx, roof[house.specialty ?? 'farmer'], x - 16, y - 12, 32, 10);
   pixel(ctx, '#6d3d2b', x - 2, y + 2, 5, 9);
   pixel(ctx, '#f0c77a', x - 10, y, 4, 4);
   pixel(ctx, '#f0c77a', x + 6, y, 4, 4);
