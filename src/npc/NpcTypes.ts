@@ -44,6 +44,7 @@ export interface NpcHouse {
   y: number;
   ownerIds: string[];
   level: 1 | 2;
+  specialty?: NpcJob;
 }
 
 export interface NpcSettlement {
