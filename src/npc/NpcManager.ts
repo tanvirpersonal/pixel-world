@@ -207,6 +207,7 @@ export class NpcManager {
     let actor = this.actors.get(npc.id);
     if (!actor) {
       actor = new Player(npc.x, npc.y);
+      actor.setAppearance(npc.appearance);
       actor.facing = npc.facing < 0 ? 'left' : 'right';
       this.actors.set(npc.id, actor);
     }
