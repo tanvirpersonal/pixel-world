@@ -1305,7 +1305,6 @@ export class Game {
           ...this.water.getDepthItems(ctx, view, false, time),
           ...this.mobs.getDepthItems(ctx, view, season, time),
           ...this.npcs.getDepthItems(ctx, view, time),
-          ...this.npcs.getDepthItems(ctx, view, time),
         ],
       });
       this.particles.draw(ctx);
