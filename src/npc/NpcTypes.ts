@@ -63,10 +63,20 @@ export interface NpcSettlement {
   marketY: number;
 }
 
+export interface NpcResourceNode {
+  id: string;
+  kind: 'food' | 'wood' | 'stone';
+  x: number;
+  y: number;
+  stock: number;
+  maxStock: number;
+}
+
 export interface NpcWorldState {
   citizens: NpcCitizen[];
   houses: NpcHouse[];
   settlements: NpcSettlement[];
+  resources?: NpcResourceNode[];
   nextId: number;
   lastSimulatedDay: number;
 }
