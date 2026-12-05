@@ -198,6 +198,10 @@ World progress is stored in the browser's local storage using a versioned save f
 
 **Save limitation:** saves are local to the browser/device and are not synced to an account or cloud. Clearing browser site data can remove the save. The current save format is version 1.
 
+## Roads
+
+Press **B** (or use the menu) to switch the road tool between Build, Erase and Off, then drag on the ground. Roads can be laid on clear grass, sand and forest floor, and are saved with the world. Roads are currently free.
+
 ## Technology
 
 - **Language:** TypeScript

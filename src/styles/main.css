@@ -77,6 +77,8 @@ body.in-game.water-underwater #dive-toggle { display: inline-block; }
 .game-menu #dive-toggle { display: none; }
 body.in-game.water-surface .game-menu #dive-toggle,
 body.in-game.water-underwater .game-menu #dive-toggle { display: block; }
+#road-mode { padding: 7px 11px; border: 2px solid #c9a24b; border-radius: 5px; color: #fff4d7; background: rgba(110, 86, 54, .95); font: 700 11px/1.2 ui-monospace, monospace; cursor: pointer; touch-action: manipulation; }
+#road-mode[hidden] { display: none; }
 #music-toggle, .hud-action {
   padding: 9px 13px; border: 2px solid #c9a24b; border-radius: 5px;
   color: #fff4d7; background: rgba(18, 22, 40, .92); font: 700 12px/1.2 ui-monospace, monospace;

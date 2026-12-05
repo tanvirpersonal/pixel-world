@@ -61,3 +61,4 @@
 - 2026-12-05: Verification: typecheck, 117/117 Vitest tests, 15/15 pixel-trees tests and production build passed at `97ad47a`; its `Validate and Deploy` run succeeded. No gameplay or real-device playtest in this check.
 - 2026-12-05: Synced progress, manifest and handover docs with the source code.
 - 2026-12-05: Added RoadManager (sparse road tiles, 4-bit connection mask, serialise/load) with tests; typecheck, tests and build passed.
+- 2026-12-05: Wired roads into the game (renderer, drag placement/erase, optional `roads` save field). Road tool: typecheck, 124/124 Vitest tests, build, and a headless desktop Chromium check (drag build, erase, reload + Continue) passed. Not tested on a real phone.

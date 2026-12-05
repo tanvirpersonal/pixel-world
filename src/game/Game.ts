@@ -5,6 +5,9 @@ import { MobManager, type MobInteractionHint } from '../mobs';
 import { LOW_GRIP_THRESHOLD, MAX_GRIP } from '../player/Climbing';
 import { Player } from '../player/Player';
 import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
+import { RoadManager, type RoadTile } from '../roads/RoadManager';
+import { applyRoadStroke, nextRoadMode, type RoadMode } from '../roads/RoadPlacement';
+import { drawRoads } from '../roads/RoadRenderer';
 import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
 import { saveWorldState, type SavedGameState } from '../systems/SaveSystem';
@@ -66,6 +69,7 @@ export interface TreeHudState {
   season: Season;
   seasonLabel: string;
   underwater: boolean;
+  roadMode: RoadMode;
 }
 
 export class Game {
@@ -86,6 +90,8 @@ export class Game {
   private readonly particles = new TreeParticles();
   private readonly timeCycle = new TimeCycle();
   private readonly structures = new StructureManager();
+  private readonly roads = new RoadManager((x, y) => this.canBuildRoad(x, y));
+  private roadMode: RoadMode = 'off';
   private readonly discoveredSummits = new Set<string>();
   private readonly discoveredUnderwater = new Set<string>();
   private readonly felledTreeIds = new Set<string>();
@@ -188,6 +194,7 @@ export class Game {
       Object.assign(this.wildLoot, savedState.wildLoot ?? {});
       Object.assign(this.gear, savedState.gear ?? {});
       this.structures.load(savedState.structures ?? []);
+      this.roads.load(savedState.roads);
       for (const s of savedState.discoveredSummits ?? []) this.discoveredSummits.add(s);
       for (const u of savedState.discoveredUnderwater ?? []) this.discoveredUnderwater.add(u);
       for (const treeId of savedState.felledTreeIds ?? []) {
@@ -200,6 +207,7 @@ export class Game {
     this.lastPlayerX = this.player.box.x;
     this.lastPlayerY = this.player.box.y;
     this.camera = new CameraController(this.player.box.x, this.player.box.y);
+    this.bindRoadPointer();
     this.notifyHud();
   }
 
@@ -233,6 +241,67 @@ export class Game {
     return next;
   }
 
+  cycleRoadMode(): RoadMode {
+    this.roadMode = nextRoadMode(this.roadMode);
+    this.setFeedback(
+      this.roadMode === 'build' ? 'Road building: drag on the ground'
+        : this.roadMode === 'erase' ? 'Road removal: drag over roads' : 'Road tool closed',
+      2.0,
+    );
+    this.notifyHud();
+    return this.roadMode;
+  }
+
+  private canBuildRoad(x: number, y: number): boolean {
+    const t = this.map.get(x, y);
+    if (t !== Terrain.Grass && t !== Terrain.Sand && t !== Terrain.Forest) return false;
+    if (this.mountains.owns(x, y)) return false;
+    const onTile = (p: { x: number; y: number }) => Math.floor(p.x / T) === x && Math.floor(p.y / T) === y;
+    if (this.structures.getAll().some(onTile)) return false;
+    return !this.visibleTrees({ x: x * T, y: y * T, width: T, height: T }).some(onTile);
+  }
+
+  private tileAtPointer(event: PointerEvent): RoadTile {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = (event.clientX - rect.left) * (this.canvas.width / rect.width) - this.canvas.width / 2;
+    const sy = (event.clientY - rect.top) * (this.canvas.height / rect.height) - this.canvas.height / 2;
+    return {
+      x: Math.floor((this.camera.x + sx / this.camera.zoom) / T),
+      y: Math.floor((this.camera.y + sy / this.camera.zoom) / T),
+    };
+  }
+
+  private bindRoadPointer(): void {
+    let pointer: number | null = null;
+    let last: RoadTile | null = null;
+    let changed = 0;
+    const stroke = (event: PointerEvent) => {
+      const tile = this.tileAtPointer(event);
+      changed += applyRoadStroke(this.roads, this.roadMode, last ?? tile, tile);
+      last = tile;
+    };
+    const end = (event: PointerEvent) => {
+      if (event.pointerId !== pointer) return;
+      pointer = null;
+      last = null;
+      if (changed > 0) this.saveProgress();
+      changed = 0;
+    };
+    this.canvas.addEventListener('pointerdown', (event) => {
+      if (!this.running || this.roadMode === 'off' || pointer !== null || event.button !== 0 || this.player.underwater) return;
+      event.preventDefault();
+      pointer = event.pointerId;
+      this.canvas.setPointerCapture(pointer);
+      stroke(event);
+    });
+    this.canvas.addEventListener('pointermove', (event) => {
+      if (event.pointerId === pointer && this.running && !this.player.underwater) stroke(event);
+    });
+    this.canvas.addEventListener('pointerup', end);
+    this.canvas.addEventListener('pointercancel', end);
+    this.canvas.addEventListener('lostpointercapture', end);
+  }
+
   requestDiveToggle(): void {
     this.diveToggleRequested = true;
   }
@@ -244,6 +313,7 @@ export class Game {
       season: this.treeAnim.currentSeason,
       seasonLabel: this.treeAnim.seasonLabel,
       underwater: this.player?.underwater ?? false,
+      roadMode: this.roadMode,
     };
   }
 
@@ -264,6 +334,7 @@ export class Game {
 
     if (this.input.consumePressed('KeyT')) this.cycleAnimationType();
     if (this.input.consumePressed('KeyQ')) this.cycleSeason();
+    if (this.input.consumePressed('KeyB')) this.cycleRoadMode();
     if (this.feedbackTimer > 0) this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
     if (this.summitTimer > 0) {
       this.summitTimer = Math.max(0, this.summitTimer - dt);
@@ -797,6 +868,7 @@ export class Game {
       wildLoot: { ...this.wildLoot },
       gear: { ...this.gear },
       structures: [...this.structures.getAll()],
+      roads: this.roads.serialize(),
       discoveredSummits: [...this.discoveredSummits],
       discoveredUnderwater: [...this.discoveredUnderwater],
       felledTreeIds: [...this.felledTreeIds],
@@ -1042,6 +1114,8 @@ export class Game {
           }
         }
       }
+
+      drawRoads(ctx, this.roads, view, T);
 
       const standingTrees = this.visibleTrees(view);
       this.rustleNearbyTrees(standingTrees);

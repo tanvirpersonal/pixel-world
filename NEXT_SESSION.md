@@ -4,7 +4,7 @@
 Exploration/survival prototype complete enough to start city-building systems.
 
 ## Last Completed Task
-`src/roads/RoadManager.ts` with tests (storage, connection masks, serialise/load). Not wired into the game yet.
+Road system (`src/roads/`). Road tool: typecheck, 124/124 Vitest tests, build, and a headless desktop Chromium check (drag build, erase, reload + Continue) passed. Not tested on a real phone.
 
 ## Last Verified Code Commit
 `97ad47a` - typecheck, 117/117 Vitest tests, 15/15 pixel-trees tests and production build passed at `97ad47a`; its `Validate and Deploy` run succeeded. No gameplay or real-device playtest in this check.
@@ -16,16 +16,18 @@ Exploration/survival prototype complete enough to start city-building systems.
 - Land, air and marine wildlife with AI.
 - Inventory, crafting, equipment, campfires and cabins.
 - Browser-local save (version 1): manual save, autosave on pause, crafting and cabin rest; Continue on the title screen.
+- Road tool: build/erase/save.
 - Title and in-game menus, local map, touch controls.
 
 ## Next File To Implement
-`src/roads/RoadRenderer.ts` (new).
+`src/building/BuildingRegistry.ts` (new).
 
 ## Next Development Action
-Draw each road tile from `RoadManager.connections()` in the ground pass of `src/game/Game.ts`. Then wire placement controls and save (`src/systems/SaveSystem.ts`; keep old version 1 saves loading).
+Building definitions and costs (house, farm, warehouse) with tests, then placement and save. Reuse `src/world/Structures.ts` where sensible.
 
 ## Remaining
-- Roads, building system, territory, citizen NPCs, economy, military/invasion, vehicles.
+- Road bridges, road costs.
+- Building system, territory, citizen NPCs, economy, military/invasion, vehicles.
 - Cave exploration gameplay (entrances are generated only).
 - Tree collision and regrowth (no code found for either).
 - Service worker / offline support (a web manifest exists).

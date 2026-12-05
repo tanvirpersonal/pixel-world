@@ -16,6 +16,8 @@ const menuToggle = document.getElementById('menu-toggle') as HTMLButtonElement |
 const gameMenu = document.getElementById('game-menu') as HTMLDivElement | null;
 const diveButton = document.getElementById('dive-toggle') as HTMLButtonElement | null;
 const craftButton = document.getElementById('craft-toggle') as HTMLButtonElement | null;
+const roadButton = document.getElementById('road-toggle') as HTMLButtonElement | null;
+const roadModeButton = document.getElementById('road-mode') as HTMLButtonElement | null;
 const mapButton = document.getElementById('map-toggle') as HTMLButtonElement | null;
 const animButton = document.getElementById('anim-toggle') as HTMLButtonElement | null;
 const seasonButton = document.getElementById('season-toggle') as HTMLButtonElement | null;
@@ -55,6 +57,11 @@ try {
       (hud) => {
         if (animButton) animButton.textContent = `Anim: ${hud.animationLabel} [T]`;
         if (seasonButton) seasonButton.textContent = `Season: ${hud.seasonLabel} [Q]`;
+        if (roadButton) roadButton.textContent = `Road: ${hud.roadMode} [B]`;
+        if (roadModeButton) {
+          roadModeButton.hidden = hud.roadMode === 'off';
+          roadModeButton.textContent = hud.roadMode === 'build' ? 'ROAD: BUILD' : 'ROAD: ERASE';
+        }
         if (diveButton) diveButton.textContent = hud.underwater ? 'Surface [F]' : 'Dive [F]';
       },
       saved,
@@ -76,6 +83,8 @@ try {
     gameMenu.hidden = !gameMenu.hidden;
     menuToggle.setAttribute('aria-expanded', String(!gameMenu.hidden));
   });
+  roadButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleRoadMode(); });
+  roadModeButton?.addEventListener('click', () => { game?.cycleRoadMode(); });
   diveButton?.addEventListener('click', () => { closeGameMenu(); game?.requestDiveToggle(); });
   animButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleAnimationType(); });
   seasonButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleSeason(); });
