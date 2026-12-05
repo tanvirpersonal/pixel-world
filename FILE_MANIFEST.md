@@ -58,7 +58,9 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 ## Planned gameplay systems
 - [x] Inventory persistence (SaveSystem)
 - [ ] Tree collision and regrowth
-- [ ] src/roads/RoadManager.ts
+- [x] src/roads/RoadManager.ts - road storage and connection masks (not yet wired into the game)
+- [x] tests/roads/RoadManager.test.ts
+- [ ] src/roads/RoadRenderer.ts
 - [ ] Building system
 - [ ] Economy and NPCs
 - [ ] Territory and military

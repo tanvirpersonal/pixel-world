@@ -4,7 +4,7 @@
 Exploration/survival prototype complete enough to start city-building systems.
 
 ## Last Completed Task
-Documentation synced with source code (2026-12-05).
+`src/roads/RoadManager.ts` with tests (storage, connection masks, serialise/load). Not wired into the game yet.
 
 ## Last Verified Code Commit
 `97ad47a` - typecheck, 117/117 Vitest tests, 15/15 pixel-trees tests and production build passed at `97ad47a`; its `Validate and Deploy` run succeeded. No gameplay or real-device playtest in this check.
@@ -19,10 +19,10 @@ Documentation synced with source code (2026-12-05).
 - Title and in-game menus, local map, touch controls.
 
 ## Next File To Implement
-`src/roads/RoadManager.ts` (new), with `tests/roads/RoadManager.test.ts`.
+`src/roads/RoadRenderer.ts` (new).
 
 ## Next Development Action
-Road tile storage that works with infinite/negative coordinates, neighbour-based connection variants, add/remove, and serialisation. Then wire placement, rendering and save (`src/systems/SaveSystem.ts`; keep old version 1 saves loading).
+Draw each road tile from `RoadManager.connections()` in the ground pass of `src/game/Game.ts`. Then wire placement controls and save (`src/systems/SaveSystem.ts`; keep old version 1 saves loading).
 
 ## Remaining
 - Roads, building system, territory, citizen NPCs, economy, military/invasion, vehicles.

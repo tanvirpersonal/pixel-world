@@ -25,4 +25,4 @@ Exploration/survival prototype is playable in code; city-building and conquest s
 typecheck, 117/117 Vitest tests, 15/15 pixel-trees tests and production build passed at `97ad47a`; its `Validate and Deploy` run succeeded. No gameplay or real-device playtest in this check.
 
 ## Exact next task
-Road system, first step: road tile data and placement with automatic connection variants, saved with the world, with tests.
+`src/roads/RoadManager.ts` is done and tested but not wired in. Next: `src/roads/RoadRenderer.ts`, then placement controls and save.
