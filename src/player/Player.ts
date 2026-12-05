@@ -1,7 +1,7 @@
 import { CONFIG } from '../game/GameConfig';
 import type { Box } from '../systems/CollisionSystem';
 import type { TileMap } from '../world/TileMap';
-import { FALL_TIME, PUSH_TIME, startClimb, stepClimb, type Climb, type LevelAt } from './Climbing';
+import { CLIMB_SPEED, newClimb, slips, startFall, stepFall, type Climb, type ClimbWorld } from './Climbing';
 import { moveBox, normalize } from './PlayerMovement';
 
 interface DustPuff {
@@ -56,7 +56,6 @@ export class Player {
   actionTime = 0;
 
   climb: Climb | null = null;
-  private pushTime = 0;
   private dustTimer = 0;
   private readonly dust: DustPuff[] = [];
 
@@ -68,7 +67,7 @@ export class Player {
     this.actionTime = 0.28;
   }
 
-  update(map: TileMap, axis: [number, number], running: boolean, dt: number, levelAt?: LevelAt): void {
+  update(map: TileMap, axis: [number, number], running: boolean, dt: number, mountain?: ClimbWorld, random: () => number = Math.random): void {
     const clampedDt = Math.min(0.05, Math.max(0, dt));
     if (this.actionTime > 0) this.actionTime = Math.max(0, this.actionTime - clampedDt);
 
@@ -83,8 +82,8 @@ export class Player {
       }
     }
 
-    if (this.climb) {
-      const step = stepClimb(this.climb, clampedDt);
+    if (this.climb && this.climb.phase !== 'climb') {
+      const step = stepFall(this.climb, clampedDt);
       this.box.x = step.position.x;
       this.box.y = step.position.y;
       this.walkTime = 0;
@@ -93,32 +92,48 @@ export class Player {
       return;
     }
 
+    const T = CONFIG.tileSize;
+    const onWall = mountain?.isWall(Math.floor(this.box.x / T), Math.floor(this.box.y / T)) ?? false;
+    if (!onWall) this.climb = null;
+    else if (!this.climb) this.climb = newClimb({ x: this.box.x, y: this.box.y });
+    if (this.climb) {
+      this.climb.moving = false;
+      this.actionTime = 0;
+    }
+
     const [x, y] = normalize(...axis);
     if (x === 0 && y === 0) {
       this.walkTime = 0;
       this.running = false;
       this.idleTime += clampedDt;
       this.dustTimer = 0;
-      this.pushTime = 0;
       return;
     }
 
     this.idleTime = 0;
-    this.running = running;
-    const speed = running ? CONFIG.runSpeed : CONFIG.walkSpeed;
+    this.running = running && !this.climb;
+    const speed = this.climb ? CLIMB_SPEED : this.running ? CONFIG.runSpeed : CONFIG.walkSpeed;
     const prevX = this.box.x;
     const prevY = this.box.y;
-    const size = CONFIG.tileSize;
-    const level = levelAt?.(Math.floor(prevX / size), Math.floor(prevY / size));
-    const sameLevel = levelAt ? (tx: number, ty: number) => levelAt(tx, ty) === level : undefined;
-    moveBox(map, this.box, x * speed * clampedDt, y * speed * clampedDt, sameLevel);
+    moveBox(map, this.box, x * speed * clampedDt, y * speed * clampedDt);
     const moved = Math.hypot(this.box.x - prevX, this.box.y - prevY);
 
     this.walkTime += clampedDt * (running ? 1.65 : 1);
     if (Math.abs(x) >= Math.abs(y) && x !== 0) this.facing = x < 0 ? 'left' : 'right';
     else if (y !== 0) this.facing = y < 0 ? 'up' : 'down';
 
-    if (levelAt) this.pushAgainstLedge(map, levelAt, clampedDt);
+    if (this.climb) {
+      const c = this.climb;
+      c.dirX = Math.abs(x) > Math.abs(y) ? Math.sign(x) : 0;
+      c.dirY = c.dirX ? Math.sign(y) : Math.sign(y) || -1;
+      c.moving = moved > 0.05;
+      c.time += clampedDt;
+      if (mountain && slips(c, clampedDt, random)) {
+        const to = mountain.fallTarget(Math.floor(this.box.x / T), Math.floor(this.box.y / T));
+        if (to) startFall(c, this.box, to);
+      }
+      return;
+    }
 
     if (running && moved > 0.2) {
       this.dustTimer += clampedDt;
@@ -138,41 +153,19 @@ export class Player {
     }
   }
 
-  /** Holding a direction into a ledge for a moment starts a climb up or down. */
-  private pushAgainstLedge(map: TileMap, levelAt: LevelAt, dt: number): void {
-    const T = CONFIG.tileSize;
-    const dx = this.facing === 'left' ? -1 : this.facing === 'right' ? 1 : 0;
-    const dy = this.facing === 'up' ? -1 : this.facing === 'down' ? 1 : 0;
-    const { x, y, halfW, halfH } = this.box;
-    const tx = Math.floor((x + dx * (halfW + 1.5)) / T), ty = Math.floor((y + dy * (halfH + 1.5)) / T);
-    const from = levelAt(Math.floor(x / T), Math.floor(y / T)), to = levelAt(tx, ty);
-    if (from === to || !map.isWalkable(tx, ty)) { this.pushTime = 0; return; }
-    this.pushTime += dt;
-    if (this.pushTime < PUSH_TIME) return;
-    this.pushTime = 0;
-    // Land fully inside the target tile so the box never straddles two levels.
-    const inside = (v: number, tile: number, half: number) => Math.min((tile + 1) * T - half - 0.5, Math.max(tile * T + half + 0.5, v));
-    const target = {
-      x: dx ? (tx + 0.5) * T : inside(x, tx, halfW),
-      y: dy ? (ty + 0.5) * T : inside(y, ty, halfH),
-    };
-    this.actionTime = 0;
-    this.climb = startClimb({ x, y }, target, from, to);
-  }
-
   /** The climbing pose follows the direction of travel; falling tumbles; stun lies flat. */
   private drawClimb(ctx: CanvasRenderingContext2D, c: Climb): void {
     const x = Math.round(this.box.x), y = Math.round(this.box.y);
-    const dx = c.to.x - c.from.x, dy = c.to.y - c.from.y;
-    const side: -1 | 0 | 1 = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : -1) : 0;
-    const climbing = c.phase === 'climb';
+    const side = c.dirX as -1 | 0 | 1;
+    const goingUp = c.dirY <= 0;
+    const climbing = c.phase === 'climb' && c.moving;
     const grip = climbing ? Math.floor(c.time * 6) % 2 : 0;
     ctx.save();
     ctx.translate(x, y - 9);
-    if (c.phase === 'fall') ctx.rotate((c.time / FALL_TIME) * Math.PI * 2 * (side || 1));
+    if (c.phase === 'fall') ctx.rotate(c.time * 14 * (side || 1));
     else if (c.phase === 'stun') ctx.rotate((side || 1) * (Math.PI / 2));
     // Sideways: lean into the slope going up, away from it going down.
-    else if (side) ctx.rotate(side * (c.up ? 0.45 : -0.35));
+    else if (side) ctx.rotate(side * (c.dirY > 0 ? -0.35 : 0.45));
     const px = (ox: number, oy: number, w: number, h: number, color: string) => {
       ctx.fillStyle = color;
       ctx.fillRect(ox, oy + 9, w, h);
@@ -188,7 +181,7 @@ export class Player {
       }
     } else {
       // Going up we see the back; coming down the explorer faces outward.
-      const back = c.up || c.phase !== 'climb';
+      const back = goingUp || c.phase !== 'climb';
       this.drawFrontBack(ctx, px, back, stride, 0, 0, false, climbing);
       const reach = c.phase === 'stun' ? 0 : 3;
       for (const [armX, lift] of [[-7, grip], [5, 1 - grip]] as const) {

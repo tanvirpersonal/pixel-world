@@ -1,66 +1,55 @@
-/** Height level of a tile: 0 is soil, higher numbers are mountain ledges. */
-export type LevelAt = (tx: number, ty: number) => number;
-
-export const PUSH_TIME = 0.25;
-export const FALL_TIME = 0.45;
-export const STUN_TIME = 1;
-const SECONDS_PER_LEVEL = { up: 1, down: 0.75 };
-const FALL_CHANCE = { up: 0.18, down: 0.12, perHighLevel: 0.06 };
+/** What the player needs to know about the mountain under their feet. */
+export interface ClimbWorld {
+  /** True where the ground is too steep to walk and must be climbed. */
+  isWall(tx: number, ty: number): boolean;
+  /** Feet position where a fall from this tile ends. */
+  fallTarget(tx: number, ty: number): Point | null;
+}
 
 export interface Point { x: number; y: number; }
 
+export const CLIMB_SPEED = 26;
+export const STUN_TIME = 1;
+const FALL_SPEED = 110;
+const SLIPS_PER_SECOND = { up: 0.1, other: 0.05 };
+
 export interface Climb {
   phase: 'climb' | 'fall' | 'stun';
-  readonly from: Point;
-  readonly to: Point;
-  readonly up: boolean;
-  readonly duration: number;
-  /** Progress (0..1) at which the grip slips, or null for a safe climb. */
-  readonly slipAt: number | null;
-  /** Where the fall begins; set when the grip slips. */
-  slipFrom: Point;
+  /** Direction faced on the wall; each axis is -1, 0 or 1. */
+  dirX: number;
+  dirY: number;
+  moving: boolean;
   time: number;
+  from: Point;
+  to: Point;
 }
 
-export function startClimb(from: Point, to: Point, fromLevel: number, toLevel: number, random: () => number = Math.random): Climb {
-  const up = toLevel > fromLevel;
-  const direction = up ? 'up' : 'down';
-  const high = Math.max(fromLevel, toLevel);
-  const chance = FALL_CHANCE[direction] + FALL_CHANCE.perHighLevel * (high - 1);
-  const slips = random() < chance;
-  return {
-    phase: 'climb',
-    from, to, up,
-    duration: SECONDS_PER_LEVEL[direction] * Math.abs(toLevel - fromLevel),
-    slipAt: slips ? 0.35 + random() * 0.4 : null,
-    slipFrom: from,
-    time: 0,
-  };
+export function newClimb(at: Point): Climb {
+  return { phase: 'climb', dirX: 0, dirY: -1, moving: false, time: 0, from: at, to: at };
 }
 
-const mix = (a: Point, b: Point, p: number): Point => ({ x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p });
+/** The grip can only slip while moving; going up is the riskiest. */
+export function slips(c: Climb, dt: number, random: () => number): boolean {
+  if (!c.moving) return false;
+  return random() < (c.dirY < 0 ? SLIPS_PER_SECOND.up : SLIPS_PER_SECOND.other) * dt;
+}
 
-/** A fall always ends on the lower side of the ledge. */
-export const landing = (c: Climb): Point => (c.up ? c.from : c.to);
+export function startFall(c: Climb, from: Point, to: Point): void {
+  c.phase = 'fall';
+  c.time = 0;
+  c.from = { ...from };
+  c.to = to;
+}
 
-/** Advance by dt and return the new feet position. `done` means control returns to the player. */
-export function stepClimb(c: Climb, dt: number): { position: Point; done: boolean } {
+/** Advance a fall or stun. Returns the feet position and whether control is back. */
+export function stepFall(c: Climb, dt: number): { position: Point; done: boolean } {
   c.time += dt;
-  if (c.phase === 'climb') {
-    const p = Math.min(1, c.time / c.duration);
-    if (c.slipAt !== null && p >= c.slipAt) {
-      c.phase = 'fall';
-      c.time = 0;
-      c.slipFrom = mix(c.from, c.to, c.slipAt);
-      return { position: c.slipFrom, done: false };
-    }
-    return { position: mix(c.from, c.to, p), done: p >= 1 };
-  }
   if (c.phase === 'fall') {
-    const p = Math.min(1, c.time / FALL_TIME);
-    const position = mix(c.slipFrom, landing(c), p * p);
+    const duration = Math.max(0.35, Math.hypot(c.to.x - c.from.x, c.to.y - c.from.y) / FALL_SPEED);
+    const p = Math.min(1, c.time / duration);
+    const position = { x: c.from.x + (c.to.x - c.from.x) * p * p, y: c.from.y + (c.to.y - c.from.y) * p * p };
     if (p >= 1) { c.phase = 'stun'; c.time = 0; }
     return { position, done: false };
   }
-  return { position: landing(c), done: c.time >= STUN_TIME };
+  return { position: c.to, done: c.time >= STUN_TIME };
 }

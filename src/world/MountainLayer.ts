@@ -1,6 +1,5 @@
 import { MountainEngine, MountainRenderer, MountainZone } from '../engines/mountain';
 import type { MountainDepthItem, MountainQuality, MountainView } from '../engines/mountain';
-import { CragRenderer, cragsForTile } from './Crags';
 import { Terrain } from './Terrain';
 import type { TileMap } from './TileMap';
 
@@ -13,8 +12,7 @@ export class MountainLayer {
   private readonly engine: MountainEngine;
   private readonly renderer: MountainRenderer;
   private readonly owned: Uint8Array;
-  private readonly level: Uint8Array;
-  private readonly crags = new CragRenderer();
+  private readonly wall: Uint8Array;
   private readonly highForest: Uint8Array;
 
   constructor(private readonly map: TileMap, seed: number, tileSize: number, quality: MountainQuality = 'medium') {
@@ -22,7 +20,7 @@ export class MountainLayer {
     this.renderer = new MountainRenderer(this.engine);
     this.owned = new Uint8Array(map.width * map.height);
     this.highForest = new Uint8Array(map.width * map.height);
-    this.level = new Uint8Array(map.width * map.height);
+    this.wall = new Uint8Array(map.width * map.height);
     this.apply();
   }
 
@@ -43,11 +41,23 @@ export class MountainLayer {
         }
         else if (tile && tile.zone !== MountainZone.Lowland) {
           this.owned[y * map.width + x] = 1;
-          // Every ledge is reachable by climbing, so height replaces slope blocking.
-          this.level[y * map.width + x] = tile.zone - MountainZone.RockyHighlands + 1;
+          // Everything is reachable; steep ground is climbed instead of blocked.
+          if (!tile.walkable) this.wall[y * map.width + x] = 1;
           t = Terrain.Foothills;
         }
         map.set(x, y, t);
+      }
+    }
+    this.markRim();
+  }
+
+  private markRim(): void {
+    const { map } = this;
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        if (!this.owns(x, y)) continue;
+        const soil = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !this.owns(x + dx, y + dy) && map.isWalkable(x + dx, y + dy));
+        if (soil) this.wall[y * map.width + x] = 1;
       }
     }
   }
@@ -57,21 +67,27 @@ export class MountainLayer {
     return this.map.inBounds(x, y) && this.highForest[y * this.map.width + x] === 1;
   }
 
-  /** Height level: 0 soil, 1 rocky highlands, 2 snow, 3 summit. */
-  levelAt = (x: number, y: number): number => (this.map.inBounds(x, y) ? this.level[y * this.map.width + x] : 0);
+  /** Steep engine slopes, plus the rim where rock meets soil, must be climbed. */
+  isWall = (x: number, y: number): boolean => this.map.inBounds(x, y) && this.wall[y * this.map.width + x] === 1;
 
-  /** Ledge rocks as depth-sorted entities, so the player can walk behind them. */
-  cragItems(ctx: CanvasRenderingContext2D, view: MountainView, px: number, py: number): MountainDepthItem[] {
+  /** A fall ends on the nearest walkable ground, preferring the lowest. */
+  fallTarget = (x: number, y: number): { x: number; y: number } | null => {
     const T = this.engine.config.tileSize;
-    const x1 = Math.ceil((view.x + view.width) / T) + 1, y1 = Math.ceil((view.y + view.height) / T) + 2;
-    const items: MountainDepthItem[] = [];
-    for (let y = Math.floor(view.y / T) - 1; y <= y1; y++) {
-      for (let x = Math.floor(view.x / T) - 1; x <= x1; x++) {
-        for (const c of cragsForTile(x, y, T, this.levelAt)) items.push({ y: c.y, draw: () => this.crags.draw(ctx, c, px, py) });
+    for (let r = 1; r <= 12; r++) {
+      let best: { x: number; y: number } | null = null;
+      let low = Infinity;
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const tx = x + dx, ty = y + dy;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !this.map.isWalkable(tx, ty) || this.isWall(tx, ty)) continue;
+          const e = this.engine.elevationAt(tx, ty);
+          if (e < low) { low = e; best = { x: (tx + 0.5) * T, y: (ty + 0.5) * T }; }
+        }
       }
+      if (best) return best;
     }
-    return items;
-  }
+    return null;
+  };
 
   owns(x: number, y: number): boolean {
     return this.map.inBounds(x, y) && this.owned[y * this.map.width + x] === 1;

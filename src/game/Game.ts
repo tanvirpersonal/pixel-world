@@ -78,7 +78,7 @@ export class Game {
       ),
     );
 
-    const spawn = findSpawn(this.map, (x, y) => this.mountains.levelAt(x, y) === 0);
+    const spawn = findSpawn(this.map, (x, y) => !this.mountains.owns(x, y));
     this.player = new Player((spawn.x + 0.5) * T, (spawn.y + 0.5) * T);
     this.lastPlayerX = this.player.box.x;
     this.lastPlayerY = this.player.box.y;
@@ -139,7 +139,7 @@ export class Game {
     if (this.input.consumePressed('KeyT')) this.cycleAnimationType();
     if (this.input.consumePressed('KeyQ')) this.cycleSeason();
 
-    this.player.update(this.map, this.input.axis(), this.input.down('ShiftLeft', 'ShiftRight'), dt, this.mountains.levelAt);
+    this.player.update(this.map, this.input.axis(), this.input.down('ShiftLeft', 'ShiftRight'), dt, this.mountains);
     this.camera.zoomBy(this.input.takeWheel());
     this.camera.update(this.player.box.x, this.player.box.y, this.canvas.width, this.canvas.height, this.map.width * T, this.map.height * T, dt);
     this.treeAnim.update(dt);
@@ -263,7 +263,6 @@ export class Game {
       entities: [
         { y: this.player.box.y, draw: () => this.player.draw(ctx) },
         ...this.mountains.depthItems(ctx, view),
-        ...this.mountains.cragItems(ctx, view, this.player.box.x, this.player.box.y),
       ],
     });
     this.particles.draw(ctx);
