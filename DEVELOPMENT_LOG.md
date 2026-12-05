@@ -70,8 +70,8 @@
 ## NPC village-life foundation (2026-12-05)
 - Added `src/npc/`: varied citizen identities and pixel-art appearance, gender, age, traits, jobs, needs, households, spouse/parent/child links, houses, settlements and market state.
 - Wired NPC simulation and depth-sorted rendering into `Game.ts`; hostile wildlife can trigger guard/brave citizen defence or civilian fleeing.
-- Added daily job/resource output, marriage pairing, baby generation, house growth and a market visual once a settlement reaches six houses.
+- Added daily job/resource output, marriage pairing, baby generation, profession-themed house styles, house growth, and a market that opens once a settlement reaches six houses. Traders automatically barter surplus food/wood/stone and track trade count/coins.
 - Added optional NPC save data without changing save version 1, preserving older save compatibility.
 - Added `tests/npc/NpcManager.test.ts` for variation, family/birth, persistence and market threshold.
-- Important scope boundary: this is the first NPC prototype, not the complete civilization request. Advanced pathfinding, fully simulated resource collection, child-to-adult progression, multiple villages, actual market transactions/player trading and extensive survival/combat balancing remain pending.
+- Important scope boundary: this is the first NPC prototype, not the complete civilization request. Advanced pathfinding, fully simulated resource collection, child-to-adult progression, multiple villages, player-facing market transactions/trading UI and extensive survival/combat balancing remain pending.
 - Validation/browser status: GitHub Actions must be checked for the latest commit; no NPC browser screenshot or real-device playtest has been performed.
