@@ -7,6 +7,7 @@
 - Verified: typecheck, tests, build, one headless desktop screenshot. Not verified on Android or the live site.
 - Deploy: a5ccf61 and 1d47f3d failed in `deploy-pages` ("try again later"); 5084383 deployed successfully with the mountain engine active.
 - Lower mountain zones use the game's own soil and trees; the engine draws only rock and snow.
+- Mountain ledges have height levels (`MountainLayer.levelAt`). Holding a direction into a ledge climbs it (`src/player/Climbing.ts`), with a random chance to slip, fall and be stunned.
 - Pending: season support on mountains, mining/wildlife/cave gameplay.
 
 ## Current priority

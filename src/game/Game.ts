@@ -78,7 +78,7 @@ export class Game {
       ),
     );
 
-    const spawn = findSpawn(this.map);
+    const spawn = findSpawn(this.map, (x, y) => this.mountains.levelAt(x, y) === 0);
     this.player = new Player((spawn.x + 0.5) * T, (spawn.y + 0.5) * T);
     this.lastPlayerX = this.player.box.x;
     this.lastPlayerY = this.player.box.y;
@@ -139,7 +139,7 @@ export class Game {
     if (this.input.consumePressed('KeyT')) this.cycleAnimationType();
     if (this.input.consumePressed('KeyQ')) this.cycleSeason();
 
-    this.player.update(this.map, this.input.axis(), this.input.down('ShiftLeft', 'ShiftRight'), dt);
+    this.player.update(this.map, this.input.axis(), this.input.down('ShiftLeft', 'ShiftRight'), dt, this.mountains.levelAt);
     this.camera.zoomBy(this.input.takeWheel());
     this.camera.update(this.player.box.x, this.player.box.y, this.canvas.width, this.canvas.height, this.map.width * T, this.map.height * T, dt);
     this.treeAnim.update(dt);
@@ -183,7 +183,7 @@ export class Game {
   }
 
   private harvestFacingTree(trees: TreeInstance[]): void {
-    if (!this.input.consumePressed('KeyE')) return;
+    if (!this.input.consumePressed('KeyE') || this.player.climb) return;
     this.player.triggerHarvest();
     const facing = this.player.facing;
     const fx = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
@@ -229,7 +229,7 @@ export class Game {
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) this.drawTile(x, y, time, season);
     }
-    this.mountains.drawFringe(ctx, view);
+    this.mountains.drawCliffs(ctx, view);
 
     const standingTrees = this.visibleTrees(view);
     this.rustleNearbyTrees(standingTrees);
@@ -271,8 +271,15 @@ export class Game {
     const tx = Math.floor(this.player.box.x / T), ty = Math.floor(this.player.box.y / T);
     const terrain = this.map.get(tx, ty);
     const biomeLabel = terrain === Terrain.Forest ? ` · ${this.biomeAt(tx, ty)}` : '';
-    const text = `${TERRAIN[terrain].name}${biomeLabel} (${tx}, ${ty})  |  Wood: ${this.wood}  |  E: harvest`;
+    const text = `${TERRAIN[terrain].name}${biomeLabel} (${tx}, ${ty})  |  Wood: ${this.wood}  |  ${this.climbHint()}`;
     if (this.status.textContent !== text) this.status.textContent = text;
+  }
+
+  private climbHint(): string {
+    const phase = this.player.climb?.phase;
+    if (phase === 'climb') return 'Climbing…';
+    if (phase) return 'You slipped and fell!';
+    return 'E: harvest';
   }
 
   private drawTile(x: number, y: number, time: number, season: Season): void {

@@ -13,6 +13,7 @@ export class MountainLayer {
   private readonly engine: MountainEngine;
   private readonly renderer: MountainRenderer;
   private readonly owned: Uint8Array;
+  private readonly level: Uint8Array;
   private readonly highForest: Uint8Array;
 
   constructor(private readonly map: TileMap, seed: number, tileSize: number, quality: MountainQuality = 'medium') {
@@ -20,6 +21,7 @@ export class MountainLayer {
     this.renderer = new MountainRenderer(this.engine);
     this.owned = new Uint8Array(map.width * map.height);
     this.highForest = new Uint8Array(map.width * map.height);
+    this.level = new Uint8Array(map.width * map.height);
     this.apply();
   }
 
@@ -40,8 +42,9 @@ export class MountainLayer {
         }
         else if (tile && tile.zone !== MountainZone.Lowland) {
           this.owned[y * map.width + x] = 1;
-          if (tile.walkable) t = Terrain.Foothills;
-          else t = tile.zone === MountainZone.Summit ? Terrain.Peak : Terrain.Mountain;
+          // Every ledge is reachable by climbing, so height replaces slope blocking.
+          this.level[y * map.width + x] = tile.zone - MountainZone.RockyHighlands + 1;
+          t = Terrain.Foothills;
         }
         map.set(x, y, t);
       }
@@ -53,29 +56,33 @@ export class MountainLayer {
     return this.map.inBounds(x, y) && this.highForest[y * this.map.width + x] === 1;
   }
 
-  /** Spill rock raggedly onto neighbouring land so the border does not follow the tile grid. */
-  drawFringe(ctx: CanvasRenderingContext2D, view: MountainView): void {
+  /** Height level: 0 soil, 1 rocky highlands, 2 snow, 3 summit. */
+  levelAt = (x: number, y: number): number => (this.map.inBounds(x, y) ? this.level[y * this.map.width + x] : 0);
+
+  /** Draw a rock face or lip wherever the height changes, so ledges read as ledges. */
+  drawCliffs(ctx: CanvasRenderingContext2D, view: MountainView): void {
     const T = this.engine.config.tileSize;
     const x1 = Math.ceil((view.x + view.width) / T), y1 = Math.ceil((view.y + view.height) / T);
-    ctx.save();
-    ctx.beginPath();
     for (let y = Math.floor(view.y / T); y <= y1; y++) {
       for (let x = Math.floor(view.x / T); x <= x1; x++) {
-        const t = this.map.get(x, y);
-        if (this.owns(x, y) || t === Terrain.Water || t === Terrain.DeepWater) continue;
-        for (let i = 0; i < T; i += 2) {
-          const depth = (side: number) => 2 * (1 + Math.floor(hash2(x * T + i, y * T + side, 77) * 4));
-          let d: number;
-          if (this.owns(x - 1, y)) { d = depth(0); ctx.rect(x * T, y * T + i, d, 2); }
-          if (this.owns(x + 1, y)) { d = depth(1); ctx.rect((x + 1) * T - d, y * T + i, d, 2); }
-          if (this.owns(x, y - 1)) { d = depth(2); ctx.rect(x * T + i, y * T, 2, d); }
-          if (this.owns(x, y + 1)) { d = depth(3); ctx.rect(x * T + i, (y + 1) * T - d, 2, d); }
+        const h = this.levelAt(x, y);
+        const px = x * T, py = y * T;
+        const rect = (dx: number, dy: number, w: number, height: number, color: string) => {
+          ctx.fillStyle = color;
+          ctx.fillRect(px + dx, py + dy, w, height);
+        };
+        // South-facing wall, seen from the front, hangs into the lower tile.
+        if (this.levelAt(x, y - 1) > h) {
+          rect(0, 0, T, 9, '#4a4452');
+          rect(0, 0, T, 1, '#cfc8c0');
+          for (let i = 1; i < T; i += 4) rect(i + (hash2(x, y, i) > 0.5 ? 1 : 0), 2, 1, 6, '#2e2a38');
+          rect(0, 9, T, 2, 'rgba(10, 12, 24, 0.35)');
         }
+        if (this.levelAt(x, y + 1) > h) rect(0, T - 2, T, 2, '#2e2a38');
+        if (this.levelAt(x - 1, y) > h) { rect(0, 0, 3, T, '#37313f'); rect(3, 0, 2, T, 'rgba(10, 12, 24, 0.3)'); }
+        if (this.levelAt(x + 1, y) > h) { rect(T - 3, 0, 3, T, '#37313f'); rect(T - 5, 0, 2, T, 'rgba(10, 12, 24, 0.3)'); }
       }
     }
-    ctx.clip();
-    this.renderer.drawTerrain(ctx, view);
-    ctx.restore();
   }
 
   owns(x: number, y: number): boolean {

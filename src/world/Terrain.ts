@@ -23,6 +23,6 @@ export const TERRAIN: Record<Terrain, TerrainInfo> = {
   [Terrain.Grass]: { name: 'Grass', color: '#5ba343', detail: '#74bc54', walkable: true },
   [Terrain.Forest]: { name: 'Forest', color: '#3d7a35', detail: '#1f4d25', walkable: true },
   [Terrain.Mountain]: { name: 'Mountain', color: '#6b6a7a', detail: '#b8b8c8', walkable: false },
-  [Terrain.Foothills]: { name: 'Highland meadow', color: '#78b848', detail: '#92d050', walkable: true },
+  [Terrain.Foothills]: { name: 'Mountain rock', color: '#78b848', detail: '#92d050', walkable: true },
   [Terrain.Peak]: { name: 'Alpine peak', color: '#8f91a3', detail: '#f4eee8', walkable: false },
 };

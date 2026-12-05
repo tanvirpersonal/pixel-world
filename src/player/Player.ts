@@ -1,6 +1,7 @@
 import { CONFIG } from '../game/GameConfig';
 import type { Box } from '../systems/CollisionSystem';
 import type { TileMap } from '../world/TileMap';
+import { FALL_TIME, PUSH_TIME, startClimb, stepClimb, type Climb, type LevelAt } from './Climbing';
 import { moveBox, normalize } from './PlayerMovement';
 
 interface DustPuff {
@@ -54,6 +55,8 @@ export class Player {
   running = false;
   actionTime = 0;
 
+  climb: Climb | null = null;
+  private pushTime = 0;
   private dustTimer = 0;
   private readonly dust: DustPuff[] = [];
 
@@ -65,7 +68,7 @@ export class Player {
     this.actionTime = 0.28;
   }
 
-  update(map: TileMap, axis: [number, number], running: boolean, dt: number): void {
+  update(map: TileMap, axis: [number, number], running: boolean, dt: number, levelAt?: LevelAt): void {
     const clampedDt = Math.min(0.05, Math.max(0, dt));
     if (this.actionTime > 0) this.actionTime = Math.max(0, this.actionTime - clampedDt);
 
@@ -80,12 +83,23 @@ export class Player {
       }
     }
 
+    if (this.climb) {
+      const step = stepClimb(this.climb, clampedDt);
+      this.box.x = step.position.x;
+      this.box.y = step.position.y;
+      this.walkTime = 0;
+      this.running = false;
+      if (step.done) this.climb = null;
+      return;
+    }
+
     const [x, y] = normalize(...axis);
     if (x === 0 && y === 0) {
       this.walkTime = 0;
       this.running = false;
       this.idleTime += clampedDt;
       this.dustTimer = 0;
+      this.pushTime = 0;
       return;
     }
 
@@ -94,12 +108,17 @@ export class Player {
     const speed = running ? CONFIG.runSpeed : CONFIG.walkSpeed;
     const prevX = this.box.x;
     const prevY = this.box.y;
-    moveBox(map, this.box, x * speed * clampedDt, y * speed * clampedDt);
+    const size = CONFIG.tileSize;
+    const level = levelAt?.(Math.floor(prevX / size), Math.floor(prevY / size));
+    const sameLevel = levelAt ? (tx: number, ty: number) => levelAt(tx, ty) === level : undefined;
+    moveBox(map, this.box, x * speed * clampedDt, y * speed * clampedDt, sameLevel);
     const moved = Math.hypot(this.box.x - prevX, this.box.y - prevY);
 
     this.walkTime += clampedDt * (running ? 1.65 : 1);
     if (Math.abs(x) >= Math.abs(y) && x !== 0) this.facing = x < 0 ? 'left' : 'right';
     else if (y !== 0) this.facing = y < 0 ? 'up' : 'down';
+
+    if (levelAt) this.pushAgainstLedge(map, levelAt, clampedDt);
 
     if (running && moved > 0.2) {
       this.dustTimer += clampedDt;
@@ -119,6 +138,57 @@ export class Player {
     }
   }
 
+  /** Holding a direction into a ledge for a moment starts a climb up or down. */
+  private pushAgainstLedge(map: TileMap, levelAt: LevelAt, dt: number): void {
+    const T = CONFIG.tileSize;
+    const dx = this.facing === 'left' ? -1 : this.facing === 'right' ? 1 : 0;
+    const dy = this.facing === 'up' ? -1 : this.facing === 'down' ? 1 : 0;
+    const { x, y, halfW, halfH } = this.box;
+    const tx = Math.floor((x + dx * (halfW + 1.5)) / T), ty = Math.floor((y + dy * (halfH + 1.5)) / T);
+    const from = levelAt(Math.floor(x / T), Math.floor(y / T)), to = levelAt(tx, ty);
+    if (from === to || !map.isWalkable(tx, ty)) { this.pushTime = 0; return; }
+    this.pushTime += dt;
+    if (this.pushTime < PUSH_TIME) return;
+    this.pushTime = 0;
+    // Land fully inside the target tile so the box never straddles two levels.
+    const inside = (v: number, tile: number, half: number) => Math.min((tile + 1) * T - half - 0.5, Math.max(tile * T + half + 0.5, v));
+    const target = {
+      x: dx ? (tx + 0.5) * T : inside(x, tx, halfW),
+      y: dy ? (ty + 0.5) * T : inside(y, ty, halfH),
+    };
+    this.actionTime = 0;
+    this.climb = startClimb({ x, y }, target, from, to);
+  }
+
+  /** Climbing shows the explorer's back with reaching hands; falling tumbles; stun lies flat. */
+  private drawClimb(ctx: CanvasRenderingContext2D, c: Climb): void {
+    const x = Math.round(this.box.x), y = Math.round(this.box.y);
+    ctx.save();
+    ctx.translate(x, y - 9);
+    if (c.phase === 'fall') ctx.rotate((c.time / FALL_TIME) * Math.PI * 2);
+    if (c.phase === 'stun') ctx.rotate(Math.PI / 2);
+    const px = (dx: number, dy: number, w: number, h: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(dx, dy + 9, w, h);
+    };
+    const grip = c.phase === 'climb' ? Math.floor(c.time * 6) % 2 : 0;
+    this.drawFrontBack(ctx, px, true, c.phase === 'climb' ? grip * 2 : -1, 0, 0, false, c.phase === 'climb');
+    // Raised arms and hands.
+    const reach = c.phase === 'stun' ? 0 : 3;
+    for (const [side, lift] of [[-6, grip], [4, 1 - grip]] as const) {
+      px(side, -17 - reach + lift * 3, 2, 7, PAL.tunicBase);
+      px(side, -19 - reach + lift * 3, 2, 2, PAL.skinBase);
+    }
+    ctx.restore();
+    if (c.phase === 'stun') {
+      ctx.fillStyle = '#ffd23f';
+      for (let i = 0; i < 3; i++) {
+        const a = c.time * 7 + (i * Math.PI * 2) / 3;
+        ctx.fillRect(Math.round(x + Math.cos(a) * 9), Math.round(y - 18 + Math.sin(a) * 3), 2, 2);
+      }
+    }
+  }
+
   /** (box.x, box.y) is the centre of the feet. */
   draw(ctx: CanvasRenderingContext2D): void {
     // Draw footstep dust puffs beneath the explorer.
@@ -127,6 +197,8 @@ export class Player {
       ctx.fillStyle = `rgba(225, 214, 186, ${alpha.toFixed(2)})`;
       ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 1);
     }
+
+    if (this.climb) { this.drawClimb(ctx, this.climb); return; }
 
     const x = Math.round(this.box.x);
     const y = Math.round(this.box.y);

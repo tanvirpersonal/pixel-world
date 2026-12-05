@@ -67,3 +67,5 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/world/MountainLayer.ts
 - [x] tests/engines/mountain/
 - [x] tests/world/MountainLayer.test.ts
+- [x] src/player/Climbing.ts
+- [x] tests/player/Climbing.test.ts

@@ -6,6 +6,7 @@
 - Removed the unused `src/world/MountainSystem.ts` and the duplicate upload folder.
 - Verified: typecheck, tests, build, one headless desktop screenshot. Not verified on Android or the live site.
 - Lower mountain zones use the game's own soil and trees; the engine draws only rock and snow.
+- Mountain ledges have height levels (`MountainLayer.levelAt`). Holding a direction into a ledge climbs it (`src/player/Climbing.ts`), with a random chance to slip, fall and be stunned.
 - Pending: season support on mountains, mining/wildlife/cave gameplay.
 
 Progress is measured by checked entries in `FILE_MANIFEST.md`.

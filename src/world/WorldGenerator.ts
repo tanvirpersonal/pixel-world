@@ -89,13 +89,13 @@ export function generateWorld(width: number, height: number, seed: number): Tile
 }
 
 /** Walkable tile nearest to the map centre, searching outward in square rings. */
-export function findSpawn(map: TileMap): { x: number; y: number } {
+export function findSpawn(map: TileMap, accept: (x: number, y: number) => boolean = () => true): { x: number; y: number } {
   const cx = Math.floor(map.width / 2), cy = Math.floor(map.height / 2);
   const max = Math.max(map.width, map.height);
   for (let r = 0; r <= max; r++) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && map.isWalkable(cx + dx, cy + dy)) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && map.isWalkable(cx + dx, cy + dy) && accept(cx + dx, cy + dy)) {
           return { x: cx + dx, y: cy + dy };
         }
       }
