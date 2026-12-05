@@ -11,7 +11,6 @@ const SKIN = ['#f0c6a0','#dba77f','#bd805d','#8e5d45','#f5d3b1'];
 const HAIR = ['#30231f','#5a3928','#a66a36','#d1b078','#25232a','#76513d'];
 const SHIRTS = ['#527f65','#a65349','#52749a','#b38a48','#87649a','#4c9991','#b36e42'];
 const TROUSERS = ['#354b56','#51413a','#4a536e','#6b5944','#343d42'];
-const JOBS: NpcJob[] = ['farmer','woodcutter','hunter','builder','guard','trader'];
 const TRAITS: NpcTrait[] = ['brave','kind','curious','hardworking','social','cautious','strong','clever'];
 
 function pick<T>(items: readonly T[], n: number): T { return items[Math.abs(n) % items.length]; }
