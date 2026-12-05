@@ -1172,7 +1172,7 @@ export class Game {
       inWater: this.player.inWater,
       underwater: this.player.underwater,
     });
-    if (!this.buildMode && !this.player.underwater) this.npcs.update(view, dt, this.timeCycle.snapshot().day, this.mobs.getActiveMobs());
+    if (!this.buildMode) this.npcs.update(view, dt, this.timeCycle.snapshot().day, this.mobs.getActiveMobs());
     for (const atk of mobAttacks) {
       const dealt = this.player.takeDamage(atk.damage, atk.mob.x, atk.mob.y, this.map, this.water);
       if (dealt > 0) {
