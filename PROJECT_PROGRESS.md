@@ -13,12 +13,12 @@ Exploration/survival prototype plus the first integrated NPC village-life milest
 - Inventory, crafting, equipment, campfires and cabins.
 - Browser-local save (version 1): manual save, autosave on pause, crafting and cabin rest; Continue on the title screen.
 - Build mode editor (button or B): hidden player, free camera, road/cabin/campfire placement, erase; free of cost. Coordinate-only HUD.
-- NPC life-simulation foundation: six distinct starter citizens, gender and appearance variation, jobs, paired households, family links, daily food/wood/stone production, hunger/energy/health needs, marriage, births, children, house growth, a profession-themed houses, guard combat and civilian fleeing, and automated village barter once a market opens. NPC state is saved with backward-compatible optional save data.
+- NPC life-simulation foundation: six distinct starter citizens, gender and appearance variation, jobs, paired households, family links, job-specific work targets, persistent harvestable food/wood/stone nodes, visible resource patches, obstacle-aware movement, hunger/energy/health needs, marriage, births, children, profession-themed houses, guard combat and civilian fleeing, and automated village barter once a market opens. NPC state is saved with backward-compatible optional save data.
 - Title and in-game menus, local map, touch controls.
 
 ## Remaining
 - Road bridges, road costs, building-to-road links.
-- Advanced NPC intelligence and pathfinding; child growth into adulthood; robust family/marriage lifecycle; multiple settlements and inter-village trade; market inventory/prices and player trading.
+- Full pathfinding/navigation, child growth into adulthood, robust family/marriage lifecycle, multiple settlements and inter-village trade, market inventory/prices and player trading.
 - Deeper economy, territory, military/invasion, vehicles.
 - Cave exploration gameplay (entrances are generated only).
 - Tree collision and regrowth (no code found for either).
@@ -40,8 +40,10 @@ Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, build, and
 ## Cabin interiors
 Enter a cabin with E at its door. Bed, chest storage, workbench, table, fireplace, atlas shelf, exit. Cabin interiors: typecheck, 128/128 Vitest tests, build, and a headless phone-size Chromium check (enter, walk, open workbench, exit) passed. Bed, chest, table and a real phone were not exercised in the browser.
 
-## NPC milestone verification
-The NPC system is now wired into the world update/render loop and optional save state. New automated tests cover citizen variation, family/birth simulation, household persistence and market threshold. Verified at commit `888d870`: `npm test`, `npm run typecheck`, and `npm run build` all passed; GitHub Pages deployment succeeded (Actions run `47525316863`). No live browser or Android visual test has been performed for NPCs.
+## NPC village-life update
+NPCs now select job-specific resource targets, travel toward harvest nodes, collect physical food/wood/stone into village stock, and deplete local node stock. Resource nodes are visible in the world and food nodes regenerate once per in-game day. Citizens use a local obstacle-avoidance detour when their direct step is blocked. A test verifies that a woodcutter harvests a nearby node and increases settlement stock. NPC resource stock remains part of the optional saved NPC state.
+
+Verified at commit `4dbe397`: `npm test`, `npm run typecheck`, and `npm run build` passed; GitHub Pages deployment also succeeded (Actions run `47526137212`). No live browser or Android visual test has been performed for the new NPC behaviours.
 
 ## Exact next task
-Run and fix the NPC typecheck/test/build workflow, then improve pathfinding, real resource gathering, market trading, and child/adult lifecycle.
+Implement proper tile pathfinding and child-to-adult life stages, then add multiple settlements with actual inter-village trade and a player-facing market interface.
