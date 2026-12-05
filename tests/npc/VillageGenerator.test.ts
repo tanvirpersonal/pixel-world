@@ -22,21 +22,24 @@ describe('deterministic village generation', () => {
     expect(Math.hypot(away.centerX - 64.5 * 16, away.centerY - 64.5 * 16)).toBeGreaterThan(8 * 16);
   });
 
-  it('keeps house footprints separated and gives each house a connected road-facing entrance', () => {
+  it('places four separated homes with doors facing connected roads from all cardinal directions', () => {
     const layout = generateVillageLayout(flatWorld(), 12345, 64 * 16, 64 * 16, 16)!;
     expect(layout.houses).toHaveLength(4);
-    for (let i = 1; i < layout.houses.length; i++) {
-      expect(Math.abs(layout.houses[i].x - layout.houses[i - 1].x)).toBeGreaterThanOrEqual(6 * 16 - 1);
-    }
+    expect(new Set(layout.houses.map(h => h.doorSide))).toEqual(new Set(['north', 'south', 'east', 'west']));
     const roads = new Set(layout.roads.map(r => `${r.x},${r.y}`));
     expect(layout.roads.length).toBeGreaterThan(20);
     for (const house of layout.houses) {
       const hx = Math.floor(house.x / 16), hy = Math.floor(house.y / 16);
-      const doorRoadY = house.doorSide === 'south' ? hy + 1 : hy - 3;
-      expect(roads.has(`${hx},${doorRoadY}`)).toBe(true);
-      for (let y = hy - 1; y <= hy; y++) {
+      const entrance = house.doorSide === 'south' ? [hx, hy + 2]
+        : house.doorSide === 'north' ? [hx, hy - 2]
+        : house.doorSide === 'east' ? [hx + 2, hy] : [hx - 2, hy];
+      expect(roads.has(`${entrance[0]},${entrance[1]}`)).toBe(true);
+      for (let y = hy - 1; y <= hy + 1; y++) {
         for (let x = hx - 1; x <= hx + 1; x++) expect(roads.has(`${x},${y}`)).toBe(false);
       }
+    }
+    for (let i = 0; i < layout.houses.length; i++) for (let j = i + 1; j < layout.houses.length; j++) {
+      expect(Math.hypot(layout.houses[i].x - layout.houses[j].x, layout.houses[i].y - layout.houses[j].y)).toBeGreaterThanOrEqual(6 * 16);
     }
   });
 
