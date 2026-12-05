@@ -187,11 +187,9 @@ export class InteriorScene {
     const py = Math.floor(originY + s.playerY * ts);
     const r = Math.max(6, Math.floor(ts * 0.28));
 
-    // Grounded elliptical contact shadow
+    // Grounded contact shadow (rect-based for mock canvas compatibility)
     ctx.fillStyle = 'rgba(12, 6, 2, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(px, py + r - 1, r + 2, Math.max(3, Math.floor(r * 0.42)), 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(px - r - 1, py + r - 3, (r + 1) * 2, 4);
 
     // Boots
     ctx.fillStyle = '#3b2212';
@@ -220,7 +218,7 @@ export class InteriorScene {
             ? '[E] Warmth'
             : '[E] Bed';
       ctx.font = 'bold 11px monospace';
-      const tw = ctx.measureText(label).width;
+      const tw = typeof ctx.measureText === 'function' ? ctx.measureText(label).width : label.length * 7;
       const pillW = tw + 12;
       const pillH = 18;
       const pillX = Math.floor(px - pillW / 2);
