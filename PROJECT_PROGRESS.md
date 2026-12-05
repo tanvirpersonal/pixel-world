@@ -62,3 +62,12 @@ NPC village houses now reuse the same `paintCabin` sprite painter as player Buil
 
 ## NPC Player-controller integration (2026-12-05)
 Each living NPC now has a runtime `Player` controller. The AI selects a destination and direction, while the shared `Player.update()` handles movement speed/animation state, collision and wall sliding, mountain climbing, water entry, surface swimming, deep-water diving, oxygen drain and automatic surfacing. NPC rendering now calls the same `Player.draw()` implementation, so land, surface-swim and underwater poses match the player instead of the previous simplified NPC sprite. Runtime controllers are rebuilt from saved citizen positions and are not added to save data. NPCs dive when crossing deep water and have the same oxygen/surfacing behaviour; this is not a separate drowning-death mechanic because the player controller itself auto-surfaces when oxygen runs out. Validation and visual testing are pending.
+
+
+## House orientation and shared NPC character palette (2026-12-05)
+- Village starter layout now places four houses around a central crossroad: north, east, south and west. Every house entrance faces the nearest road branch; the branch stops outside the footprint, so road tiles do not cut through buildings.
+- NPC cabin sprites reuse the Build Mode cabin painter and rotate to match their generated door side.
+- Build Mode cabin placement now supports four orientations with **R** (south → west → north → east). The selected quarter-turn is saved with the structure and the cabin doorstep path rotates with the house. This rotation control is only active while Build Mode is open and the Cabin tool is selected.
+- NPCs retain the same Player controller, skeleton, movement and swim/diving animation. Their Player palette is customized per citizen from the saved skin, hair, shirt and trouser colors, rather than rendering a separate NPC body.
+- Added tests for all four door directions, road-to-entrance adjacency, house spacing, footprint clearance and deterministic generation.
+- Validation is pending after these commits. No browser screenshot or real-device playtest has yet been performed.
