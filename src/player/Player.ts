@@ -78,6 +78,7 @@ const PAL = {
 
 export class Player {
   readonly box: Box;
+  private readonly palette = { ...PAL };
   facing: 'up' | 'down' | 'left' | 'right' = 'down';
   walkTime = 0;
   idleTime = 0;
@@ -110,6 +111,31 @@ export class Player {
 
   constructor(x: number, y: number) {
     this.box = { x, y, halfW: 5, halfH: 4 };
+  }
+
+  /** Apply an NPC's identity colors while retaining the shared player animation and sprite geometry. */
+  setAppearance(appearance: { skin: string; hair: string; shirt: string; trousers: string }): void {
+    const shade = (hex: string, amount: number): string => {
+      const value = hex.replace('#', '');
+      if (!/^[0-9a-f]{6}$/i.test(value)) return hex;
+      const channels = [0, 2, 4].map(i => parseInt(value.slice(i, i + 2), 16));
+      return '#' + channels.map(channel => Math.max(0, Math.min(255,
+        Math.round(channel + (amount >= 0 ? (255 - channel) * amount : channel * amount))
+      )).toString(16).padStart(2, '0')).join('');
+    };
+    this.palette.skinBase = appearance.skin;
+    this.palette.skinLight = shade(appearance.skin, 0.24);
+    this.palette.skinShadow = shade(appearance.skin, -0.22);
+    this.palette.hairBase = appearance.hair;
+    this.palette.hairDark = shade(appearance.hair, -0.32);
+    this.palette.hairLight = shade(appearance.hair, 0.3);
+    this.palette.hairOutline = shade(appearance.hair, -0.48);
+    this.palette.tunicBase = appearance.shirt;
+    this.palette.tunicDark = shade(appearance.shirt, -0.3);
+    this.palette.tunicLight = shade(appearance.shirt, 0.28);
+    this.palette.pantsBase = appearance.trousers;
+    this.palette.pantsDark = shade(appearance.trousers, -0.3);
+    this.palette.pantsLight = shade(appearance.trousers, 0.28);
   }
 
   get jumping(): boolean {
@@ -606,62 +632,62 @@ export class Player {
     const torsoY = -1 + crouch;
 
     // Back leg braced against wall
-    px(-dir * 2 + stepB * dir, -4 + crouch - stepB, 3, 4, PAL.pantsDark);
-    px(-dir * 2 + stepB * dir, 0 + crouch - stepB, 3, 2, PAL.bootDark);
+    px(-dir * 2 + stepB * dir, -4 + crouch - stepB, 3, 4, this.palette.pantsDark);
+    px(-dir * 2 + stepB * dir, 0 + crouch - stepB, 3, 2, this.palette.bootDark);
 
     // Front leg climbing knee lift
-    px(-1 + stepA * dir, -5 + crouch - stepA * 2, 3, 4, PAL.pantsBase);
-    px(-1 + stepA * dir, -5 + crouch - stepA * 2, 2, 3, PAL.pantsLight);
-    px(-1 + stepA * dir, -1 + crouch - stepA * 2, 3, 2, PAL.bootBase);
-    px(0 + stepA * dir, -1 + crouch - stepA * 2, 2, 1, PAL.bootLight);
+    px(-1 + stepA * dir, -5 + crouch - stepA * 2, 3, 4, this.palette.pantsBase);
+    px(-1 + stepA * dir, -5 + crouch - stepA * 2, 2, 3, this.palette.pantsLight);
+    px(-1 + stepA * dir, -1 + crouch - stepA * 2, 3, 2, this.palette.bootBase);
+    px(0 + stepA * dir, -1 + crouch - stepA * 2, 2, 1, this.palette.bootLight);
 
     // Side backpack
     const packX = -dir * 4 + lean;
-    px(packX - 1, -11 + torsoY, 3, 2, PAL.packBase);
-    px(packX - 1, -11 + torsoY, 2, 1, PAL.packLight);
-    px(packX - 1, -9 + torsoY, 3, 4, PAL.leatherDark);
-    px(packX - 1, -9 + torsoY, 2, 3, PAL.leatherBase);
+    px(packX - 1, -11 + torsoY, 3, 2, this.palette.packBase);
+    px(packX - 1, -11 + torsoY, 2, 1, this.palette.packLight);
+    px(packX - 1, -9 + torsoY, 3, 4, this.palette.leatherDark);
+    px(packX - 1, -9 + torsoY, 2, 3, this.palette.leatherBase);
 
     // Back arm reaching forward into the rock (connected to upper torso)
     const farArmY = -13 + torsoY + (1 - stepA) * 2 + diagY;
-    px(dir * 2 + lean, farArmY, 4, 3, PAL.tunicDark);
-    px(dir * 5 + lean, farArmY, 2, 2, PAL.skinShadow);
+    px(dir * 2 + lean, farArmY, 4, 3, this.palette.tunicDark);
+    px(dir * 5 + lean, farArmY, 2, 2, this.palette.skinShadow);
 
     // Torso
-    px(-3 + lean, -11 + torsoY, 6, 8, PAL.outline);
-    px(-2 + lean, -10 + torsoY, 5, 6, PAL.tunicBase);
-    px(-2 + lean, -10 + torsoY, 2, 4, PAL.tunicLight);
-    px(-2 + lean, -6 + torsoY, 5, 1, PAL.leatherBase);
+    px(-3 + lean, -11 + torsoY, 6, 8, this.palette.outline);
+    px(-2 + lean, -10 + torsoY, 5, 6, this.palette.tunicBase);
+    px(-2 + lean, -10 + torsoY, 2, 4, this.palette.tunicLight);
+    px(-2 + lean, -6 + torsoY, 5, 1, this.palette.leatherBase);
 
     // Neck & collar
     const headX = lean;
     const headY = torsoY;
-    px(-2 + headX, -13 + headY, 4, 3, PAL.skinShadow);
-    px(-2 + lean, -11 + torsoY, 4, 2, PAL.scarfBase);
-    px(-1 + lean, -11 + torsoY, 2, 1, PAL.scarfLight);
+    px(-2 + headX, -13 + headY, 4, 3, this.palette.skinShadow);
+    px(-2 + lean, -11 + torsoY, 4, 2, this.palette.scarfBase);
+    px(-1 + lean, -11 + torsoY, 2, 1, this.palette.scarfLight);
 
     // Head in profile facing the wall
-    px(-4 + headX, -18 + headY, 8, 7, PAL.outline);
-    px(-3 + headX, -19 + headY, 6, 8, PAL.outline);
-    px(-3 + headX, -17 + headY, 6, 5, PAL.skinBase);
-    px(dir > 0 ? -1 + headX : -3 + headX, -17 + headY, 3, 3, PAL.skinLight);
-    px(dir > 0 ? -3 + headX : 1 + headX, -15 + headY, 2, 3, PAL.skinShadow);
-    px(-2 + headX, -12 + headY, 4, 1, PAL.skinShadow);
-    px(dir > 0 ? 1 + headX : -2 + headX, -13 + headY, 1, 1, PAL.cheek);
-    px(dir > 0 ? 1 + headX : -2 + headX, -15 + headY, 1, 2, PAL.outline);
+    px(-4 + headX, -18 + headY, 8, 7, this.palette.outline);
+    px(-3 + headX, -19 + headY, 6, 8, this.palette.outline);
+    px(-3 + headX, -17 + headY, 6, 5, this.palette.skinBase);
+    px(dir > 0 ? -1 + headX : -3 + headX, -17 + headY, 3, 3, this.palette.skinLight);
+    px(dir > 0 ? -3 + headX : 1 + headX, -15 + headY, 2, 3, this.palette.skinShadow);
+    px(-2 + headX, -12 + headY, 4, 1, this.palette.skinShadow);
+    px(dir > 0 ? 1 + headX : -2 + headX, -13 + headY, 1, 1, this.palette.cheek);
+    px(dir > 0 ? 1 + headX : -2 + headX, -15 + headY, 1, 2, this.palette.outline);
 
     // Hair crown & back lock
-    px(-3 + headX, -20 + headY, 6, 3, PAL.hairOutline);
-    px(-4 + headX, -19 + headY, 8, 3, PAL.hairDark);
-    px(-3 + headX, -19 + headY, 5, 2, PAL.hairBase);
-    px(-3 + headX, -19 + headY, 3, 1, PAL.hairLight);
-    px(dir > 0 ? -4 + headX : 1 + headX, -17 + headY, 3, 5, PAL.hairDark);
-    px(dir > 0 ? -3 + headX : 1 + headX, -17 + headY, 2, 3, PAL.hairBase);
+    px(-3 + headX, -20 + headY, 6, 3, this.palette.hairOutline);
+    px(-4 + headX, -19 + headY, 8, 3, this.palette.hairDark);
+    px(-3 + headX, -19 + headY, 5, 2, this.palette.hairBase);
+    px(-3 + headX, -19 + headY, 3, 1, this.palette.hairLight);
+    px(dir > 0 ? -4 + headX : 1 + headX, -17 + headY, 3, 5, this.palette.hairDark);
+    px(dir > 0 ? -3 + headX : 1 + headX, -17 + headY, 2, 3, this.palette.hairBase);
 
     // Near arm gripping rock holds alternating with far arm
     const nearArmY = -12 + torsoY + stepA * 2 + diagY;
-    px(dir > 0 ? 0 + lean : -5 + lean, nearArmY, 5, 2, PAL.tunicLight);
-    px(dir > 0 ? 5 + lean : -7 + lean, nearArmY, 2, 2, PAL.skinBase);
+    px(dir > 0 ? 0 + lean : -5 + lean, nearArmY, 5, 2, this.palette.tunicLight);
+    px(dir > 0 ? 5 + lean : -7 + lean, nearArmY, 2, 2, this.palette.skinBase);
   }
 
   /** Clean single-component climbing pose for North/South cliff faces and diagonal corners. */
@@ -681,15 +707,15 @@ export class Player {
     const headY = torsoY;
 
     // Braced climbing legs & boots
-    px(-3, -4 + crouch - leftKnee, 3, 3, PAL.pantsDark);
-    px(-3, -4 + crouch - leftKnee, 2, 3, PAL.pantsBase);
-    px(1, -4 + crouch - rightKnee, 3, 3, PAL.pantsDark);
-    px(1, -4 + crouch - rightKnee, 2, 3, PAL.pantsBase);
+    px(-3, -4 + crouch - leftKnee, 3, 3, this.palette.pantsDark);
+    px(-3, -4 + crouch - leftKnee, 2, 3, this.palette.pantsBase);
+    px(1, -4 + crouch - rightKnee, 3, 3, this.palette.pantsDark);
+    px(1, -4 + crouch - rightKnee, 2, 3, this.palette.pantsBase);
 
-    px(-3, -1 + crouch - leftKnee, 3, 3, PAL.bootDark);
-    px(-3, -1 + crouch - leftKnee, 2, 2, PAL.bootBase);
-    px(1, -1 + crouch - rightKnee, 3, 3, PAL.bootDark);
-    px(1, -1 + crouch - rightKnee, 2, 2, PAL.bootBase);
+    px(-3, -1 + crouch - leftKnee, 3, 3, this.palette.bootDark);
+    px(-3, -1 + crouch - leftKnee, 2, 2, this.palette.bootBase);
+    px(1, -1 + crouch - rightKnee, 3, 3, this.palette.bootDark);
+    px(1, -1 + crouch - rightKnee, 2, 2, this.palette.bootBase);
 
     // Single pair of climbing arms connected continuously to shoulders
     const armShift = moving ? 2 : 1;
@@ -697,79 +723,79 @@ export class Player {
       // Climbing South-facing cliff (back to camera, reaching high overhead)
       const lY = -15 + torsoY - (1 - reach) * armShift;
       const rY = -15 + torsoY - reach * armShift;
-      px(-6, lY, 2, 8, PAL.tunicBase);
-      px(-6, lY, 1, 4, PAL.tunicLight);
-      px(-6, lY - 2, 2, 2, PAL.skinBase);
+      px(-6, lY, 2, 8, this.palette.tunicBase);
+      px(-6, lY, 1, 4, this.palette.tunicLight);
+      px(-6, lY - 2, 2, 2, this.palette.skinBase);
 
-      px(4, rY, 2, 8, PAL.tunicDark);
-      px(4, rY, 1, 4, PAL.tunicBase);
-      px(4, rY - 2, 2, 2, PAL.skinShadow);
+      px(4, rY, 2, 8, this.palette.tunicDark);
+      px(4, rY, 1, 4, this.palette.tunicBase);
+      px(4, rY - 2, 2, 2, this.palette.skinShadow);
     } else {
       // Climbing North-facing cliff (facing camera/slope holds below/ahead)
       const lY = -11 + torsoY + reach * 3;
       const rY = -11 + torsoY + (1 - reach) * 3;
-      px(-6, lY, 2, 5, PAL.tunicBase);
-      px(-6, lY + 5, 2, 2, PAL.skinBase);
+      px(-6, lY, 2, 5, this.palette.tunicBase);
+      px(-6, lY + 5, 2, 2, this.palette.skinBase);
 
-      px(4, rY, 2, 5, PAL.tunicDark);
-      px(4, rY + 5, 2, 2, PAL.skinShadow);
+      px(4, rY, 2, 5, this.palette.tunicDark);
+      px(4, rY + 5, 2, 2, this.palette.skinShadow);
     }
 
     // Tunic & outline
-    px(-5, -10 + torsoY, 10, 7, PAL.outline);
-    px(-4, -11 + torsoY, 8, 8, PAL.outline);
-    px(-4, -10 + torsoY, 8, 6, PAL.tunicBase);
-    px(-4, -10 + torsoY, 3, 4, PAL.tunicLight);
-    px(2, -9 + torsoY, 2, 5, PAL.tunicDark);
+    px(-5, -10 + torsoY, 10, 7, this.palette.outline);
+    px(-4, -11 + torsoY, 8, 8, this.palette.outline);
+    px(-4, -10 + torsoY, 8, 6, this.palette.tunicBase);
+    px(-4, -10 + torsoY, 3, 4, this.palette.tunicLight);
+    px(2, -9 + torsoY, 2, 5, this.palette.tunicDark);
 
     // Belt / Backpack
-    px(-4, -6 + torsoY, 8, 1, PAL.leatherDark);
-    px(-3, -6 + torsoY, 6, 1, PAL.leatherBase);
+    px(-4, -6 + torsoY, 8, 1, this.palette.leatherDark);
+    px(-3, -6 + torsoY, 6, 1, this.palette.leatherBase);
     if (uphillNorth) {
-      px(-4, -11 + torsoY, 8, 2, PAL.packDark);
-      px(-3, -11 + torsoY, 6, 1, PAL.packLight);
-      px(-3, -10 + torsoY, 6, 1, PAL.packBase);
-      px(-4, -9 + torsoY, 8, 4, PAL.leatherDark);
-      px(-3, -9 + torsoY, 6, 3, PAL.leatherBase);
-      px(-2, -7 + torsoY, 1, 1, PAL.brass);
-      px(1, -7 + torsoY, 1, 1, PAL.brass);
+      px(-4, -11 + torsoY, 8, 2, this.palette.packDark);
+      px(-3, -11 + torsoY, 6, 1, this.palette.packLight);
+      px(-3, -10 + torsoY, 6, 1, this.palette.packBase);
+      px(-4, -9 + torsoY, 8, 4, this.palette.leatherDark);
+      px(-3, -9 + torsoY, 6, 3, this.palette.leatherBase);
+      px(-2, -7 + torsoY, 1, 1, this.palette.brass);
+      px(1, -7 + torsoY, 1, 1, this.palette.brass);
     } else {
-      px(-1, -6 + torsoY, 2, 1, PAL.brass);
-      px(-3, -10 + torsoY, 1, 4, PAL.leatherBase);
-      px(2, -10 + torsoY, 1, 4, PAL.leatherDark);
+      px(-1, -6 + torsoY, 2, 1, this.palette.brass);
+      px(-3, -10 + torsoY, 1, 4, this.palette.leatherBase);
+      px(2, -10 + torsoY, 1, 4, this.palette.leatherDark);
     }
 
     // Neck & scarf
-    px(-2 + headX, -13 + headY, 4, 3, PAL.skinShadow);
-    px(-3, -11 + torsoY, 6, 2, PAL.scarfBase);
-    px(-3, -11 + torsoY, 3, 1, PAL.scarfLight);
+    px(-2 + headX, -13 + headY, 4, 3, this.palette.skinShadow);
+    px(-3, -11 + torsoY, 6, 2, this.palette.scarfBase);
+    px(-3, -11 + torsoY, 3, 1, this.palette.scarfLight);
 
     // Head
-    px(-4 + headX, -18 + headY, 8, 7, PAL.outline);
-    px(-3 + headX, -19 + headY, 6, 8, PAL.outline);
+    px(-4 + headX, -18 + headY, 8, 7, this.palette.outline);
+    px(-3 + headX, -19 + headY, 6, 8, this.palette.outline);
     if (!uphillNorth) {
-      px(-3 + headX, -17 + headY, 6, 5, PAL.skinBase);
-      px(-3 + headX, -17 + headY, 2, 3, PAL.skinLight);
-      px(2 + headX, -15 + headY, 1, 3, PAL.skinShadow);
-      px(-2 + headX, -12 + headY, 4, 1, PAL.skinShadow);
-      px(-2 + headX, -15 + headY, 1, 2, PAL.outline);
-      px(1 + headX, -15 + headY, 1, 2, PAL.outline);
+      px(-3 + headX, -17 + headY, 6, 5, this.palette.skinBase);
+      px(-3 + headX, -17 + headY, 2, 3, this.palette.skinLight);
+      px(2 + headX, -15 + headY, 1, 3, this.palette.skinShadow);
+      px(-2 + headX, -12 + headY, 4, 1, this.palette.skinShadow);
+      px(-2 + headX, -15 + headY, 1, 2, this.palette.outline);
+      px(1 + headX, -15 + headY, 1, 2, this.palette.outline);
     }
 
     // Hair
-    px(-3 + headX, -20 + headY, 6, 3, PAL.hairOutline);
-    px(-4 + headX, -19 + headY, 8, 3, PAL.hairDark);
-    px(-3 + headX, -19 + headY, 6, 2, PAL.hairBase);
-    px(-3 + headX, -19 + headY, 3, 1, PAL.hairLight);
+    px(-3 + headX, -20 + headY, 6, 3, this.palette.hairOutline);
+    px(-4 + headX, -19 + headY, 8, 3, this.palette.hairDark);
+    px(-3 + headX, -19 + headY, 6, 2, this.palette.hairBase);
+    px(-3 + headX, -19 + headY, 3, 1, this.palette.hairLight);
     if (uphillNorth) {
-      px(-4 + headX, -17 + headY, 8, 5, PAL.hairDark);
-      px(-3 + headX, -17 + headY, 6, 4, PAL.hairBase);
-      px(-3 + headX, -17 + headY, 3, 2, PAL.hairLight);
-      px(-2 + headX, -13 + headY, 4, 1, PAL.hairOutline);
+      px(-4 + headX, -17 + headY, 8, 5, this.palette.hairDark);
+      px(-3 + headX, -17 + headY, 6, 4, this.palette.hairBase);
+      px(-3 + headX, -17 + headY, 3, 2, this.palette.hairLight);
+      px(-2 + headX, -13 + headY, 4, 1, this.palette.hairOutline);
     } else {
-      px(-4 + headX, -17 + headY, 1, 3, PAL.hairDark);
-      px(3 + headX, -17 + headY, 1, 3, PAL.hairOutline);
-      px(-2 + headX, -17 + headY, 2, 1, PAL.hairBase);
+      px(-4 + headX, -17 + headY, 1, 3, this.palette.hairDark);
+      px(3 + headX, -17 + headY, 1, 3, this.palette.hairOutline);
+      px(-2 + headX, -17 + headY, 2, 1, this.palette.hairBase);
     }
   }
 
@@ -916,43 +942,43 @@ export class Player {
       const headY = torsoY;
 
       // Back trailing leg & tucked front knee
-      px(-dir * 2, -5, 3, 4, PAL.pantsDark);
-      px(-dir * 2, -1, 3, 2, PAL.bootDark);
-      px(dir * 1, -5 + tuck, 3, 3, PAL.pantsBase);
-      px(dir * 1, -5 + tuck, 2, 2, PAL.pantsLight);
-      px(dir * 1, -2 + tuck, 3, 2, PAL.bootBase);
+      px(-dir * 2, -5, 3, 4, this.palette.pantsDark);
+      px(-dir * 2, -1, 3, 2, this.palette.bootDark);
+      px(dir * 1, -5 + tuck, 3, 3, this.palette.pantsBase);
+      px(dir * 1, -5 + tuck, 2, 2, this.palette.pantsLight);
+      px(dir * 1, -2 + tuck, 3, 2, this.palette.bootBase);
 
       // Backpack & fluttering scarf tail
       const packX = -dir * 4 + lean;
-      px(packX - 1, -11 + torsoY, 3, 2, PAL.packBase);
-      px(packX - 1, -9 + torsoY, 3, 4, PAL.leatherDark);
-      px(-dir * 4 + lean, -11 + torsoY + (rising ? 1 : -1), 2, 2, PAL.scarfBase);
+      px(packX - 1, -11 + torsoY, 3, 2, this.palette.packBase);
+      px(packX - 1, -9 + torsoY, 3, 4, this.palette.leatherDark);
+      px(-dir * 4 + lean, -11 + torsoY + (rising ? 1 : -1), 2, 2, this.palette.scarfBase);
 
       // Torso
-      px(-3 + lean, -11 + torsoY, 6, 8, PAL.outline);
-      px(-2 + lean, -10 + torsoY, 5, 6, PAL.tunicBase);
-      px(-2 + lean, -10 + torsoY, 2, 4, PAL.tunicLight);
-      px(-2 + lean, -6 + torsoY, 5, 1, PAL.leatherBase);
+      px(-3 + lean, -11 + torsoY, 6, 8, this.palette.outline);
+      px(-2 + lean, -10 + torsoY, 5, 6, this.palette.tunicBase);
+      px(-2 + lean, -10 + torsoY, 2, 4, this.palette.tunicLight);
+      px(-2 + lean, -6 + torsoY, 5, 1, this.palette.leatherBase);
 
       // Raised/balance arm
       const armY = rising ? -13 + torsoY : -10 + torsoY;
-      px(dir * 2 + lean, armY, 2, 4, PAL.tunicLight);
-      px(dir * 2 + lean, rising ? armY - 1 : armY + 4, 2, 1, PAL.skinBase);
+      px(dir * 2 + lean, armY, 2, 4, this.palette.tunicLight);
+      px(dir * 2 + lean, rising ? armY - 1 : armY + 4, 2, 1, this.palette.skinBase);
 
       // Neck & collar
-      px(-2 + lean, -13 + headY, 4, 3, PAL.skinShadow);
-      px(-2 + lean, -11 + torsoY, 4, 2, PAL.scarfBase);
+      px(-2 + lean, -13 + headY, 4, 3, this.palette.skinShadow);
+      px(-2 + lean, -11 + torsoY, 4, 2, this.palette.scarfBase);
 
       // Head profile
-      px(-4 + lean, -18 + headY, 8, 7, PAL.outline);
-      px(-3 + lean, -19 + headY, 6, 8, PAL.outline);
-      px(-3 + lean, -17 + headY, 6, 5, PAL.skinBase);
-      px(dir > 0 ? -1 + lean : -3 + lean, -17 + headY, 3, 3, PAL.skinLight);
-      px(dir > 0 ? 1 + lean : -2 + lean, -15 + headY, 1, 2, PAL.outline);
-      px(-3 + lean, -20 + headY, 6, 3, PAL.hairOutline);
-      px(-4 + lean, -19 + headY, 8, 3, PAL.hairDark);
-      px(-3 + lean, -19 + headY, 5, 2, PAL.hairBase);
-      px(dir > 0 ? -4 + lean : 1 + lean, -17 + headY, 3, 5, PAL.hairDark);
+      px(-4 + lean, -18 + headY, 8, 7, this.palette.outline);
+      px(-3 + lean, -19 + headY, 6, 8, this.palette.outline);
+      px(-3 + lean, -17 + headY, 6, 5, this.palette.skinBase);
+      px(dir > 0 ? -1 + lean : -3 + lean, -17 + headY, 3, 3, this.palette.skinLight);
+      px(dir > 0 ? 1 + lean : -2 + lean, -15 + headY, 1, 2, this.palette.outline);
+      px(-3 + lean, -20 + headY, 6, 3, this.palette.hairOutline);
+      px(-4 + lean, -19 + headY, 8, 3, this.palette.hairDark);
+      px(-3 + lean, -19 + headY, 5, 2, this.palette.hairBase);
+      px(dir > 0 ? -4 + lean : 1 + lean, -17 + headY, 3, 5, this.palette.hairDark);
       return;
     }
 
@@ -961,54 +987,54 @@ export class Player {
     const headY = torsoY;
 
     // Tucked airborne legs & boots
-    px(-3, -4 + tuck, 3, 3, PAL.pantsDark);
-    px(-3, -4 + tuck, 2, 2, PAL.pantsBase);
-    px(1, -5 + tuck, 3, 3, PAL.pantsDark);
-    px(1, -5 + tuck, 2, 2, PAL.pantsBase);
-    px(-3, -1 + tuck, 3, 2, PAL.bootBase);
-    px(1, -2 + tuck, 3, 2, PAL.bootBase);
+    px(-3, -4 + tuck, 3, 3, this.palette.pantsDark);
+    px(-3, -4 + tuck, 2, 2, this.palette.pantsBase);
+    px(1, -5 + tuck, 3, 3, this.palette.pantsDark);
+    px(1, -5 + tuck, 2, 2, this.palette.pantsBase);
+    px(-3, -1 + tuck, 3, 2, this.palette.bootBase);
+    px(1, -2 + tuck, 3, 2, this.palette.bootBase);
 
     // Arms lifted overhead when rising, out for balance when descending
     const armY = rising ? -14 + torsoY : -10 + torsoY;
-    px(-6, armY, 2, 4, PAL.tunicBase);
-    px(-6, rising ? armY - 1 : armY + 4, 2, 1, PAL.skinBase);
-    px(4, armY, 2, 4, PAL.tunicDark);
-    px(4, rising ? armY - 1 : armY + 4, 2, 1, PAL.skinShadow);
+    px(-6, armY, 2, 4, this.palette.tunicBase);
+    px(-6, rising ? armY - 1 : armY + 4, 2, 1, this.palette.skinBase);
+    px(4, armY, 2, 4, this.palette.tunicDark);
+    px(4, rising ? armY - 1 : armY + 4, 2, 1, this.palette.skinShadow);
 
     // Torso
-    px(-5, -10 + torsoY, 10, 7, PAL.outline);
-    px(-4, -11 + torsoY, 8, 8, PAL.outline);
-    px(-4, -10 + torsoY, 8, 6, PAL.tunicBase);
-    px(-4, -10 + torsoY, 3, 4, PAL.tunicLight);
-    px(-4, -6 + torsoY, 8, 1, PAL.leatherDark);
+    px(-5, -10 + torsoY, 10, 7, this.palette.outline);
+    px(-4, -11 + torsoY, 8, 8, this.palette.outline);
+    px(-4, -10 + torsoY, 8, 6, this.palette.tunicBase);
+    px(-4, -10 + torsoY, 3, 4, this.palette.tunicLight);
+    px(-4, -6 + torsoY, 8, 1, this.palette.leatherDark);
     if (isUp) {
-      px(-4, -11 + torsoY, 8, 2, PAL.packDark);
-      px(-3, -10 + torsoY, 6, 1, PAL.packBase);
-      px(-4, -9 + torsoY, 8, 4, PAL.leatherDark);
-      px(-3, -9 + torsoY, 6, 3, PAL.leatherBase);
+      px(-4, -11 + torsoY, 8, 2, this.palette.packDark);
+      px(-3, -10 + torsoY, 6, 1, this.palette.packBase);
+      px(-4, -9 + torsoY, 8, 4, this.palette.leatherDark);
+      px(-3, -9 + torsoY, 6, 3, this.palette.leatherBase);
     } else {
-      px(-1, -6 + torsoY, 2, 1, PAL.brass);
+      px(-1, -6 + torsoY, 2, 1, this.palette.brass);
     }
 
     // Neck & scarf
-    px(-2, -13 + headY, 4, 3, PAL.skinShadow);
-    px(-3, -11 + torsoY, 6, 2, PAL.scarfBase);
+    px(-2, -13 + headY, 4, 3, this.palette.skinShadow);
+    px(-3, -11 + torsoY, 6, 2, this.palette.scarfBase);
 
     // Head & hair
-    px(-4, -18 + headY, 8, 7, PAL.outline);
-    px(-3, -19 + headY, 6, 8, PAL.outline);
+    px(-4, -18 + headY, 8, 7, this.palette.outline);
+    px(-3, -19 + headY, 6, 8, this.palette.outline);
     if (!isUp) {
-      px(-3, -17 + headY, 6, 5, PAL.skinBase);
-      px(-3, -17 + headY, 2, 3, PAL.skinLight);
-      px(-2, -15 + headY, 1, 2, PAL.outline);
-      px(1, -15 + headY, 1, 2, PAL.outline);
+      px(-3, -17 + headY, 6, 5, this.palette.skinBase);
+      px(-3, -17 + headY, 2, 3, this.palette.skinLight);
+      px(-2, -15 + headY, 1, 2, this.palette.outline);
+      px(1, -15 + headY, 1, 2, this.palette.outline);
     }
-    px(-3, -20 + headY, 6, 3, PAL.hairOutline);
-    px(-4, -19 + headY, 8, 3, PAL.hairDark);
-    px(-3, -19 + headY, 6, 2, PAL.hairBase);
+    px(-3, -20 + headY, 6, 3, this.palette.hairOutline);
+    px(-4, -19 + headY, 8, 3, this.palette.hairDark);
+    px(-3, -19 + headY, 6, 2, this.palette.hairBase);
     if (isUp) {
-      px(-4, -17 + headY, 8, 5, PAL.hairDark);
-      px(-3, -17 + headY, 6, 4, PAL.hairBase);
+      px(-4, -17 + headY, 8, 5, this.palette.hairDark);
+      px(-3, -17 + headY, 6, 4, this.palette.hairBase);
     }
   }
 
@@ -1028,111 +1054,111 @@ export class Player {
     const headY = torsoY;
 
     // Legs & boots
-    px(-3, -4 + leftLift, 3, 3, PAL.pantsDark);
-    px(-3, -4 + leftLift, 2, 3, PAL.pantsBase);
-    px(1, -4 + rightLift, 3, 3, PAL.pantsDark);
-    px(1, -4 + rightLift, 2, 3, PAL.pantsBase);
+    px(-3, -4 + leftLift, 3, 3, this.palette.pantsDark);
+    px(-3, -4 + leftLift, 2, 3, this.palette.pantsBase);
+    px(1, -4 + rightLift, 3, 3, this.palette.pantsDark);
+    px(1, -4 + rightLift, 2, 3, this.palette.pantsBase);
 
-    px(-3, -1 + leftLift, 3, 3, PAL.bootDark);
-    px(-3, -1 + leftLift, 2, 2, PAL.bootBase);
-    px(-3, -1 + leftLift, 1, 1, PAL.bootLight);
-    px(1, -1 + rightLift, 3, 3, PAL.bootDark);
-    px(1, -1 + rightLift, 2, 2, PAL.bootBase);
-    px(1, -1 + rightLift, 1, 1, PAL.bootLight);
+    px(-3, -1 + leftLift, 3, 3, this.palette.bootDark);
+    px(-3, -1 + leftLift, 2, 2, this.palette.bootBase);
+    px(-3, -1 + leftLift, 1, 1, this.palette.bootLight);
+    px(1, -1 + rightLift, 3, 3, this.palette.bootDark);
+    px(1, -1 + rightLift, 2, 2, this.palette.bootBase);
+    px(1, -1 + rightLift, 1, 1, this.palette.bootLight);
 
     // Scarf tail fluttering behind when facing up
     const scarfFlutter = moving ? (stride % 2 === 0 ? 1 : 0) : (breath ? 1 : 0);
     if (isUp) {
-      px(-2 - scarfFlutter, -9 + torsoY, 2, 3, PAL.scarfDark);
-      px(-2 - scarfFlutter, -9 + torsoY, 1, 2, PAL.scarfBase);
+      px(-2 - scarfFlutter, -9 + torsoY, 2, 3, this.palette.scarfDark);
+      px(-2 - scarfFlutter, -9 + torsoY, 1, 2, this.palette.scarfBase);
     }
 
     // Arms (swing opposite to legs)
     const leftArmY = -9 + torsoY + (stride === 2 ? -1 : stride === 0 ? 1 : 0);
     const rightArmY = -9 + torsoY + (stride === 0 ? -1 : stride === 2 ? 1 : 0);
-    px(-6, leftArmY, 2, 4, PAL.tunicBase);
-    px(-6, leftArmY, 1, 2, PAL.tunicLight);
-    px(-6, leftArmY + 4, 2, 1, PAL.skinBase);
+    px(-6, leftArmY, 2, 4, this.palette.tunicBase);
+    px(-6, leftArmY, 1, 2, this.palette.tunicLight);
+    px(-6, leftArmY + 4, 2, 1, this.palette.skinBase);
 
-    px(4, rightArmY, 2, 4, PAL.tunicDark);
-    px(4, rightArmY, 1, 2, PAL.tunicBase);
-    px(4, rightArmY + 4, 2, 1, PAL.skinShadow);
+    px(4, rightArmY, 2, 4, this.palette.tunicDark);
+    px(4, rightArmY, 1, 2, this.palette.tunicBase);
+    px(4, rightArmY + 4, 2, 1, this.palette.skinShadow);
 
     // Tunic body with rounded shoulders & outline
-    px(-5, -10 + torsoY, 10, 7, PAL.outline);
-    px(-4, -11 + torsoY, 8, 8, PAL.outline);
-    px(-4, -10 + torsoY, 8, 6, PAL.tunicBase);
-    px(-4, -10 + torsoY, 3, 4, PAL.tunicLight);
-    px(2, -9 + torsoY, 2, 5, PAL.tunicDark);
-    px(-4, -5 + torsoY, 8, 1, PAL.tunicDark);
+    px(-5, -10 + torsoY, 10, 7, this.palette.outline);
+    px(-4, -11 + torsoY, 8, 8, this.palette.outline);
+    px(-4, -10 + torsoY, 8, 6, this.palette.tunicBase);
+    px(-4, -10 + torsoY, 3, 4, this.palette.tunicLight);
+    px(2, -9 + torsoY, 2, 5, this.palette.tunicDark);
+    px(-4, -5 + torsoY, 8, 1, this.palette.tunicDark);
 
     // Belt & buckle / Backpack
-    px(-4, -6 + torsoY, 8, 1, PAL.leatherDark);
-    px(-3, -6 + torsoY, 6, 1, PAL.leatherBase);
+    px(-4, -6 + torsoY, 8, 1, this.palette.leatherDark);
+    px(-3, -6 + torsoY, 6, 1, this.palette.leatherBase);
     if (!isUp) {
-      px(-1, -6 + torsoY, 2, 1, PAL.brass);
+      px(-1, -6 + torsoY, 2, 1, this.palette.brass);
       // Shoulder backpack straps
-      px(-3, -10 + torsoY, 1, 4, PAL.leatherBase);
-      px(2, -10 + torsoY, 1, 4, PAL.leatherDark);
+      px(-3, -10 + torsoY, 1, 4, this.palette.leatherBase);
+      px(2, -10 + torsoY, 1, 4, this.palette.leatherDark);
     } else {
       // Adventurer backpack & rolled bedroll on back
-      px(-4, -11 + torsoY, 8, 2, PAL.packDark);
-      px(-3, -11 + torsoY, 6, 1, PAL.packLight);
-      px(-3, -10 + torsoY, 6, 1, PAL.packBase);
-      px(-4, -9 + torsoY, 8, 4, PAL.leatherDark);
-      px(-3, -9 + torsoY, 6, 3, PAL.leatherBase);
-      px(-3, -9 + torsoY, 2, 2, PAL.leatherLight);
-      px(-2, -7 + torsoY, 1, 1, PAL.brass);
-      px(1, -7 + torsoY, 1, 1, PAL.brass);
+      px(-4, -11 + torsoY, 8, 2, this.palette.packDark);
+      px(-3, -11 + torsoY, 6, 1, this.palette.packLight);
+      px(-3, -10 + torsoY, 6, 1, this.palette.packBase);
+      px(-4, -9 + torsoY, 8, 4, this.palette.leatherDark);
+      px(-3, -9 + torsoY, 6, 3, this.palette.leatherBase);
+      px(-3, -9 + torsoY, 2, 2, this.palette.leatherLight);
+      px(-2, -7 + torsoY, 1, 1, this.palette.brass);
+      px(1, -7 + torsoY, 1, 1, this.palette.brass);
     }
 
     // Neck & cozy collar / scarf (anchored continuously to head & torso)
-    px(-2, -13 + headY, 4, 3, PAL.skinShadow);
-    px(-3, -11 + torsoY, 6, 2, PAL.scarfBase);
-    px(-3, -11 + torsoY, 3, 1, PAL.scarfLight);
-    px(1, -10 + torsoY, 2, 1, PAL.scarfDark);
+    px(-2, -13 + headY, 4, 3, this.palette.skinShadow);
+    px(-3, -11 + torsoY, 6, 2, this.palette.scarfBase);
+    px(-3, -11 + torsoY, 3, 1, this.palette.scarfLight);
+    px(1, -10 + torsoY, 2, 1, this.palette.scarfDark);
 
     // Head (sculpted rounded silhouette)
-    px(-4, -18 + headY, 8, 7, PAL.outline);
-    px(-3, -19 + headY, 6, 8, PAL.outline);
+    px(-4, -18 + headY, 8, 7, this.palette.outline);
+    px(-3, -19 + headY, 6, 8, this.palette.outline);
     if (!isUp) {
-      px(-3, -17 + headY, 6, 5, PAL.skinBase);
-      px(-3, -17 + headY, 2, 3, PAL.skinLight);
-      px(2, -15 + headY, 1, 3, PAL.skinShadow);
-      px(-2, -12 + headY, 4, 1, PAL.skinShadow);
+      px(-3, -17 + headY, 6, 5, this.palette.skinBase);
+      px(-3, -17 + headY, 2, 3, this.palette.skinLight);
+      px(2, -15 + headY, 1, 3, this.palette.skinShadow);
+      px(-2, -12 + headY, 4, 1, this.palette.skinShadow);
       // Rosy cheeks
-      px(-3, -13 + headY, 1, 1, PAL.cheek);
-      px(2, -13 + headY, 1, 1, PAL.cheek);
+      px(-3, -13 + headY, 1, 1, this.palette.cheek);
+      px(2, -13 + headY, 1, 1, this.palette.cheek);
       // Expressive eyes
       if (blinking) {
-        px(-2, -14 + headY, 1, 1, PAL.skinShadow);
-        px(1, -14 + headY, 1, 1, PAL.skinShadow);
+        px(-2, -14 + headY, 1, 1, this.palette.skinShadow);
+        px(1, -14 + headY, 1, 1, this.palette.skinShadow);
       } else {
-        px(-2, -15 + headY, 1, 2, PAL.outline);
-        px(1, -15 + headY, 1, 2, PAL.outline);
+        px(-2, -15 + headY, 1, 2, this.palette.outline);
+        px(1, -15 + headY, 1, 2, this.palette.outline);
       }
     }
 
     // Layered chestnut hair (locked to head; stray highlight shifts when running)
-    px(-3, -20 + headY, 6, 3, PAL.hairOutline);
-    px(-4, -19 + headY, 8, 3, PAL.hairDark);
-    px(-3, -19 + headY, 6, 2, PAL.hairBase);
-    px(-3, -19 + headY, 3, 1, PAL.hairLight);
+    px(-3, -20 + headY, 6, 3, this.palette.hairOutline);
+    px(-4, -19 + headY, 8, 3, this.palette.hairDark);
+    px(-3, -19 + headY, 6, 2, this.palette.hairBase);
+    px(-3, -19 + headY, 3, 1, this.palette.hairLight);
     if (this.running && stride % 2 === 0) {
-      px(-1, -20 + headY, 2, 1, PAL.hairLight);
+      px(-1, -20 + headY, 2, 1, this.palette.hairLight);
     }
 
     if (isUp) {
-      px(-4, -17 + headY, 8, 5, PAL.hairDark);
-      px(-3, -17 + headY, 6, 4, PAL.hairBase);
-      px(-3, -17 + headY, 3, 2, PAL.hairLight);
-      px(-2, -13 + headY, 4, 1, PAL.hairOutline);
+      px(-4, -17 + headY, 8, 5, this.palette.hairDark);
+      px(-3, -17 + headY, 6, 4, this.palette.hairBase);
+      px(-3, -17 + headY, 3, 2, this.palette.hairLight);
+      px(-2, -13 + headY, 4, 1, this.palette.hairOutline);
     } else {
       // Front bangs & sideburns
-      px(-4, -17 + headY, 1, 3, PAL.hairDark);
-      px(3, -17 + headY, 1, 3, PAL.hairOutline);
-      px(-2, -17 + headY, 2, 1, PAL.hairBase);
-      px(1, -17 + headY, 2, 1, PAL.hairDark);
+      px(-4, -17 + headY, 1, 3, this.palette.hairDark);
+      px(3, -17 + headY, 1, 3, this.palette.hairOutline);
+      px(-2, -17 + headY, 2, 1, this.palette.hairBase);
+      px(1, -17 + headY, 2, 1, this.palette.hairDark);
     }
   }
 
@@ -1154,72 +1180,72 @@ export class Player {
     const backX = -legSwing * dir;
 
     // Back leg
-    px(-1 + backX, -4, 3, 4, PAL.pantsDark);
-    px(-1 + backX, 0, 3, 2, PAL.bootDark);
+    px(-1 + backX, -4, 3, 4, this.palette.pantsDark);
+    px(-1 + backX, 0, 3, 2, this.palette.bootDark);
 
     // Front leg & boot
-    px(-2 + frontX, -4 + (stride === 0 ? -1 : 0), 3, 4, PAL.pantsBase);
-    px(-2 + frontX, -4 + (stride === 0 ? -1 : 0), 2, 3, PAL.pantsLight);
-    px(-2 + frontX, 0 + (stride === 0 ? -1 : 0), 3, 2, PAL.bootBase);
-    px(-1 + frontX, 0 + (stride === 0 ? -1 : 0), 2, 1, PAL.bootLight);
+    px(-2 + frontX, -4 + (stride === 0 ? -1 : 0), 3, 4, this.palette.pantsBase);
+    px(-2 + frontX, -4 + (stride === 0 ? -1 : 0), 2, 3, this.palette.pantsLight);
+    px(-2 + frontX, 0 + (stride === 0 ? -1 : 0), 3, 2, this.palette.bootBase);
+    px(-1 + frontX, 0 + (stride === 0 ? -1 : 0), 2, 1, this.palette.bootLight);
 
     // Back arm (when swinging forward)
     if (legSwing < 0) {
-      px(dir * 2 + lean, -9 + torsoY, 2, 4, PAL.tunicDark);
-      px(dir * 2 + lean, -5 + torsoY, 2, 1, PAL.skinShadow);
+      px(dir * 2 + lean, -9 + torsoY, 2, 4, this.palette.tunicDark);
+      px(dir * 2 + lean, -5 + torsoY, 2, 1, this.palette.skinShadow);
     }
 
     // Side backpack & bedroll
     const packX = -dir * 4 + lean;
-    px(packX - 1, -11 + torsoY, 3, 2, PAL.packBase);
-    px(packX - 1, -11 + torsoY, 2, 1, PAL.packLight);
-    px(packX - 1, -9 + torsoY, 3, 4, PAL.leatherDark);
-    px(packX - 1, -9 + torsoY, 2, 3, PAL.leatherBase);
+    px(packX - 1, -11 + torsoY, 3, 2, this.palette.packBase);
+    px(packX - 1, -11 + torsoY, 2, 1, this.palette.packLight);
+    px(packX - 1, -9 + torsoY, 3, 4, this.palette.leatherDark);
+    px(packX - 1, -9 + torsoY, 2, 3, this.palette.leatherBase);
 
     // Flowing scarf tail when running/walking
     const tailWave = moving ? (stride % 2 === 0 ? -1 : 0) : 0;
-    px(-dir * 4 + lean, -10 + torsoY + tailWave, 2, 2, PAL.scarfDark);
+    px(-dir * 4 + lean, -10 + torsoY + tailWave, 2, 2, this.palette.scarfDark);
 
     // Torso
-    px(-3 + lean, -11 + torsoY, 6, 8, PAL.outline);
-    px(-2 + lean, -10 + torsoY, 5, 6, PAL.tunicBase);
-    px(-2 + lean, -10 + torsoY, 2, 4, PAL.tunicLight);
-    px(-2 + lean, -6 + torsoY, 5, 1, PAL.leatherBase);
+    px(-3 + lean, -11 + torsoY, 6, 8, this.palette.outline);
+    px(-2 + lean, -10 + torsoY, 5, 6, this.palette.tunicBase);
+    px(-2 + lean, -10 + torsoY, 2, 4, this.palette.tunicLight);
+    px(-2 + lean, -6 + torsoY, 5, 1, this.palette.leatherBase);
 
     // Neck & collar
     const headX = lean;
-    px(-2 + headX, -13 + headY, 4, 3, PAL.skinShadow);
-    px(-2 + lean, -11 + torsoY, 4, 2, PAL.scarfBase);
-    px(-1 + lean, -11 + torsoY, 2, 1, PAL.scarfLight);
+    px(-2 + headX, -13 + headY, 4, 3, this.palette.skinShadow);
+    px(-2 + lean, -11 + torsoY, 4, 2, this.palette.scarfBase);
+    px(-1 + lean, -11 + torsoY, 2, 1, this.palette.scarfLight);
 
     // Near arm (swings opposite to front leg)
     const armX = -Math.round(legSwing * 0.7) * dir + lean;
-    px(armX - 1, -9 + torsoY, 2, 4, PAL.tunicLight);
-    px(armX - 1, -5 + torsoY, 2, 1, PAL.skinBase);
+    px(armX - 1, -9 + torsoY, 2, 4, this.palette.tunicLight);
+    px(armX - 1, -5 + torsoY, 2, 1, this.palette.skinBase);
 
     // Head in crisp profile
-    px(-4 + headX, -18 + headY, 8, 7, PAL.outline);
-    px(-3 + headX, -19 + headY, 6, 8, PAL.outline);
-    px(-3 + headX, -17 + headY, 6, 5, PAL.skinBase);
-    px(dir > 0 ? -1 + headX : -3 + headX, -17 + headY, 3, 3, PAL.skinLight);
-    px(dir > 0 ? -3 + headX : 1 + headX, -15 + headY, 2, 3, PAL.skinShadow);
-    px(-2 + headX, -12 + headY, 4, 1, PAL.skinShadow);
+    px(-4 + headX, -18 + headY, 8, 7, this.palette.outline);
+    px(-3 + headX, -19 + headY, 6, 8, this.palette.outline);
+    px(-3 + headX, -17 + headY, 6, 5, this.palette.skinBase);
+    px(dir > 0 ? -1 + headX : -3 + headX, -17 + headY, 3, 3, this.palette.skinLight);
+    px(dir > 0 ? -3 + headX : 1 + headX, -15 + headY, 2, 3, this.palette.skinShadow);
+    px(-2 + headX, -12 + headY, 4, 1, this.palette.skinShadow);
     // Cheek & eye
-    px(dir > 0 ? 1 + headX : -2 + headX, -13 + headY, 1, 1, PAL.cheek);
-    px(dir > 0 ? 1 + headX : -2 + headX, -15 + headY, 1, 2, PAL.outline);
+    px(dir > 0 ? 1 + headX : -2 + headX, -13 + headY, 1, 1, this.palette.cheek);
+    px(dir > 0 ? 1 + headX : -2 + headX, -15 + headY, 1, 2, this.palette.outline);
 
     // Hair crown & back lock
-    px(-3 + headX, -20 + headY, 6, 3, PAL.hairOutline);
-    px(-4 + headX, -19 + headY, 8, 3, PAL.hairDark);
-    px(-3 + headX, -19 + headY, 5, 2, PAL.hairBase);
-    px(-3 + headX, -19 + headY, 3, 1, PAL.hairLight);
+    px(-3 + headX, -20 + headY, 6, 3, this.palette.hairOutline);
+    px(-4 + headX, -19 + headY, 8, 3, this.palette.hairDark);
+    px(-3 + headX, -19 + headY, 5, 2, this.palette.hairBase);
+    px(-3 + headX, -19 + headY, 3, 1, this.palette.hairLight);
     if (this.running && stride % 2 === 0) {
-      px(-1 + headX, -20 + headY, 2, 1, PAL.hairLight);
+      px(-1 + headX, -20 + headY, 2, 1, this.palette.hairLight);
     }
     // Back-of-head hair & sideburn
-    px(dir > 0 ? -4 + headX : 1 + headX, -17 + headY, 3, 5, PAL.hairDark);
-    px(dir > 0 ? -3 + headX : 1 + headX, -17 + headY, 2, 3, PAL.hairBase);
-    px(dir > 0 ? -1 + headX : 0 + headX, -16 + headY, 1, 2, PAL.hairBase);
+    px(dir > 0 ? -4 + headX : 1 + headX, -17 + headY, 3, 5, this.palette.hairDark);
+    px(dir > 0 ? -3 + headX : 1 + headX, -17 + headY, 2, 3, this.palette.hairBase);
+    px(dir > 0 ? -1 + headX : 0 + headX, -16 + headY, 1, 2, this.palette.hairBase);
   }
 
   private drawHarvestSwing(
@@ -1234,13 +1260,13 @@ export class Player {
     const reachY = -7 + bob + fy * (p < 0.5 ? 2 : 4) + (p < 0.4 ? -2 : 1);
 
     // Hatchet handle & blade
-    px(reachX - 1, reachY, 3, 1, PAL.leatherLight);
-    px(reachX + (fx >= 0 ? 2 : -2), reachY - 2, 2, 3, PAL.steelDark);
-    px(reachX + (fx >= 0 ? 3 : -2), reachY - 2, 1, 2, PAL.steelLight);
+    px(reachX - 1, reachY, 3, 1, this.palette.leatherLight);
+    px(reachX + (fx >= 0 ? 2 : -2), reachY - 2, 2, 3, this.palette.steelDark);
+    px(reachX + (fx >= 0 ? 3 : -2), reachY - 2, 1, 2, this.palette.steelLight);
 
     // Brief crescent swing flash
     if (p > 0.2 && p < 0.85) {
-      px(reachX + fx * 2, reachY - 3, 2, 5, PAL.swingArc);
+      px(reachX + fx * 2, reachY - 3, 2, 5, this.palette.swingArc);
     }
   }
 
@@ -1269,57 +1295,57 @@ export class Player {
         px(dir > 0 ? ox : -ox - w, oy, w, h, color);
       };
       // Paddling arm reaching forward
-      pxs(2 + stroke, -7, 4, 2, PAL.tunicLight);
-      pxs(6 + stroke, -7, 2, 2, PAL.skinBase);
+      pxs(2 + stroke, -7, 4, 2, this.palette.tunicLight);
+      pxs(6 + stroke, -7, 2, 2, this.palette.skinBase);
 
       // Upper torso & backpack peeking above waterline
-      pxs(-5, -8, 3, 4, PAL.leatherDark);
-      pxs(-3, -8, 6, 5, PAL.outline);
-      pxs(-2, -7, 5, 4, PAL.tunicBase);
-      pxs(-2, -7, 2, 3, PAL.tunicLight);
+      pxs(-5, -8, 3, 4, this.palette.leatherDark);
+      pxs(-3, -8, 6, 5, this.palette.outline);
+      pxs(-2, -7, 5, 4, this.palette.tunicBase);
+      pxs(-2, -7, 2, 3, this.palette.tunicLight);
 
       // Scarf & head
-      pxs(-2, -10, 4, 3, PAL.skinShadow);
-      pxs(-2, -8, 4, 2, PAL.scarfBase);
-      pxs(-4, -15, 8, 7, PAL.outline);
-      pxs(-3, -16, 6, 8, PAL.outline);
-      pxs(-3, -14, 6, 5, PAL.skinBase);
-      pxs(-1, -14, 3, 3, PAL.skinLight);
-      pxs(1, -12, 1, 2, PAL.outline);
-      pxs(-3, -17, 6, 3, PAL.hairOutline);
-      pxs(-4, -16, 8, 3, PAL.hairDark);
-      pxs(-3, -16, 5, 2, PAL.hairBase);
-      pxs(-4, -14, 3, 4, PAL.hairDark);
+      pxs(-2, -10, 4, 3, this.palette.skinShadow);
+      pxs(-2, -8, 4, 2, this.palette.scarfBase);
+      pxs(-4, -15, 8, 7, this.palette.outline);
+      pxs(-3, -16, 6, 8, this.palette.outline);
+      pxs(-3, -14, 6, 5, this.palette.skinBase);
+      pxs(-1, -14, 3, 3, this.palette.skinLight);
+      pxs(1, -12, 1, 2, this.palette.outline);
+      pxs(-3, -17, 6, 3, this.palette.hairOutline);
+      pxs(-4, -16, 8, 3, this.palette.hairDark);
+      pxs(-3, -16, 5, 2, this.palette.hairBase);
+      pxs(-4, -14, 3, 4, this.palette.hairDark);
     } else {
       // Front/back paddling strokes
       const lArmY = -7 + (stroke === 0 ? -1 : 1);
       const rArmY = -7 + (stroke === 1 ? -1 : 1);
-      px(-6, lArmY, 2, 3, PAL.tunicBase);
-      px(-6, lArmY + 3, 2, 1, PAL.skinBase);
-      px(4, rArmY, 2, 3, PAL.tunicDark);
-      px(4, rArmY + 3, 2, 1, PAL.skinShadow);
+      px(-6, lArmY, 2, 3, this.palette.tunicBase);
+      px(-6, lArmY + 3, 2, 1, this.palette.skinBase);
+      px(4, rArmY, 2, 3, this.palette.tunicDark);
+      px(4, rArmY + 3, 2, 1, this.palette.skinShadow);
 
-      px(-5, -8, 10, 5, PAL.outline);
-      px(-4, -9, 8, 6, PAL.outline);
-      px(-4, -8, 8, 5, PAL.tunicBase);
-      px(-4, -8, 3, 3, PAL.tunicLight);
-      px(-2, -11, 4, 3, PAL.skinShadow);
-      px(-3, -9, 6, 2, PAL.scarfBase);
+      px(-5, -8, 10, 5, this.palette.outline);
+      px(-4, -9, 8, 6, this.palette.outline);
+      px(-4, -8, 8, 5, this.palette.tunicBase);
+      px(-4, -8, 3, 3, this.palette.tunicLight);
+      px(-2, -11, 4, 3, this.palette.skinShadow);
+      px(-3, -9, 6, 2, this.palette.scarfBase);
 
-      px(-4, -16, 8, 7, PAL.outline);
-      px(-3, -17, 6, 8, PAL.outline);
+      px(-4, -16, 8, 7, this.palette.outline);
+      px(-3, -17, 6, 8, this.palette.outline);
       if (!isUp) {
-        px(-3, -15, 6, 5, PAL.skinBase);
-        px(-3, -15, 2, 3, PAL.skinLight);
-        px(-2, -13, 1, 2, PAL.outline);
-        px(1, -13, 1, 2, PAL.outline);
+        px(-3, -15, 6, 5, this.palette.skinBase);
+        px(-3, -15, 2, 3, this.palette.skinLight);
+        px(-2, -13, 1, 2, this.palette.outline);
+        px(1, -13, 1, 2, this.palette.outline);
       }
-      px(-3, -18, 6, 3, PAL.hairOutline);
-      px(-4, -17, 8, 3, PAL.hairDark);
-      px(-3, -17, 6, 2, PAL.hairBase);
+      px(-3, -18, 6, 3, this.palette.hairOutline);
+      px(-4, -17, 8, 3, this.palette.hairDark);
+      px(-3, -17, 6, 2, this.palette.hairBase);
       if (isUp) {
-        px(-4, -15, 8, 5, PAL.hairDark);
-        px(-3, -15, 6, 4, PAL.hairBase);
+        px(-4, -15, 8, 5, this.palette.hairDark);
+        px(-3, -15, 6, 4, this.palette.hairBase);
       }
     }
 
@@ -1351,64 +1377,64 @@ export class Player {
         px(dir > 0 ? ox : -ox - w, oy, w, h, color);
       };
       // Kicking legs & boots
-      pxs(-9, -7 + kick, 4, 2, PAL.pantsDark);
-      pxs(-11, -7 + kick, 2, 2, PAL.bootDark);
-      pxs(-9, -5 - kick, 4, 2, PAL.pantsBase);
-      pxs(-11, -5 - kick, 2, 2, PAL.bootBase);
+      pxs(-9, -7 + kick, 4, 2, this.palette.pantsDark);
+      pxs(-11, -7 + kick, 2, 2, this.palette.bootDark);
+      pxs(-9, -5 - kick, 4, 2, this.palette.pantsBase);
+      pxs(-11, -5 - kick, 2, 2, this.palette.bootBase);
 
       // Torso & pack
-      pxs(-5, -8, 7, 5, PAL.outline);
-      pxs(-4, -7, 5, 3, PAL.tunicBase);
-      pxs(-4, -7, 3, 2, PAL.tunicLight);
-      pxs(-4, -10, 4, 2, PAL.packBase);
+      pxs(-5, -8, 7, 5, this.palette.outline);
+      pxs(-4, -7, 5, 3, this.palette.tunicBase);
+      pxs(-4, -7, 3, 2, this.palette.tunicLight);
+      pxs(-4, -10, 4, 2, this.palette.packBase);
 
       // Reaching swim arm
-      pxs(1, -6 + kick, 5, 2, PAL.tunicLight);
-      pxs(6, -6 + kick, 2, 2, PAL.skinBase);
+      pxs(1, -6 + kick, 5, 2, this.palette.tunicLight);
+      pxs(6, -6 + kick, 2, 2, this.palette.skinBase);
 
       // Scarf & head with diving goggles glint
-      pxs(1, -9, 2, 3, PAL.scarfBase);
-      pxs(2, -12, 6, 6, PAL.outline);
-      pxs(3, -11, 4, 4, PAL.skinBase);
+      pxs(1, -9, 2, 3, this.palette.scarfBase);
+      pxs(2, -12, 6, 6, this.palette.outline);
+      pxs(3, -11, 4, 4, this.palette.skinBase);
       pxs(6, -10, 2, 1, '#9af2ff'); // diving goggles visor
-      pxs(2, -13, 5, 2, PAL.hairDark);
-      pxs(1, -11, 2, 3, PAL.hairBase);
+      pxs(2, -13, 5, 2, this.palette.hairDark);
+      pxs(1, -11, 2, 3, this.palette.hairBase);
     } else {
       // Vertical / front-back diving pose
       const lKick = kick === 0 ? -1 : 1;
       const rKick = kick === 1 ? -1 : 1;
-      px(-3, -4 + lKick, 3, 3, PAL.pantsDark);
-      px(1, -4 + rKick, 3, 3, PAL.pantsBase);
-      px(-3, -1 + lKick, 3, 2, PAL.bootDark);
-      px(1, -1 + rKick, 3, 2, PAL.bootBase);
+      px(-3, -4 + lKick, 3, 3, this.palette.pantsDark);
+      px(1, -4 + rKick, 3, 3, this.palette.pantsBase);
+      px(-3, -1 + lKick, 3, 2, this.palette.bootDark);
+      px(1, -1 + rKick, 3, 2, this.palette.bootBase);
 
-      px(-6, -10 + lKick, 2, 4, PAL.tunicBase);
-      px(-6, -6 + lKick, 2, 1, PAL.skinBase);
-      px(4, -10 + rKick, 2, 4, PAL.tunicDark);
-      px(4, -6 + rKick, 2, 1, PAL.skinShadow);
+      px(-6, -10 + lKick, 2, 4, this.palette.tunicBase);
+      px(-6, -6 + lKick, 2, 1, this.palette.skinBase);
+      px(4, -10 + rKick, 2, 4, this.palette.tunicDark);
+      px(4, -6 + rKick, 2, 1, this.palette.skinShadow);
 
-      px(-5, -10, 10, 7, PAL.outline);
-      px(-4, -11, 8, 8, PAL.outline);
-      px(-4, -10, 8, 6, PAL.tunicBase);
-      px(-4, -10, 3, 4, PAL.tunicLight);
-      px(-3, -11, 6, 2, PAL.scarfBase);
-      px(-2, -13, 4, 3, PAL.skinShadow);
+      px(-5, -10, 10, 7, this.palette.outline);
+      px(-4, -11, 8, 8, this.palette.outline);
+      px(-4, -10, 8, 6, this.palette.tunicBase);
+      px(-4, -10, 3, 4, this.palette.tunicLight);
+      px(-3, -11, 6, 2, this.palette.scarfBase);
+      px(-2, -13, 4, 3, this.palette.skinShadow);
 
-      px(-4, -18, 8, 7, PAL.outline);
-      px(-3, -19, 6, 8, PAL.outline);
+      px(-4, -18, 8, 7, this.palette.outline);
+      px(-3, -19, 6, 8, this.palette.outline);
       if (!isUp) {
-        px(-3, -17, 6, 5, PAL.skinBase);
+        px(-3, -17, 6, 5, this.palette.skinBase);
         // Cyan diving goggles
         px(-3, -15, 6, 2, '#48a8c9');
         px(-2, -15, 2, 1, '#c4f7ff');
         px(1, -15, 2, 1, '#c4f7ff');
       }
-      px(-3, -20, 6, 3, PAL.hairOutline);
-      px(-4, -19, 8, 3, PAL.hairDark);
-      px(-3, -19, 6, 2, PAL.hairBase);
+      px(-3, -20, 6, 3, this.palette.hairOutline);
+      px(-4, -19, 8, 3, this.palette.hairDark);
+      px(-3, -19, 6, 2, this.palette.hairBase);
       if (isUp) {
-        px(-4, -17, 8, 5, PAL.hairDark);
-        px(-3, -17, 6, 4, PAL.hairBase);
+        px(-4, -17, 8, 5, this.palette.hairDark);
+        px(-3, -17, 6, 4, this.palette.hairBase);
       }
     }
 
