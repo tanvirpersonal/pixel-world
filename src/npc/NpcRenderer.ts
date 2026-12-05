@@ -1,4 +1,4 @@
-import type { NpcCitizen, NpcDepthItem, NpcHouse, NpcSettlement } from './NpcTypes';
+import type { NpcCitizen, NpcDepthItem, NpcHouse, NpcResourceNode, NpcSettlement } from './NpcTypes';
 
 function pixel(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
   ctx.fillStyle = color;
@@ -53,6 +53,19 @@ export function drawNpcHouse(ctx: CanvasRenderingContext2D, house: NpcHouse): vo
   if (house.level === 2) pixel(ctx, '#d5a06b', x - 5, y - 17, 10, 5);
 }
 
+export function drawResourceNode(ctx: CanvasRenderingContext2D, node: NpcResourceNode): void {
+  if (node.stock <= 0) return;
+  const x = Math.round(node.x), y = Math.round(node.y);
+  if (node.kind === 'wood') {
+    pixel(ctx, '#244d2a', x - 5, y - 8, 10, 9); pixel(ctx, '#376d35', x - 7, y - 5, 14, 7);
+    pixel(ctx, '#765034', x - 2, y + 1, 4, 6);
+  } else if (node.kind === 'stone') {
+    pixel(ctx, '#777b80', x - 5, y - 3, 10, 7); pixel(ctx, '#a6a9a7', x - 2, y - 6, 5, 4);
+  } else {
+    pixel(ctx, '#477b3c', x - 5, y - 3, 10, 7); pixel(ctx, '#c94f55', x - 3, y - 5, 2, 2); pixel(ctx, '#e1b65c', x + 2, y - 4, 2, 2);
+  }
+}
+
 export function drawSettlement(ctx: CanvasRenderingContext2D, settlement: NpcSettlement, time: number): void {
   if (!settlement.hasMarket) return;
   const x = Math.round(settlement.marketX), y = Math.round(settlement.marketY);
@@ -64,8 +77,9 @@ export function drawSettlement(ctx: CanvasRenderingContext2D, settlement: NpcSet
   if (Math.sin(time * 2 + settlement.centerX) > 0.6) pixel(ctx, '#fff0ad', x + 11, y - 17, 2, 2);
 }
 
-export function npcDepthItems(ctx: CanvasRenderingContext2D, citizens: NpcCitizen[], houses: NpcHouse[], settlements: NpcSettlement[], time: number): NpcDepthItem[] {
+export function npcDepthItems(ctx: CanvasRenderingContext2D, citizens: NpcCitizen[], houses: NpcHouse[], settlements: NpcSettlement[], time: number, resources: NpcResourceNode[] = []): NpcDepthItem[] {
   const items: NpcDepthItem[] = [];
+  for (const node of resources) if (node.stock > 0) items.push({ y: node.y + 5, draw: () => drawResourceNode(ctx, node) });
   for (const house of houses) items.push({ y: house.y + 12, draw: () => drawNpcHouse(ctx, house) });
   for (const settlement of settlements) if (settlement.hasMarket) items.push({ y: settlement.marketY + 7, draw: () => drawSettlement(ctx, settlement, time) });
   for (const npc of citizens) if (npc.alive) items.push({ y: npc.y + 7, draw: () => drawNpc(ctx, npc, time) });
