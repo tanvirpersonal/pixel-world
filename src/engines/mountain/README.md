@@ -2,7 +2,7 @@
 
 Independent, deterministic, procedural mountain generator and renderer for Pixel World.
 
-**Status:** implemented and validated locally (typecheck, 76 root unit tests incl. 58 for this engine, production build, demo build). **Not integrated into the game** and not active: nothing under `src/game`, `src/world` or `src/main.ts` imports it. The existing `src/world/MountainSystem.ts` (the game's current mountain tiles) is untouched and unrelated.
+**Status:** active in the game through `src/world/MountainLayer.ts` (shared tile coordinates, offset 0; water and sand stay game-owned). Resources, wildlife and caves are data only, with no gameplay yet. The standalone demo remains only in the uploaded `pixel-world-mountain-engine/` folder, so the demo notes below apply there.
 
 ## Coordinates and units
 Same as the game: top-down grid, +x east, +y south, 1 tile = `tileSize` (16) world pixels. No projection. Elevation is normalized to `0..1` (`maxElevationMeters` converts to metres, default 4200). Slopes are normalized elevation change per tile.

@@ -1,5 +1,12 @@
 # NEXT SESSION HANDOVER
 
+## Mountain Engine activated (2026-12-05)
+- Engine copied to `src/engines/mountain/`, tests to `tests/engines/mountain/`.
+- `src/world/MountainLayer.ts` activates it: engine zones set mountain terrain and walkability; engine renders ground and vegetation.
+- `src/world/MountainSystem.ts` is no longer used by `Game.ts` (kept, with its tests).
+- Verified: typecheck, tests, build, one headless desktop screenshot. Not verified on Android or the live site.
+- Pending: harvesting mountain trees, season support on mountains, mining/wildlife/cave gameplay, removing the duplicate `pixel-world-mountain-engine/` folder (needs owner approval).
+
 ## Current priority
 Verify the title/menu flow, live GitHub Pages build and Android playability. Do not claim the live site is updated until the latest GitHub Actions deployment succeeds.
 

@@ -61,3 +61,9 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [ ] Economy and NPCs
 - [ ] Territory and military
 - [ ] Vehicles, weather and extended UI
+
+## Mountain Engine activation
+- [x] src/engines/mountain/ (module)
+- [x] src/world/MountainLayer.ts
+- [x] tests/engines/mountain/
+- [x] tests/world/MountainLayer.test.ts

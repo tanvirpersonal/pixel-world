@@ -254,13 +254,14 @@ export class MountainRenderer {
   }
 
   /** Depth items for vegetation in ready chunks, culled to the view. Merge with other entities and sort by y. */
-  getDepthItems(ctx: Ctx2D, view: MountainView): MountainDepthItem[] {
+  getDepthItems(ctx: Ctx2D, view: MountainView, accept?: (v: VegetationInstance) => boolean): MountainDepthItem[] {
     const cfg = this.engine.config;
     const scale = cfg.tileSize / cfg.render.pixelsPerTile;
     const pad = cfg.tileSize * 3;
     const items: MountainDepthItem[] = [];
     for (const e of this.visibleEntries(view)) {
       for (const v of e.chunk.vegetation) {
+        if (accept && !accept(v)) continue;
         if (v.x < view.x - pad || v.x > view.x + view.width + pad || v.y < view.y - pad || v.y > view.y + view.height + pad * 2) continue;
         items.push({
           y: v.y,

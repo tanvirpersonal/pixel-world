@@ -2,17 +2,12 @@ import { CameraController } from '../camera/CameraController';
 import { Player } from '../player/Player';
 import { InputManager } from '../systems/InputManager';
 import { TreeAnimationController } from '../systems/TreeAnimationController';
-import {
-  MountainCache,
-  collect3DMountains,
-  drawFoothillTile,
-  drawMountainGroundTile,
-} from '../world/MountainSystem';
+import { MountainLayer } from '../world/MountainLayer';
 import { TERRAIN, Terrain } from '../world/Terrain';
 import { TerrainTileRenderer } from '../world/TerrainTileRenderer';
 import type { TileMap } from '../world/TileMap';
 import { TreeParticles } from '../world/TreeParticles';
-import { findSpawn, generateWorld, hash2, isMountainTerrain } from '../world/WorldGenerator';
+import { findSpawn, generateWorld, hash2 } from '../world/WorldGenerator';
 import { createForest, createTreeCache, drawTrees } from '../../pixel-trees/src/index.js';
 import type { Biome, Forest, Season, TreeAnimationType, TreeInstance } from '../../pixel-trees/src/index.js';
 import { CONFIG } from './GameConfig';
@@ -41,8 +36,7 @@ export class Game {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly map: TileMap;
   private readonly forests: Forest[];
-  private readonly alpineForest: Forest;
-  private readonly mountainCache = new MountainCache();
+  private readonly mountains: MountainLayer;
   private readonly tileRenderer = new TerrainTileRenderer();
   private readonly seed: number;
   private readonly treeCache = createTreeCache({ maxEntries: 640 });
@@ -70,6 +64,7 @@ export class Game {
     this.seed = seed;
     this.onTreeHudChange = onTreeHudChange;
     this.map = generateWorld(CONFIG.mapWidth, CONFIG.mapHeight, this.seed);
+    this.mountains = new MountainLayer(this.map, this.seed, T);
 
     this.forests = FOREST_BIOMES.map((biome, index) =>
       createForest(
@@ -81,16 +76,6 @@ export class Game {
           },
         },
       ),
-    );
-
-    this.alpineForest = createForest(
-      { seed: this.seed + 99991, biome: 'conifer', density: 'normal', variants: 6 },
-      {
-        canPlace: (tree) => {
-          const tx = Math.floor(tree.x / T), ty = Math.floor(tree.y / T);
-          return this.map.get(tx, ty) === Terrain.Foothills && hash2(tx, ty, this.seed + 404) > 0.35;
-        },
-      },
     );
 
     const spawn = findSpawn(this.map);
@@ -171,22 +156,8 @@ export class Game {
     return FOREST_BIOMES[index];
   }
 
-  private nearPeak(tx: number, ty: number): boolean {
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        if (this.map.get(tx + dx, ty + dy) === Terrain.Peak) return true;
-      }
-    }
-    return false;
-  }
-
   private visibleTrees(view: { x: number; y: number; width: number; height: number }): TreeInstance[] {
-    const regular = this.forests.flatMap((forest) => forest.treesVisible(view));
-    const alpine = this.alpineForest.treesVisible(view).map((tree) => {
-      const tx = Math.floor(tree.x / T), ty = Math.floor(tree.y / T);
-      return this.nearPeak(tx, ty) ? { ...tree, season: 'winter' as Season } : tree;
-    });
-    return [...regular, ...alpine];
+    return this.forests.flatMap((forest) => forest.treesVisible(view));
   }
 
   private rustleNearbyTrees(trees: TreeInstance[]): void {
@@ -229,13 +200,8 @@ export class Game {
 
     if (!target) return;
     const tx = Math.floor(target.x / T), ty = Math.floor(target.y / T);
-    if (this.map.get(tx, ty) === Terrain.Foothills) {
-      this.alpineForest.remove(target.id);
-    } else {
-      const biome = this.biomeAt(tx, ty);
-      const forest = this.forests[FOREST_BIOMES.indexOf(biome)];
-      forest?.remove(target.id);
-    }
+    const forest = this.forests[FOREST_BIOMES.indexOf(this.biomeAt(tx, ty))];
+    forest?.remove(target.id);
     const awayDir = target.x - this.player.box.x || (fx || 1);
     this.treeAnim.startFelling(target, awayDir);
     this.particles.burst(target, target.season ?? this.treeAnim.currentSeason, 14, 16);
@@ -258,6 +224,7 @@ export class Game {
     const x0 = Math.max(0, Math.floor(view.x / T) - 1), x1 = Math.min(this.map.width - 1, Math.ceil((view.x + view.width) / T) + 1);
     const y0 = Math.max(0, Math.floor(view.y / T) - 1), y1 = Math.min(this.map.height - 1, Math.ceil((view.y + view.height) / T) + 1);
 
+    this.mountains.drawGround(ctx, view);
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) this.drawTile(x, y, time, season);
     }
@@ -280,19 +247,6 @@ export class Game {
       dt,
     );
 
-    const mountains3D = collect3DMountains(
-      ctx,
-      this.map,
-      this.mountainCache,
-      x0,
-      y0,
-      x1,
-      Math.min(this.map.height - 1, y1 + 1),
-      this.seed,
-      season,
-      time,
-    );
-
     drawTrees(ctx, renderTrees, {
       cache: this.treeCache,
       season,
@@ -307,7 +261,7 @@ export class Game {
       interactions: this.treeAnim.getInteractions(),
       entities: [
         { y: this.player.box.y, draw: () => this.player.draw(ctx) },
-        ...mountains3D,
+        ...this.mountains.depthItems(ctx, view),
       ],
     });
     this.particles.draw(ctx);
@@ -321,8 +275,14 @@ export class Game {
 
   private drawTile(x: number, y: number, time: number, season: Season): void {
     const t = this.map.get(x, y), ctx = this.ctx;
-    if (t === Terrain.Foothills) { drawFoothillTile(ctx, x, y, this.seed, season); return; }
-    if (isMountainTerrain(t)) { drawMountainGroundTile(ctx, this.map, x, y, season); return; }
+    if (this.mountains.owns(x, y)) {
+      // Engine chunks are already on screen; fill with a flat color only while one is still painting.
+      if (!this.mountains.isReady(x, y)) {
+        ctx.fillStyle = TERRAIN[t].color;
+        ctx.fillRect(x * CONFIG.tileSize, y * CONFIG.tileSize, CONFIG.tileSize, CONFIG.tileSize);
+      }
+      return;
+    }
     this.tileRenderer.drawTile(ctx, this.map, x, y, this.seed, time, season, this.biomeAt(x, y));
   }
 }
