@@ -41,7 +41,7 @@ Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, build, and
 Enter a cabin with E at its door. Bed, chest storage, workbench, table, fireplace, atlas shelf, exit. Cabin interiors: typecheck, 128/128 Vitest tests, build, and a headless phone-size Chromium check (enter, walk, open workbench, exit) passed. Bed, chest, table and a real phone were not exercised in the browser.
 
 ## NPC milestone verification
-The NPC system is now wired into the world update/render loop and optional save state. New automated tests cover citizen variation, family/birth simulation, household persistence and market threshold. Latest GitHub Actions validation must be checked before calling this milestone build-verified. No live browser or Android visual test has been performed for NPCs.
+The NPC system is now wired into the world update/render loop and optional save state. New automated tests cover citizen variation, family/birth simulation, household persistence and market threshold. Verified at commit `888d870`: `npm test`, `npm run typecheck`, and `npm run build` all passed; GitHub Pages deployment succeeded (Actions run `47525316863`). No live browser or Android visual test has been performed for NPCs.
 
 ## Exact next task
 Run and fix the NPC typecheck/test/build workflow, then improve pathfinding, real resource gathering, market trading, and child/adult lifecycle.
