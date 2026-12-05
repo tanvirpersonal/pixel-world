@@ -1,4 +1,5 @@
 import { paintCabin } from '../engines/building/CabinPainter';
+import type { Player } from '../player/Player';
 import type { NpcCitizen, NpcDepthItem, NpcHouse, NpcResourceNode, NpcSettlement } from './NpcTypes';
 
 function pixel(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
@@ -101,11 +102,11 @@ export function drawSettlement(ctx: CanvasRenderingContext2D, settlement: NpcSet
   if (Math.sin(time * 2 + settlement.centerX) > 0.6) pixel(ctx, '#fff0ad', x + 11, y - 17, 2, 2);
 }
 
-export function npcDepthItems(ctx: CanvasRenderingContext2D, citizens: NpcCitizen[], houses: NpcHouse[], settlements: NpcSettlement[], time: number, resources: NpcResourceNode[] = []): NpcDepthItem[] {
+export function npcDepthItems(ctx: CanvasRenderingContext2D, citizens: NpcCitizen[], houses: NpcHouse[], settlements: NpcSettlement[], time: number, resources: NpcResourceNode[] = [], actors?: ReadonlyMap<string, Player>): NpcDepthItem[] {
   const items: NpcDepthItem[] = [];
   for (const node of resources) if (node.stock > 0) items.push({ y: node.y + 5, draw: () => drawResourceNode(ctx, node) });
   for (const house of houses) items.push({ y: house.y + 12, draw: () => drawNpcHouse(ctx, house) });
   for (const settlement of settlements) if (settlement.hasMarket) items.push({ y: settlement.marketY + 7, draw: () => drawSettlement(ctx, settlement, time) });
-  for (const npc of citizens) if (npc.alive) items.push({ y: npc.y + 7, draw: () => drawNpc(ctx, npc, time) });
+  for (const npc of citizens) if (npc.alive) items.push({ y: npc.y + 7, draw: () => { const actor = actors?.get(npc.id); if (actor) actor.draw(ctx); else drawNpc(ctx, npc, time); } });
   return items;
 }
