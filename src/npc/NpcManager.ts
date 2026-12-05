@@ -1,4 +1,5 @@
 import { hash2 } from '../world/WorldGenerator';
+import { generateVillageLayout } from './VillageGenerator';
 import { Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
 import type { MobEntity } from '../mobs/MobTypes';
@@ -50,7 +51,11 @@ export class NpcManager {
       this.state.resources ??= this.createResourceNodes(centerX, centerY);
       return;
     }
-    const cx = centerX, cy = centerY;
+    const layout = generateVillageLayout(map, seed, centerX, centerY, tileSize);
+    const cx = layout?.centerX ?? centerX, cy = layout?.centerY ?? centerY;
+    const initialHouses: NpcHouse[] = (layout?.houses ?? []).map((site, i) => ({
+      id: `house-${7 + i}`, x: site.x, y: site.y, ownerIds: [], level: 1, specialty: site.specialty, doorSide: site.doorSide,
+    }));
     const citizens: NpcCitizen[] = [];
     const jobs: NpcJob[] = ['farmer','woodcutter','builder','hunter','guard','trader'];
     for (let i = 0; i < 6; i++) {
@@ -63,10 +68,10 @@ export class NpcManager {
       citizens.push(citizen);
     }
     this.state = {
-      citizens, houses: [], resources: this.createResourceNodes(cx, cy), settlements: [{
+      citizens, houses: initialHouses, villageRoads: layout?.roads.map(r => ({ x: r.x, y: r.y })) ?? [], resources: this.createResourceNodes(cx, cy), settlements: [{
         id: 'settlement-1', name: 'Greenhaven', centerX: cx, centerY: cy,
-        houseIds: [], food: 48, wood: 36, stone: 8, coins: 12, tradeCount: 0, hasMarket: false, marketX: cx + 54, marketY: cy + 34,
-      }], nextId: 7, lastSimulatedDay: 0,
+        houseIds: initialHouses.map(h => h.id), food: 48, wood: 36, stone: 8, coins: 12, tradeCount: 0, hasMarket: false, marketX: cx + 54, marketY: cy + 34,
+      }], nextId: 7 + initialHouses.length, lastSimulatedDay: 0,
     };
     this.assignInitialHomes();
   }
@@ -108,7 +113,7 @@ export class NpcManager {
     const settlement = this.state.settlements[0];
     for (let i = 0; i < 2; i++) {
       const pair = this.state.citizens.slice(i*2, i*2+2);
-      const house = this.createHouse(settlement.centerX + (i-0.5)*42, settlement.centerY + 46, pair[0].job);
+      const house = this.state.houses[i] ?? this.createHouse(settlement.centerX + (i-0.5)*96, settlement.centerY + 80, pair[0].job);
       for (const n of pair) n.homeId = house.id;
       house.ownerIds.push(...pair.map(n => n.id));
       pair[0].spouseId = pair[1].id; pair[1].spouseId = pair[0].id;
@@ -116,7 +121,19 @@ export class NpcManager {
   }
 
   private createHouse(x: number, y: number, specialty: NpcJob = 'farmer'): NpcHouse {
-    const house: NpcHouse = { id: `house-${this.state.nextId++}`, x, y, ownerIds: [], level: 1, specialty };
+    const center = this.state.settlements[0];
+    let px = x, py = y;
+    for (let i = 0; i < 32; i++) {
+      const ring = 2 + Math.floor(i / 8);
+      const angle = (i % 8) * Math.PI / 4;
+      const tx = Math.floor(center.centerX / this.tileSize + Math.cos(angle) * ring * 2);
+      const ty = Math.floor(center.centerY / this.tileSize + Math.sin(angle) * ring * 2);
+      const clear = this.state.houses.every(h => Math.hypot(h.x - (tx + 0.5) * this.tileSize, h.y - (ty + 1) * this.tileSize) >= this.tileSize * 5);
+      if (clear && this.map.isWalkable(tx, ty) && this.map.isWalkable(tx - 1, ty) && this.map.isWalkable(tx + 1, ty)) {
+        px = (tx + 0.5) * this.tileSize; py = (ty + 1) * this.tileSize; break;
+      }
+    }
+    const house: NpcHouse = { id: `house-${this.state.nextId++}`, x: px, y: py, ownerIds: [], level: 1, specialty, doorSide: py < center.centerY ? 'south' : 'north' };
     this.state.houses.push(house);
     this.state.settlements[0].houseIds.push(house.id);
     return house;
