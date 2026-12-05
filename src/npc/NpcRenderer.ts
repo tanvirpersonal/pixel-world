@@ -18,6 +18,13 @@ export function drawNpc(ctx: CanvasRenderingContext2D, npc: NpcCitizen, time: nu
   pixel(ctx, npc.appearance.hair, x - 5, y - 13 + bob, 10, npc.appearance.hairStyle === 2 ? 4 : 3);
   if (npc.appearance.hairStyle === 1) pixel(ctx, npc.appearance.hair, x + 2, y - 10 + bob, 3, 5);
   if (npc.appearance.hairStyle === 3) pixel(ctx, npc.appearance.hair, x - 5, y - 9 + bob, 2, 5);
+  if (npc.gender === 'female') {
+    pixel(ctx, npc.appearance.hair, x - 5, y - 9 + bob, 2, 7);
+    pixel(ctx, npc.appearance.hair, x + 3, y - 9 + bob, 2, 7);
+    pixel(ctx, npc.appearance.shirt, x - 2, y - 4 + bob, 4, 2);
+  } else if (npc.age >= 18 && npc.appearance.accessory === 3) {
+    pixel(ctx, npc.appearance.hair, x - 2, y - 6 + bob, 4, 2);
+  }
   pixel(ctx, '#241c1a', x + 1, y - 9 + bob, 1, 1);
   if (npc.appearance.accessory === 1) pixel(ctx, '#d5b35c', x - 5, y - 14 + bob, 10, 2);
   if (npc.appearance.accessory === 2) pixel(ctx, '#a94d45', x - 5, y - 3 + bob, 10, 2);
