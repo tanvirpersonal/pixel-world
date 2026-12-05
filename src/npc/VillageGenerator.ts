@@ -2,10 +2,11 @@ import { hash2 } from '../world/WorldGenerator';
 import { Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
 
-export type VillageDoorSide = 'north' | 'south';
+export type VillageDoorSide = 'north' | 'south' | 'east' | 'west';
 export interface VillageHouseSite {
   readonly x: number;
   readonly y: number;
+  /** Side of the house containing the door; always faces the nearest village road. */
   readonly doorSide: VillageDoorSide;
   readonly specialty: 'farmer' | 'woodcutter' | 'hunter' | 'builder' | 'guard' | 'trader';
 }
@@ -18,7 +19,7 @@ export interface VillageLayout {
   readonly reservedTiles: ReadonlySet<string>;
 }
 
-const JOBS: VillageHouseSite['specialty'][] = ['farmer', 'woodcutter', 'hunter', 'builder', 'guard', 'trader'];
+const JOBS: VillageHouseSite['specialty'][] = ['farmer', 'woodcutter', 'hunter', 'builder'];
 const key = (x: number, y: number) => `${x},${y}`;
 
 function walkableBuildingGround(map: TileMap, x: number, y: number): boolean {
@@ -26,7 +27,7 @@ function walkableBuildingGround(map: TileMap, x: number, y: number): boolean {
   return t === Terrain.Grass || t === Terrain.Forest || t === Terrain.Sand;
 }
 
-/** Manhattan corridor. It intentionally avoids diagonal gaps so RoadManager connections remain continuous. */
+/** Continuous Manhattan road branch between two tile coordinates. */
 function corridor(a: VillageRoadTile, b: VillageRoadTile): VillageRoadTile[] {
   const out: VillageRoadTile[] = [];
   let x = a.x, y = a.y;
@@ -36,11 +37,6 @@ function corridor(a: VillageRoadTile, b: VillageRoadTile): VillageRoadTile[] {
   return out;
 }
 
-/**
- * Deterministic village site planner.
- * Buildings are laid out first with a six-tile minimum horizontal gap; a central street and
- * short door paths are then routed to every house. Tree generation can use reservedTiles.
- */
 export function generateVillageLayout(map: TileMap, seed: number, requestedCenterX: number, requestedCenterY: number, tileSize: number): VillageLayout | null {
   const requestedX = Math.floor(requestedCenterX / tileSize);
   const requestedY = Math.floor(requestedCenterY / tileSize);
@@ -50,64 +46,74 @@ export function generateVillageLayout(map: TileMap, seed: number, requestedCente
   const preferredX = spawnRoll < 0.01 ? requestedX : requestedX + Math.round(Math.cos(angle) * radius);
   const preferredY = spawnRoll < 0.01 ? requestedY : requestedY + Math.round(Math.sin(angle) * radius);
 
-  // Search nearby for a sufficiently flat, dry site. The first successful candidate is stable per seed.
   const candidates: Array<{x:number;y:number;score:number}> = [];
   for (let r = 0; r <= 12; r++) {
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       const x = preferredX + dx, y = preferredY + dy;
-      const roll = hash2(seed + x, y, 9003);
-      candidates.push({ x, y, score: r * 2 + roll });
+      candidates.push({ x, y, score: r * 2 + hash2(seed + x, y, 9003) });
     }
     if (candidates.length && r >= 2) break;
   }
   candidates.sort((a,b) => a.score - b.score);
 
+  // Four homes surround a crossroad. Each entrance points inward to the nearest road arm.
+  const sites = [
+    { dx: 0, dy: -8, doorSide: 'south' as const, road: { dx: 0, dy: -6 } },
+    { dx: 8, dy: 0, doorSide: 'west' as const, road: { dx: 6, dy: 0 } },
+    { dx: 0, dy: 8, doorSide: 'north' as const, road: { dx: 0, dy: 6 } },
+    { dx: -8, dy: 0, doorSide: 'east' as const, road: { dx: -6, dy: 0 } },
+  ];
+
   for (const center of candidates) {
     const houses: VillageHouseSite[] = [];
-    const roads: VillageRoadTile[] = [];
-    const reserved = new Set<string>();
-    const roadY = center.y;
-    const offsets = [-9, -3, 3, 9];
     let valid = true;
-    for (let i = 0; i < offsets.length; i++) {
-      const hx = center.x + offsets[i];
-      const north = i % 2 === 0;
-      const hy = north ? center.y - 5 : center.y + 5;
-      // A 3x3 footprint keeps roofs, walls and doorstep clear of water and steep terrain.
+    for (let i = 0; i < sites.length; i++) {
+      const site = sites[i], hx = center.x + site.dx, hy = center.y + site.dy;
       for (let fy = hy - 1; fy <= hy + 1; fy++) {
         for (let fx = hx - 1; fx <= hx + 1; fx++) {
           if (!walkableBuildingGround(map, fx, fy)) valid = false;
         }
       }
       if (!valid) break;
-      houses.push({ x: (hx + 0.5) * tileSize, y: (hy + 1) * tileSize, doorSide: north ? 'south' : 'north', specialty: JOBS[i] });
+      houses.push({
+        x: (hx + 0.5) * tileSize,
+        y: (hy + 1) * tileSize,
+        doorSide: site.doorSide,
+        specialty: JOBS[i],
+      });
     }
     if (!valid) continue;
 
-    // Main street, plus branches that meet each home's road-facing door.
-    for (let x = center.x - 12; x <= center.x + 12; x++) roads.push({ x, y: roadY });
-    for (let i = 0; i < houses.length; i++) {
-      const hx = center.x + offsets[i];
-      const hy = i % 2 === 0 ? center.y - 5 : center.y + 5;
-      const doorY = i % 2 === 0 ? hy + 2 : hy - 2;
-      roads.push(...corridor({ x: hx, y: roadY }, { x: hx, y: doorY }));
+    const roads: VillageRoadTile[] = [];
+    for (let x = center.x - 6; x <= center.x + 6; x++) roads.push({ x, y: center.y });
+    for (let y = center.y - 6; y <= center.y + 6; y++) roads.push({ x: center.x, y });
+    for (const site of sites) {
+      const hx = center.x + site.dx, hy = center.y + site.dy;
+      roads.push(...corridor({ x: center.x, y: center.y }, { x: center.x + site.road.dx, y: center.y + site.road.dy }));
+      roads.push(...corridor({ x: center.x + site.road.dx, y: center.y + site.road.dy }, { x: hx, y: hy }));
     }
-    for (const h of houses) {
-      const hx = Math.floor(h.x / tileSize), hy = Math.floor(h.y / tileSize);
-      for (let y = hy - 2; y <= hy + 1; y++) for (let x = hx - 2; x <= hx + 2; x++) reserved.add(key(x, y));
-    }
-    for (const road of roads) reserved.add(key(road.x, road.y));
-    // No road may pass through a house footprint; the door path touches the outer edge only.
+
     const roadSet = new Set(roads.map(r => key(r.x, r.y)));
-    for (let i = 0; i < houses.length; i++) {
-      const hx = center.x + offsets[i], hy = i % 2 === 0 ? center.y - 5 : center.y + 5;
+    for (const site of sites) {
+      const hx = center.x + site.dx, hy = center.y + site.dy;
       for (let y = hy - 1; y <= hy + 1; y++) for (let x = hx - 1; x <= hx + 1; x++) {
-        if (roadSet.has(key(x,y))) valid = false;
+        if (roadSet.has(key(x, y))) valid = false;
       }
     }
     if (!valid) continue;
-    return { centerX: (center.x + 0.5) * tileSize, centerY: (center.y + 0.5) * tileSize, houses, roads, reservedTiles: reserved };
+
+    const reserved = new Set<string>();
+    for (const site of sites) {
+      const hx = center.x + site.dx, hy = center.y + site.dy;
+      for (let y = hy - 2; y <= hy + 2; y++) for (let x = hx - 2; x <= hx + 2; x++) reserved.add(key(x, y));
+    }
+    for (const road of roads) reserved.add(key(road.x, road.y));
+    return {
+      centerX: (center.x + 0.5) * tileSize,
+      centerY: (center.y + 0.5) * tileSize,
+      houses, roads, reservedTiles: reserved,
+    };
   }
   return null;
 }
