@@ -12,7 +12,8 @@ TypeScript, Vite, HTML5 Canvas 2D, Vitest. The game loop and world simulation ar
 - `src/ui` (DOM in `index.html` + `src/main.ts`) - title screen, main menu, settings, credits and pause overlays; gameplay starts only after an explicit New World action
 - `music/tracks` - bundled background music assets
 - `pixel-trees/` - deterministic pixel-art tree species, biome forests, sprite cache, wind-aware canvas renderer
-- `src/building`, `src/roads`, `src/territory`, `src/economy`, `src/npc`, `src/military`, `src/vehicles` - later phases
+- `src/npc` - citizen identities, needs, jobs, families, settlement growth, market visuals and pixel-art rendering
+- `src/building`, `src/roads`, `src/territory`, `src/economy`, `src/military`, `src/vehicles` - construction, roads and future civilization systems
 - `src/ui` - HUD and menus (DOM over the canvas)
 - `tests/` - unit tests for pure logic
 
@@ -23,6 +24,7 @@ TypeScript, Vite, HTML5 Canvas 2D, Vitest. The game loop and world simulation ar
 - Five deterministic macro-biomes select distinct forest generators; each generator only places trees on matching forest terrain.
 - Tree removal is recorded by the owning forest; harvesting rewards wood according to tree size.
 - Music playback is event-driven and must never run inside the world update/render loop.
+- NPC simulation state is serializable and optional in save version 1 so older saves remain loadable; deterministic appearance uses the world seed.
 - The music controller selects a random first track per page load and advances to a random different track when playback ends.
 
 ## Rendering
