@@ -7,6 +7,9 @@ import { Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
 import type { MobEntity } from '../mobs/MobTypes';
 import { npcDepthItems, npcHouseSite } from './NpcRenderer';
+import { doorOf, facingOf } from '../engines/building/Facing';
+import { findPath, houseFootprint, type Tile } from './Pathfinding';
+import { chooseActivity } from './Routine';
 import type { NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState, NpcResourceNode } from './NpcTypes';
 
 const MALE_NAMES = ['Aren','Bram','Cai','Darin','Eren','Finn','Galen','Hale','Ilan','Jory','Kellan','Lio'];
@@ -52,6 +55,10 @@ export class NpcManager {
   private state: NpcWorldState;
   /** Runtime Player controllers are deliberately not serialized; they are rebuilt from citizen positions. */
   private readonly actors = new Map<string, Player>();
+  private readonly routes = new Map<string, { goal: string; path: Tile[] }>();
+  private readonly newRoads: Tile[] = [];
+  private progress = 0.3;
+  private clock = 0;
 
   constructor(private readonly map: TileMap, private readonly seed: number, private readonly tileSize: number, centerX: number, centerY: number, saved?: NpcWorldState) {
     if (saved && Array.isArray(saved.citizens) && Array.isArray(saved.houses) && Array.isArray(saved.settlements)) {
@@ -89,8 +96,10 @@ export class NpcManager {
   getCitizens(): readonly NpcCitizen[] { return this.state.citizens; }
   getPopulation(): number { return this.state.citizens.filter(n => n.alive).length; }
 
-  update(view: {x:number;y:number;width:number;height:number}, dt: number, day: number, mobs: readonly MobEntity[] = [], mountain?: ClimbWorld, water?: SwimWorld): void {
+  update(view: {x:number;y:number;width:number;height:number}, dt: number, day: number, mobs: readonly MobEntity[] = [], mountain?: ClimbWorld, water?: SwimWorld, progress = 0.3): void {
+    this.progress = progress;
     const step = Math.min(.05, Math.max(0, dt));
+    this.clock += step;
     const visiblePad = 160;
     const minX = view.x - visiblePad, maxX = view.x + view.width + visiblePad;
     const minY = view.y - visiblePad, maxY = view.y + view.height + visiblePad;
@@ -99,9 +108,11 @@ export class NpcManager {
       const near = npc.x >= minX && npc.x <= maxX && npc.y >= minY && npc.y <= maxY;
       if (!near) continue;
       this.updateNeeds(npc, step);
-      this.moveCitizen(npc, step, mountain, water);
+      npc.action = chooseActivity(npc, this.progress);
+      this.chooseDestination(npc);
+      if (npc.action === 'gathering' || npc.action === 'working' || npc.action === 'building') this.performWork(npc);
       this.reactToThreats(npc, mobs);
-      if (npc.action !== 'fighting' && npc.action !== 'fleeing') this.performWork(npc);
+      this.moveCitizen(npc, step, mountain, water);
     }
     if (day > this.state.lastSimulatedDay) {
       for (let d = this.state.lastSimulatedDay + 1; d <= day; d++) this.simulateDay(d);
@@ -119,7 +130,7 @@ export class NpcManager {
 
   getDepthItems(ctx: CanvasRenderingContext2D, view: {x:number;y:number;width:number;height:number}, time: number): NpcDepthItem[] {
     const pad = 50;
-    const citizens = this.state.citizens.filter(n => n.alive && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
+    const citizens = this.state.citizens.filter(n => n.alive && !this.isIndoors(n) && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
     const settlements = this.state.settlements.filter(s => s.centerX >= view.x-300 && s.centerX <= view.x+view.width+300 && s.centerY >= view.y-300 && s.centerY <= view.y+view.height+300);
     const resources = (this.state.resources ?? []).filter(n => n.stock > 0 && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
     return npcDepthItems(ctx, citizens, settlements, time, resources, this.actors);
@@ -145,13 +156,15 @@ export class NpcManager {
       const tx = Math.floor(center.centerX / this.tileSize + Math.cos(angle) * ring * 2);
       const ty = Math.floor(center.centerY / this.tileSize + Math.sin(angle) * ring * 2);
       const clear = this.state.houses.every(h => Math.hypot(h.x - (tx + 0.5) * this.tileSize, h.y - (ty + 1) * this.tileSize) >= this.tileSize * 5);
-      if (clear && this.map.isWalkable(tx, ty) && this.map.isWalkable(tx - 1, ty) && this.map.isWalkable(tx + 1, ty)) {
+      const onRoad = (this.state.villageRoads ?? []).some(r => Math.abs(r.x - tx) <= 1 && r.y >= ty - 2 && r.y <= ty);
+      if (clear && !onRoad && this.map.isWalkable(tx, ty) && this.map.isWalkable(tx - 1, ty) && this.map.isWalkable(tx + 1, ty)) {
         px = (tx + 0.5) * this.tileSize; py = (ty + 1) * this.tileSize; break;
       }
     }
     const house: NpcHouse = { id: `house-${this.state.nextId++}`, x: px, y: py, ownerIds: [], level: 1, specialty, doorSide: doorToward(center.centerX - px, center.centerY - py) };
     this.state.houses.push(house);
     this.state.settlements[0].houseIds.push(house.id);
+    this.layRoad(house);
     return house;
   }
 
@@ -201,18 +214,9 @@ export class NpcManager {
     npc.hunger = Math.min(100, npc.hunger + dt * (npc.traits.includes('hardworking') ? 0.03 : 0.025));
     npc.energy = Math.max(0, npc.energy - dt * (npc.action === 'working' ? 0.08 : .025));
     if (npc.hunger > 88) { npc.health = Math.max(0, npc.health - dt * .15); if (npc.health <= 0) npc.alive = false; }
-    if (npc.energy < 12) npc.action = 'sleeping';
-    else if (npc.hunger > 72) npc.action = 'eating';
   }
 
   private moveCitizen(npc: NpcCitizen, dt: number, mountain?: ClimbWorld, water?: SwimWorld): void {
-    const home = this.state.houses.find(h => h.id === npc.homeId);
-    let tx = npc.targetX, ty = npc.targetY;
-    if (npc.action === 'sleeping' || npc.action === 'eating') {
-      tx = home?.x ?? npc.x;
-      ty = home?.y ?? npc.y;
-    }
-
     // Every citizen owns a real Player controller. AI chooses a direction; Player.update
     // performs the actual movement, collision, climbing, swimming, diving and oxygen logic.
     let actor = this.actors.get(npc.id);
@@ -225,10 +229,12 @@ export class NpcManager {
     actor.box.x = npc.x;
     actor.box.y = npc.y;
 
+    const distance = Math.hypot(npc.targetX - npc.x, npc.targetY - npc.y);
+    const [tx, ty] = this.nextWaypoint(npc);
     const dx = tx - npc.x;
     const dy = ty - npc.y;
-    const distance = Math.hypot(dx, dy);
-    const axis: [number, number] = distance > 3 ? [dx / distance, dy / distance] : [0, 0];
+    const length = Math.hypot(dx, dy);
+    const axis: [number, number] = distance > 3 && length > 0.5 ? [dx / length, dy / length] : [0, 0];
     const tileX = Math.floor(npc.x / this.tileSize);
     const tileY = Math.floor(npc.y / this.tileSize);
     // Citizens dive into deep water when crossing it, then use the same oxygen limit
@@ -242,13 +248,98 @@ export class NpcManager {
     npc.y = actor.box.y;
     npc.facing = actor.facing === 'left' ? -1 : actor.facing === 'right' ? 1 : npc.facing;
 
-    if (distance <= 3) {
-      if (npc.action === 'sleeping') npc.energy = Math.min(100, npc.energy + dt * .4);
+    if (distance <= 8) {
+      if (npc.action === 'sleeping') npc.energy = Math.min(100, npc.energy + dt * .6);
       if (npc.action === 'eating' && this.state.settlements[0].food > 0) {
-        npc.hunger = Math.max(10, npc.hunger - dt * .18);
-        this.state.settlements[0].food = Math.max(0, this.state.settlements[0].food - dt * .02);
+        npc.hunger = Math.max(10, npc.hunger - dt * 5);
+        this.state.settlements[0].food = Math.max(0, this.state.settlements[0].food - dt * .4);
       }
     }
+  }
+
+  /** Where the current activity takes place; resource jobs are refined by performWork. */
+  private chooseDestination(npc: NpcCitizen): void {
+    const village = this.state.settlements[0];
+    const n = Number(npc.id.replace(/\D/g, '')) || 0;
+    const home = this.state.houses.find(h => h.id === npc.homeId);
+    if (npc.action === 'sleeping' || npc.action === 'eating') {
+      const door = home ? doorOf({ x: home.x, y: home.y, rotation: facingOf(home.doorSide) }) : null;
+      npc.targetX = door ? door.x + door.dx * 3 : village.centerX + (n % 5) * 7;
+      npc.targetY = door ? door.y + door.dy * 3 : village.centerY + 6;
+    } else if (npc.job === 'guard' && npc.age >= 16) {
+      const corner = (Math.floor(this.clock / 8) + n) % 4;
+      npc.targetX = village.centerX + [70, 0, -70, 0][corner];
+      npc.targetY = village.centerY + [0, 70, 0, -70][corner];
+    } else if (npc.action === 'socializing' || npc.job === 'trader') {
+      const atMarket = village.hasMarket && (npc.job === 'trader' || n % 2 === 0);
+      npc.targetX = (atMarket ? village.marketX : village.centerX) + ((n * 17) % 41) - 20;
+      npc.targetY = (atMarket ? village.marketY + 14 : village.centerY) + ((n * 11) % 21) - 10;
+    }
+  }
+
+  /** True while a citizen is inside their home, sleeping or eating. */
+  isIndoors(npc: NpcCitizen): boolean {
+    return npc.alive && npc.homeId !== null && (npc.action === 'sleeping' || npc.action === 'eating')
+      && Math.hypot(npc.targetX - npc.x, npc.targetY - npc.y) <= 8;
+  }
+
+  /** Road tiles laid since the last call, for the game to add to the world. */
+  takeNewRoads(): Tile[] {
+    return this.newRoads.splice(0);
+  }
+
+  private blockedTiles(): Set<string> {
+    return new Set(this.state.houses.flatMap(h => houseFootprint(h.x, h.y, this.tileSize)).map(t => `${t.x},${t.y}`));
+  }
+
+  private walkCost(): (x: number, y: number) => number {
+    const houses = this.blockedTiles();
+    const roads = new Set((this.state.villageRoads ?? []).map(r => `${r.x},${r.y}`));
+    return (x, y) => {
+      const id = `${x},${y}`;
+      if (houses.has(id) || !this.map.isWalkable(x, y)) return Infinity;
+      return roads.has(id) ? 0.6 : 1;
+    };
+  }
+
+  private nextWaypoint(npc: NpcCitizen): [number, number] {
+    const t = this.tileSize;
+    const here = { x: Math.floor(npc.x / t), y: Math.floor(npc.y / t) };
+    const goal = { x: Math.floor(npc.targetX / t), y: Math.floor(npc.targetY / t) };
+    const id = `${goal.x},${goal.y}`;
+    let route = this.routes.get(npc.id);
+    if (!route || route.goal !== id) {
+      route = { goal: id, path: findPath(here, goal, this.walkCost()) ?? [] };
+      this.routes.set(npc.id, route);
+    }
+    while (route.path.length && Math.hypot((route.path[0].x + .5) * t - npc.x, (route.path[0].y + .5) * t - npc.y) < 4) route.path.shift();
+    // The last tile is replaced by the exact target.
+    return route.path.length > 1 ? [(route.path[0].x + .5) * t, (route.path[0].y + .5) * t] : [npc.targetX, npc.targetY];
+  }
+
+  /** Connects a new house's doorstep to the existing streets. */
+  private layRoad(house: NpcHouse): void {
+    const t = this.tileSize;
+    const door = doorOf({ x: house.x, y: house.y, rotation: facingOf(house.doorSide) });
+    const start = { x: Math.floor((door.x + door.dx * 6) / t), y: Math.floor((door.y + door.dy * 6) / t) };
+    const roads = (this.state.villageRoads ??= []);
+    const village = this.state.settlements[0];
+    const goal = [...roads].sort((a, b) => Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y))[0]
+      ?? { x: Math.floor(village.centerX / t), y: Math.floor(village.centerY / t) };
+    const cost = this.walkCost();
+    if (!Number.isFinite(cost(start.x, start.y))) return;
+    const path = findPath(start, goal, cost);
+    if (!path) return;
+    const known = new Set(roads.map(r => `${r.x},${r.y}`));
+    const covered = this.blockedTiles();
+    for (const tile of [start, ...path]) {
+      const id = `${tile.x},${tile.y}`;
+      if (known.has(id) || covered.has(id)) continue;
+      known.add(id);
+      roads.push({ x: tile.x, y: tile.y });
+      this.newRoads.push({ x: tile.x, y: tile.y });
+    }
+    this.routes.clear();
   }
 
   private reactToThreats(npc: NpcCitizen, mobs: readonly MobEntity[]): void {

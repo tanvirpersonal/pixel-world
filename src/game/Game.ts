@@ -1192,7 +1192,11 @@ export class Game {
       inWater: this.player.inWater,
       underwater: this.player.underwater,
     });
-    if (!this.buildMode) this.npcs.update(view, dt, this.timeCycle.snapshot().day, this.mobs.getActiveMobs(), this.mountains, this.water);
+    if (!this.buildMode) {
+      const clock = this.timeCycle.snapshot();
+      this.npcs.update(view, dt, clock.day, this.mobs.getActiveMobs(), this.mountains, this.water, clock.progress);
+      for (const road of this.npcs.takeNewRoads()) this.roads.add(road.x, road.y);
+    }
     for (const atk of mobAttacks) {
       const dealt = this.player.takeDamage(atk.damage, atk.mob.x, atk.mob.y, this.map, this.water);
       if (dealt > 0) {
