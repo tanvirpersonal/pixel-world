@@ -39,6 +39,19 @@ describe('NPC village life simulation', () => {
     expect(restored.getPopulation()).toBe(8);
   });
 
+  it('physically harvests a nearby resource node into village stock', () => {
+    const map = grassWorld();
+    const manager = new NpcManager(map, 80, 16, 512, 512);
+    const state = manager.getState();
+    const woodcutter = state.citizens.find(n => n.job === 'woodcutter')!;
+    state.resources = [{ id: 'test-wood', kind: 'wood', x: woodcutter.x, y: woodcutter.y, stock: 2, maxStock: 2 }];
+    const worker = new NpcManager(map, 80, 16, 512, 512, state);
+    const before = worker.getState().settlements[0].wood;
+    worker.update({ x: 0, y: 0, width: 1200, height: 1200 }, 0.05, 0);
+    expect(worker.getState().settlements[0].wood).toBe(before + 1);
+    expect(worker.getState().resources?.[0].stock).toBe(1);
+  });
+
   it('opens a village market after the settlement grows to six houses', () => {
     const manager = new NpcManager(grassWorld(), 79, 16, 512, 512);
     const state = manager.getState();
