@@ -68,7 +68,7 @@ export function generateVillageLayout(map: TileMap, seed: number, requestedCente
     const roads: VillageRoadTile[] = [];
     const reserved = new Set<string>();
     const roadY = center.y;
-    const offsets = [-6, -2, 2, 6];
+    const offsets = [-9, -3, 3, 9];
     let valid = true;
     for (let i = 0; i < offsets.length; i++) {
       const hx = center.x + offsets[i];
@@ -86,7 +86,7 @@ export function generateVillageLayout(map: TileMap, seed: number, requestedCente
     if (!valid) continue;
 
     // Main street, plus branches that meet each home's road-facing door.
-    for (let x = center.x - 9; x <= center.x + 9; x++) roads.push({ x, y: roadY });
+    for (let x = center.x - 12; x <= center.x + 12; x++) roads.push({ x, y: roadY });
     for (let i = 0; i < houses.length; i++) {
       const hx = center.x + offsets[i];
       const hy = i % 2 === 0 ? center.y - 5 : center.y + 5;
