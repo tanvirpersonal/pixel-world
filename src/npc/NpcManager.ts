@@ -144,7 +144,7 @@ export class NpcManager {
     const kind: NpcResourceNode['kind'] | null = npc.job === 'woodcutter' ? 'wood' : npc.job === 'builder' ? 'stone' : npc.job === 'farmer' || npc.job === 'hunter' ? 'food' : null;
     if (!kind) return;
     const resources = this.state.resources ?? [];
-    let node = resources.find(r => r.id === `resource-${Math.floor(npc.targetX / this.tileSize)}-${Math.floor(npc.targetY / this.tileSize)}` && r.kind === kind && r.stock > 0);
+    let node = resources.find(r => r.kind === kind && r.stock > 0 && Math.hypot(r.x - npc.targetX, r.y - npc.targetY) < this.tileSize);
     if (!node || Math.hypot(node.x - npc.targetX, node.y - npc.targetY) > this.tileSize) {
       node = resources.filter(r => r.kind === kind && r.stock > 0).sort((a,b) => Math.hypot(a.x-npc.x,a.y-npc.y)-Math.hypot(b.x-npc.x,b.y-npc.y))[0];
       if (node) { npc.targetX = node.x; npc.targetY = node.y; }
