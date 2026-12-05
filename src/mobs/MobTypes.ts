@@ -130,7 +130,7 @@ export interface MobWorldQuery {
 
 export interface MobInteractionHint {
   mob: MobEntity;
-  verb: 'Pet' | 'Soothe' | 'Strike';
+  verb: 'Pet' | 'Soothe' | 'Strike' | 'Loot';
   actionLabel: string;
 }
 
