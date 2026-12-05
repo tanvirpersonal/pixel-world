@@ -14,6 +14,7 @@ describe('NPC village life simulation', () => {
     const manager = new NpcManager(grassWorld(), 77, 16, 512, 512);
     const citizens = manager.getCitizens();
     expect(citizens).toHaveLength(6);
+    expect(new Set(citizens.map(n => n.name)).size).toBe(6);
     expect(new Set(citizens.map(n => n.appearance.shirt)).size).toBeGreaterThan(1);
     expect(new Set(citizens.map(n => n.job)).size).toBeGreaterThan(3);
     expect(citizens.filter(n => n.spouseId).length).toBe(4);
@@ -40,7 +41,7 @@ describe('NPC village life simulation', () => {
     const state = manager.getState();
     for (let i = 0; i < 4; i++) {
       const id = `extra-house-${i}`;
-      state.houses.push({ id, x: 600 + i * 20, y: 600, ownerIds: [], level: 1 });
+      state.houses.push({ id, x: 600 + i * 20, y: 600, ownerIds: [], level: 1, specialty: 'trader' });
       state.settlements[0].houseIds.push(id);
     }
     const grown = new NpcManager(grassWorld(), 79, 16, 512, 512, state);
