@@ -109,6 +109,7 @@ export class Game {
   onPanelRequest?: (panel: 'craft' | 'map') => void;
   private buildMode = false;
   private buildTool: BuildTool = 'road';
+  private buildRotation: 0 | 1 | 2 | 3 = 0;
   private editX = 0;
   private editY = 0;
   private readonly discoveredSummits = new Set<string>();
@@ -396,7 +397,7 @@ export class Game {
       }
     }
     if (this.structures.getAll().some((s) => Math.hypot(s.x - x, s.y - y) < STRUCTURE_SPACING)) return false;
-    this.structures.place(kind, x, y);
+    this.structures.place(kind, x, y, kind === 'cabin' ? this.buildRotation : 0);
     return true;
   }
 
@@ -514,6 +515,10 @@ export class Game {
     }
 
     if (this.buildMode) {
+      if (this.buildTool === 'cabin' && this.input.consumePressed('KeyR')) {
+        this.buildRotation = ((this.buildRotation + 1) % 4) as 0 | 1 | 2 | 3;
+        this.setFeedback(['Door faces south', 'Door faces west', 'Door faces north', 'Door faces east'][this.buildRotation], 1.2);
+      }
       this.updateEditor(dt);
     } else {
       const divePressed = this.input.consumePressed('KeyF') || this.diveToggleRequested;
