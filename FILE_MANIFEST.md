@@ -63,7 +63,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/roads/RoadRenderer.ts
 - [x] src/roads/RoadPlacement.ts
 - [x] tests/roads/RoadPlacement.test.ts
-- [~] NPC life simulation: citizen variation, gender, jobs, needs, families, marriage, births, houses, settlement growth, market visual and guard/flee response
+- [~] NPC life simulation: citizen variation, gender, jobs, needs, families, marriage, births, houses, settlement growth, profession-themed homes, automated market barter and guard/flee response
 - [ ] Advanced NPC pathfinding, resource collection, child growth, multiple villages and actual trading economy
 - [ ] Building system and broader economy
 - [ ] Territory and military
