@@ -395,8 +395,10 @@ export function drawFoothillTile(
   const gy = sampleAlpineElevation(x, y + 1, seed) - sampleAlpineElevation(x, y - 1, seed);
   // Upper-left light source: slopes facing (-1, -1) receive warm sunlight
   const slopeLit = -(gx + gy) * 18;
+  const steepness = Math.hypot(gx, gy) * 18;
   const r1 = hash2(x, y, 31);
   const r2 = hash2(x, y, 32);
+  const r3 = hash2(x, y, 33);
 
   if (season === 'winter') {
     ctx.fillStyle = slopeLit > 0.12 ? '#f3ede7' : slopeLit > -0.15 ? '#d9dfe6' : '#53839b';
@@ -407,6 +409,29 @@ export function drawFoothillTile(
     ctx.fillStyle = slopeLit > 0.14 ? '#92d050' : slopeLit > -0.12 ? '#6db442' : '#4a8535';
   }
   ctx.fillRect(px, py, T + 0.5, T + 0.5);
+
+  // Subtle turf mottling for layered meadow texture
+  ctx.fillStyle =
+    season === 'winter'
+      ? (slopeLit > 0 ? '#e3e8ee' : '#6b97ae')
+      : season === 'autumn'
+        ? '#b08e3e'
+        : (slopeLit > 0 ? '#7ec348' : '#3d742d');
+  ctx.fillRect(px + Math.floor(r2 * 10) + 1, py + Math.floor(r3 * 10) + 1, 4, 2);
+  ctx.fillRect(px + Math.floor(r3 * 9) + 3, py + Math.floor(r1 * 9) + 2, 3, 2);
+
+  // Exposed alpine earth / rocky soil patches along steeper slopes & clearings
+  if (steepness > 0.24 || r3 > 0.62) {
+    const sx = px + 2 + Math.floor(r2 * 7);
+    const sy = py + 2 + Math.floor(r1 * 7);
+    ctx.fillStyle = season === 'winter' ? '#6a5d55' : '#6e5038';
+    ctx.fillRect(sx, sy, 6, 4);
+    ctx.fillStyle = season === 'winter' ? '#85776f' : '#8f694a';
+    ctx.fillRect(sx + 1, sy, 4, 2);
+    ctx.fillStyle = season === 'winter' ? '#b8b0aa' : '#a8835e';
+    ctx.fillRect(sx + 1, sy + 1, 1, 1);
+    ctx.fillRect(sx + 4, sy + 2, 1, 1);
+  }
 
   // Dark grass-tuft clumps & alpine pebbles (Reference 2)
   const tuftX = px + Math.floor(r1 * 11) + 2;

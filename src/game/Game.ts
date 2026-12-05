@@ -9,6 +9,7 @@ import {
   drawMountainGroundTile,
 } from '../world/MountainSystem';
 import { TERRAIN, Terrain } from '../world/Terrain';
+import { TerrainTileRenderer } from '../world/TerrainTileRenderer';
 import type { TileMap } from '../world/TileMap';
 import { TreeParticles } from '../world/TreeParticles';
 import { findSpawn, generateWorld, hash2, isMountainTerrain } from '../world/WorldGenerator';
@@ -42,6 +43,7 @@ export class Game {
   private readonly forests: Forest[];
   private readonly alpineForest: Forest;
   private readonly mountainCache = new MountainCache();
+  private readonly tileRenderer = new TerrainTileRenderer();
   private readonly seed: number;
   private readonly treeCache = createTreeCache({ maxEntries: 640 });
   private readonly input = new InputManager(window);
@@ -318,32 +320,9 @@ export class Game {
   }
 
   private drawTile(x: number, y: number, time: number, season: Season): void {
-    const t = this.map.get(x, y), info = TERRAIN[t], ctx = this.ctx;
+    const t = this.map.get(x, y), ctx = this.ctx;
     if (t === Terrain.Foothills) { drawFoothillTile(ctx, x, y, this.seed, season); return; }
     if (isMountainTerrain(t)) { drawMountainGroundTile(ctx, this.map, x, y, season); return; }
-
-    const px = x * T, py = y * T;
-    let groundColor = info.color;
-    if (season === 'autumn' && (t === Terrain.Grass || t === Terrain.Forest)) {
-      groundColor = t === Terrain.Forest ? '#46612d' : '#658a40';
-    } else if (season === 'winter' && (t === Terrain.Grass || t === Terrain.Forest)) {
-      groundColor = t === Terrain.Forest ? '#9db0b8' : '#c6d5dd';
-    }
-    ctx.fillStyle = groundColor;
-    ctx.fillRect(px, py, T + 0.5, T + 0.5);
-    ctx.fillStyle = info.detail;
-    const a = Math.floor(hash2(x, y, 7) * 10), b = Math.floor(hash2(x, y, 8) * 10);
-    if (t === Terrain.Water || t === Terrain.DeepWater) {
-      const drift = Math.floor((time * 4 + a) % 10);
-      ctx.fillRect(px + drift, py + 2 + b, 5, 1);
-    } else if (t === Terrain.Forest) {
-      ctx.fillStyle = season === 'winter' ? '#b3c5cf' : season === 'autumn' ? '#5c4d27' : '#315d2c';
-      const shimmer = Math.floor((Math.sin(time * 1.4 + a) + 1) * 1.5);
-      ctx.fillRect(px + 2 + (a % 5), py + 3 + shimmer, 1, 1);
-    } else {
-      if (season === 'winter' && t === Terrain.Grass) ctx.fillStyle = '#dae7ef';
-      ctx.fillRect(px + a + 2, py + b + 2, 1, 2);
-      ctx.fillRect(px + b + 3, py + ((a * 3) % 12) + 1, 1, 1);
-    }
+    this.tileRenderer.drawTile(ctx, this.map, x, y, this.seed, time, season, this.biomeAt(x, y));
   }
 }
