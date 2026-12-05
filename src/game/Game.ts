@@ -2,6 +2,7 @@ import { CameraController } from '../camera/CameraController';
 import { Player } from '../player/Player';
 import { InputManager } from '../systems/InputManager';
 import { TreeAnimationController } from '../systems/TreeAnimationController';
+import { spillsFor } from '../world/EdgeBlend';
 import { MountainLayer } from '../world/MountainLayer';
 import { TERRAIN, Terrain } from '../world/Terrain';
 import { TerrainTileRenderer } from '../world/TerrainTileRenderer';
@@ -229,6 +230,9 @@ export class Game {
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) this.drawTile(x, y, time, season);
     }
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) this.blendEdges(x, y, time, season);
+    }
 
     const standingTrees = this.visibleTrees(view);
     this.rustleNearbyTrees(standingTrees);
@@ -279,6 +283,29 @@ export class Game {
     if (phase === 'climb') return 'Climbing…';
     if (phase) return 'You slipped and fell!';
     return 'E: harvest';
+  }
+
+  /** Which ground creeps over which: grass over dirt, dirt over sand, any soil over mountain rock. */
+  private groundRank = (x: number, y: number): number => {
+    if (!this.map.inBounds(x, y)) return -1;
+    if (this.mountains.owns(x, y)) return 0;
+    const t = this.map.get(x, y);
+    if (t === Terrain.Water || t === Terrain.DeepWater) return -1;
+    return t === Terrain.Sand ? 1 : t === Terrain.Forest ? 2 : 3;
+  };
+
+  private blendEdges(x: number, y: number, time: number, season: Season): void {
+    const ctx = this.ctx;
+    for (const spill of spillsFor(x, y, T, this.groundRank)) {
+      ctx.save();
+      ctx.beginPath();
+      for (const [rx, ry, w, h] of spill.rects) ctx.rect(x * T + rx, y * T + ry, w, h);
+      ctx.clip();
+      // Paint the neighbour's own texture, shifted into this tile.
+      ctx.translate((x - spill.nx) * T, (y - spill.ny) * T);
+      this.drawTile(spill.nx, spill.ny, time, season);
+      ctx.restore();
+    }
   }
 
   private drawTile(x: number, y: number, time: number, season: Season): void {
