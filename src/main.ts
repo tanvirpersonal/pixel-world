@@ -12,6 +12,8 @@ import { loadWorldState, type SavedGameState } from './systems/SaveSystem';
 
 const status = document.getElementById('status')!;
 const musicButton = document.getElementById('music-toggle') as HTMLButtonElement;
+const menuToggle = document.getElementById('menu-toggle') as HTMLButtonElement | null;
+const gameMenu = document.getElementById('game-menu') as HTMLDivElement | null;
 const diveButton = document.getElementById('dive-toggle') as HTMLButtonElement | null;
 const craftButton = document.getElementById('craft-toggle') as HTMLButtonElement | null;
 const mapButton = document.getElementById('map-toggle') as HTMLButtonElement | null;
@@ -65,9 +67,18 @@ try {
     game.start();
   };
 
-  diveButton?.addEventListener('click', () => game?.requestDiveToggle());
-  animButton?.addEventListener('click', () => game?.cycleAnimationType());
-  seasonButton?.addEventListener('click', () => game?.cycleSeason());
+  const closeGameMenu = () => {
+    if (gameMenu) gameMenu.hidden = true;
+    menuToggle?.setAttribute('aria-expanded', 'false');
+  };
+  menuToggle?.addEventListener('click', () => {
+    if (!gameMenu) return;
+    gameMenu.hidden = !gameMenu.hidden;
+    menuToggle.setAttribute('aria-expanded', String(!gameMenu.hidden));
+  });
+  diveButton?.addEventListener('click', () => { closeGameMenu(); game?.requestDiveToggle(); });
+  animButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleAnimationType(); });
+  seasonButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleSeason(); });
 
   const syncFullscreenLabel = () => {
     if (!fullscreenButton) return;
@@ -78,8 +89,10 @@ try {
   syncFullscreenLabel();
   document.addEventListener('fullscreenchange', syncFullscreenLabel);
   fullscreenButton?.addEventListener('click', () => {
+    closeGameMenu();
     void toggleFullscreenLandscape().then(syncFullscreenLabel);
   });
+  musicButton.addEventListener('click', closeGameMenu);
 
   const music = new MusicController(musicButton);
   void music.start();
@@ -202,10 +215,12 @@ try {
   };
 
   craftButton?.addEventListener('click', () => {
+    closeGameMenu();
     if (craftScreen.hidden) openCraft();
     else closeOverlays();
   });
   mapButton?.addEventListener('click', () => {
+    closeGameMenu();
     if (mapScreen.hidden) openMap();
     else closeOverlays();
   });
@@ -214,6 +229,7 @@ try {
 
   const pause = () => {
     if (!game) return;
+    closeGameMenu();
     craftScreen.hidden = true;
     mapScreen.hidden = true;
     game.pause();
@@ -243,12 +259,14 @@ try {
   });
 
   document.getElementById('resume-game')?.addEventListener('click', resume);
+  document.getElementById('pause-menu-button')?.addEventListener('click', pause);
   document.getElementById('return-title')?.addEventListener('click', () => window.location.reload());
   window.addEventListener('keydown', (event) => {
     if (!game || titleScreen.hidden === false) return;
     if (event.code === 'Escape') {
       event.preventDefault();
-      if (!craftScreen.hidden || !mapScreen.hidden) closeOverlays();
+      if (gameMenu && !gameMenu.hidden) closeGameMenu();
+      else if (!craftScreen.hidden || !mapScreen.hidden) closeOverlays();
       else if (pauseScreen.hidden) pause();
       else resume();
       return;
