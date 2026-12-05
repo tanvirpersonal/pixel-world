@@ -71,3 +71,9 @@ Each living NPC now has a runtime `Player` controller. The AI selects a destinat
 - NPCs retain the same Player controller, skeleton, movement and swim/diving animation. Their Player palette is customized per citizen from the saved skin, hair, shirt and trouser colors, rather than rendering a separate NPC body.
 - Added tests for all four door directions, road-to-entrance adjacency, house spacing, footprint clearance and deterministic generation.
 - Validation is pending after these commits. No browser screenshot or real-device playtest has yet been performed.
+
+
+### CI correction
+- The first validation run failed only in the new village road-clearance test: the test treated the rendered house anchor Y as the footprint tile Y, but the generator intentionally stores the house sprite's bottom anchor one tile below the footprint origin.
+- Corrected the test to subtract that one-tile anchor offset before checking road/footprint overlap. Production code was not changed for this test-only coordinate mismatch.
+- Re-run validation after commit `2e3fa55`; build/deploy remains unverified until Actions completes.
