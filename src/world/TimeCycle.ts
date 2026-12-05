@@ -16,6 +16,9 @@ export interface TimeSnapshot {
 
 const DAY_LENGTH_SECONDS = 240; // 4 minutes per full in-game day
 
+/** Latest day progress, for systems that only need to know the hour (wildlife sleep). */
+export const worldClock = { progress: 0.16 };
+
 export class TimeCycle {
   private elapsedSeconds: number;
 
@@ -87,6 +90,7 @@ export class TimeCycle {
       nightFactor = 0.85 + bell * 0.15;
     }
 
+    worldClock.progress = p;
     return {
       day,
       progress: p,
