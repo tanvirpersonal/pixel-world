@@ -58,8 +58,25 @@ body.in-game.water-underwater #dive-toggle { display: inline-block; }
 #help { bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left)); }
 #top-actions {
   position: fixed; z-index: 30; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
-  display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  display: flex; flex-direction: row; align-items: flex-start; gap: 6px;
 }
+#menu-toggle {
+  min-height: 38px; padding: 8px 12px; border: 2px solid #c9a24b; border-radius: 5px;
+  color: #fff4d7; background: rgba(18, 22, 40, .94); font: 800 12px/1.2 ui-monospace, monospace;
+  box-shadow: 0 3px 12px #0007; cursor: pointer; touch-action: manipulation;
+}
+.game-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; width: min(230px, calc(100vw - 24px));
+  display: grid; gap: 6px; padding: 10px; border: 2px solid #c9a24b; border-radius: 6px;
+  background: rgba(12, 20, 31, .97); box-shadow: 0 8px 28px #000b; backdrop-filter: blur(8px);
+}
+.game-menu[hidden] { display: none !important; }
+.game-menu-title { margin: 2px 4px 5px; color: #d6ba79; font: 800 10px/1.3 ui-monospace, monospace; letter-spacing: .16em; }
+.game-menu button { width: 100%; min-height: 38px; text-align: left; }
+.game-menu .hud-action { display: block; padding: 8px 10px; font-size: 11px; }
+.game-menu #dive-toggle { display: none; }
+body.in-game.water-surface .game-menu #dive-toggle,
+body.in-game.water-underwater .game-menu #dive-toggle { display: block; }
 #music-toggle, .hud-action {
   padding: 9px 13px; border: 2px solid #c9a24b; border-radius: 5px;
   color: #fff4d7; background: rgba(18, 22, 40, .92); font: 700 12px/1.2 ui-monospace, monospace;
@@ -67,7 +84,8 @@ body.in-game.water-underwater #dive-toggle { display: inline-block; }
 }
 #music-toggle[aria-pressed="true"] { background: rgba(83, 91, 48, .95); }
 .hud-action { display: none; padding: 7px 11px; font-size: 11px; }
-.in-game .hud-action { display: inline-block; }
+.in-game #top-actions > .hud-action { display: inline-block; }
+.in-game .game-menu .hud-action { display: block; }
 #touch-controls { display: none; }
 .joystick, .touch-button { touch-action: none; -webkit-tap-highlight-color: transparent; }
 
@@ -163,21 +181,22 @@ body.in-game #touch-controls { display: none; }
   .joystick::before, .joystick::after { content: ""; position: absolute; background: rgba(232,218,180,.2); }
   .joystick::before { width: 70%; height: 1px; }.joystick::after { height: 70%; width: 1px; }
   .joystick-stick { width: 50px; height: 50px; border-radius: 50%; background: rgba(207,177,111,.88); border: 2px solid #f2dfad; box-shadow: 0 3px 12px #0008; z-index: 1; pointer-events: none; }
-  .touch-actions { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; align-items: end; gap: 10px; pointer-events: none; }
+  .touch-actions { position: absolute; inset: 0; display: block; pointer-events: none; }
   .touch-button { border: 2px solid #e8d5a4; border-radius: 50%; color: #fff4d7; background: rgba(36,48,68,.82); font: 700 13px/1.1 ui-monospace,monospace; text-shadow: 0 1px 2px #000; box-shadow: 0 3px 12px #0007; display: grid; place-items: center; pointer-events: auto; padding: 0; user-select: none; }
   .touch-button.active { background: rgba(169,119,48,.95); transform: scale(.96); }
-  .run-button { width: 60px; height: 60px; margin-bottom: 4px; }
-  .dive-button { width: 58px; height: 58px; margin-bottom: 4px; border-color: #64e8de; background: rgba(16, 74, 92, 0.88); display: none; }
+  .run-button { position: absolute; right: calc(max(20px, env(safe-area-inset-right)) + 74px); bottom: calc(20px + env(safe-area-inset-bottom)); width: 60px; height: 60px; }
+  .dive-button { position: absolute; right: calc(max(20px, env(safe-area-inset-right)) + 7px); bottom: calc(20px + env(safe-area-inset-bottom) + 74px); width: 58px; height: 58px; border-color: #64e8de; background: rgba(16, 74, 92, 0.88); display: none; }
   body.in-game.water-surface .dive-button,
   body.in-game.water-underwater .dive-button { display: grid; }
-  .jump-button { width: 62px; height: 62px; margin-bottom: 4px; border-color: #93c9e8; background: rgba(34, 60, 88, 0.86); }
+  .jump-button { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); width: 62px; height: 62px; border-color: #93c9e8; background: rgba(34, 60, 88, 0.86); }
   .harvest-button {
+    position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom) + 74px);
     width: 74px; height: 74px; border-color: #d6b45e; background: rgba(112,72,37,.92);
     display: none; pointer-events: none;
   }
   .harvest-button[hidden] { display: none !important; }
   body.in-game.can-harvest .harvest-button { display: grid; pointer-events: auto; }
-  .zoom-controls { display: flex; flex-direction: column; gap: 7px; margin-right: 2px; }.zoom-button { width: 36px; height: 36px; font-size: 20px; }
+  .zoom-controls { position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: calc(164px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 7px; }.zoom-button { width: 36px; height: 36px; font-size: 20px; }
 }
 @media (orientation: landscape) and (max-height: 540px) {
   .screen-layer { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
@@ -193,8 +212,9 @@ body.in-game #touch-controls { display: none; }
 
   #top-actions {
     top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
-    flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 5px; max-width: 56vw;
+    flex-direction: row; flex-wrap: nowrap; justify-content: flex-end; gap: 5px; max-width: 56vw;
   }
+  #menu-toggle { min-height: 32px; padding: 6px 9px; font-size: 10px; }
   #music-toggle, .hud-action { padding: 6px 9px; font-size: 10px; }
   #status {
     top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
@@ -211,18 +231,14 @@ body.in-game #touch-controls { display: none; }
     width: 114px; height: 114px;
   }
   .joystick-stick { width: 44px; height: 44px; }
-  .touch-actions {
-    right: max(16px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
-    gap: 8px;
-  }
-  .run-button { width: 52px; height: 52px; font-size: 11px; }
-  .dive-button { width: 52px; height: 52px; font-size: 10px; }
-  .jump-button { width: 54px; height: 54px; font-size: 11px; }
-  .harvest-button { width: 66px; height: 66px; font-size: 11px; }
+  .run-button { right: calc(max(16px, env(safe-area-inset-right)) + 62px); bottom: max(12px, env(safe-area-inset-bottom)); width: 52px; height: 52px; font-size: 11px; }
+  .dive-button { right: calc(max(16px, env(safe-area-inset-right)) + 5px); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px); width: 52px; height: 52px; font-size: 10px; }
+  .jump-button { right: max(16px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: 54px; height: 54px; font-size: 11px; }
+  .harvest-button { right: max(16px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px); width: 66px; height: 66px; font-size: 11px; }
   .zoom-button { width: 32px; height: 32px; font-size: 18px; }
 }
 @media (max-width: 390px) {
   .joystick { width: 120px; height: 120px; }.joystick-stick { width: 48px; height: 48px; }
-  .touch-actions { gap: 8px; }.run-button { width: 52px; height: 52px; }.jump-button { width: 54px; height: 54px; font-size: 11px; }.harvest-button { width: 68px; height: 68px; }
+  .run-button { right: calc(max(16px, env(safe-area-inset-right)) + 62px); width: 48px; height: 48px; }.jump-button { width: 52px; height: 52px; font-size: 11px; }.harvest-button { width: 62px; height: 62px; }
   .menu-card { padding: 28px 22px 22px; }
 }
