@@ -109,9 +109,9 @@ export class NpcManager {
   }
 
   private updateNeeds(npc: NpcCitizen, dt: number): void {
-    npc.hunger = Math.min(100, npc.hunger + dt * (npc.traits.includes('hardworking') ? 1.5 : 1.1));
-    npc.energy = Math.max(0, npc.energy - dt * (npc.action === 'working' ? 1.5 : .45));
-    if (npc.hunger > 88) { npc.health = Math.max(0, npc.health - dt * 1.4); if (npc.health <= 0) npc.alive = false; }
+    npc.hunger = Math.min(100, npc.hunger + dt * (npc.traits.includes('hardworking') ? 0.03 : 0.025));
+    npc.energy = Math.max(0, npc.energy - dt * (npc.action === 'working' ? 0.08 : .025));
+    if (npc.hunger > 88) { npc.health = Math.max(0, npc.health - dt * .15); if (npc.health <= 0) npc.alive = false; }
     if (npc.energy < 12) npc.action = 'sleeping';
     else if (npc.hunger > 72) npc.action = 'eating';
   }
@@ -123,8 +123,8 @@ export class NpcManager {
     const dx = tx - npc.x, dy = ty - npc.y, d = Math.hypot(dx, dy);
     if (d < 3) {
       npc.x = tx; npc.y = ty;
-      if (npc.action === 'sleeping') npc.energy = Math.min(100, npc.energy + dt * 7);
-      if (npc.action === 'eating') { npc.hunger = Math.max(10, npc.hunger - dt * 9); this.state.settlements[0].food = Math.max(0, this.state.settlements[0].food - dt * .08); }
+      if (npc.action === 'sleeping') npc.energy = Math.min(100, npc.energy + dt * .4);
+      if (npc.action === 'eating') { npc.hunger = Math.max(10, npc.hunger - dt * .18); this.state.settlements[0].food = Math.max(0, this.state.settlements[0].food - dt * .02); }
       return;
     }
     const speed = npc.age < 3 ? 7 : npc.age < 18 ? 13 : 20;
@@ -162,6 +162,10 @@ export class NpcManager {
       if (npc.job === 'woodcutter') settlement.wood += 4;
       if (npc.job === 'builder') settlement.stone += 1;
       if (npc.job === 'trader') { settlement.food += 1; settlement.wood += 1; }
+      const workOffset = (hash2(this.seed + day, Number(npc.id.replace(/\\D/g, '')) || 0, 77) - .5) * 90;
+      npc.targetX = settlement.centerX + workOffset + (npc.job === 'woodcutter' ? -48 : npc.job === 'farmer' ? 48 : 0);
+      npc.targetY = settlement.centerY + (npc.job === 'builder' ? 70 : npc.job === 'hunter' ? -54 : 18);
+      npc.action = npc.job === 'builder' ? 'building' : npc.job === 'farmer' || npc.job === 'hunter' ? 'gathering' : 'working';
       if (npc.age >= 18 && !npc.spouseId) this.tryMarriage(npc, day);
       if (npc.age >= 18 && npc.spouseId && npc.gender === 'female' && day - npc.lastBirthDay >= 3 && settlement.food >= 12 && this.state.citizens.filter(c => c.alive).length < 40) {
         this.createBaby(npc, day);
