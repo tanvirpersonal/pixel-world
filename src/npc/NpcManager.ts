@@ -164,7 +164,7 @@ export class NpcManager {
       if (npc.job === 'woodcutter') settlement.wood += 4;
       if (npc.job === 'builder') settlement.stone += 1;
       if (npc.job === 'trader') { settlement.food += 1; settlement.wood += 1; }
-      const workOffset = (hash2(this.seed + day, Number(npc.id.replace(/\\D/g, '')) || 0, 77) - .5) * 90;
+      const workOffset = (hash2(this.seed + day, Number(npc.id.replace(/\D/g, '')) || 0, 77) - .5) * 90;
       npc.targetX = settlement.centerX + workOffset + (npc.job === 'woodcutter' ? -48 : npc.job === 'farmer' ? 48 : 0);
       npc.targetY = settlement.centerY + (npc.job === 'builder' ? 70 : npc.job === 'hunter' ? -54 : 18);
       npc.action = npc.job === 'builder' ? 'building' : npc.job === 'farmer' || npc.job === 'hunter' ? 'gathering' : 'working';
