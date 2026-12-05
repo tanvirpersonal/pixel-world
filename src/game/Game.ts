@@ -1,7 +1,9 @@
 import { CameraController } from '../camera/CameraController';
 import { MountainZone, type Mountain, type ResourceType } from '../engines/mountain';
+import { UnderwaterBiome, type SeaResourceType } from '../engines/water';
 import { LOW_GRIP_THRESHOLD, MAX_GRIP } from '../player/Climbing';
 import { Player } from '../player/Player';
+import { LOW_OXYGEN_THRESHOLD } from '../player/Swimming';
 import { InputManager } from '../systems/InputManager';
 import { TreeAnimationController } from '../systems/TreeAnimationController';
 import { spillsFor } from '../world/EdgeBlend';
@@ -10,6 +12,7 @@ import { TERRAIN, Terrain } from '../world/Terrain';
 import { TerrainTileRenderer } from '../world/TerrainTileRenderer';
 import type { TileMap } from '../world/TileMap';
 import { TreeParticles } from '../world/TreeParticles';
+import { WaterLayer } from '../world/WaterLayer';
 import { findSpawn, generateWorld, hash2 } from '../world/WorldGenerator';
 import { createForest, createTreeCache, drawTrees } from '../../pixel-trees/src/index.js';
 import type { Biome, Forest, Season, TreeAnimationType, TreeInstance } from '../../pixel-trees/src/index.js';
@@ -36,6 +39,14 @@ const RESOURCE_LABELS: Record<ResourceType, string> = {
   snow_water: 'Ice',
 };
 
+const SEA_RESOURCE_LABELS: Record<SeaResourceType, string> = {
+  pearl: 'Pearl',
+  coral_shard: 'Coral',
+  sea_salt: 'Salt',
+  kelp: 'Kelp',
+  sunken_relic: 'Relic',
+};
+
 const MOUNTAIN_TITLES: Record<Mountain['type'], string> = {
   alpine: 'Alpine Peak',
   jagged: 'Jagged Spire',
@@ -48,6 +59,7 @@ export interface TreeHudState {
   animationLabel: string;
   season: Season;
   seasonLabel: string;
+  underwater: boolean;
 }
 
 export class Game {
@@ -55,6 +67,7 @@ export class Game {
   private readonly map: TileMap;
   private readonly forests: Forest[];
   private readonly mountains: MountainLayer;
+  private readonly water: WaterLayer;
   private readonly tileRenderer = new TerrainTileRenderer();
   private readonly seed: number;
   private readonly treeCache = createTreeCache({ maxEntries: 640 });
@@ -64,12 +77,20 @@ export class Game {
   private readonly treeAnim = new TreeAnimationController();
   private readonly particles = new TreeParticles();
   private readonly discoveredSummits = new Set<string>();
+  private readonly discoveredUnderwater = new Set<string>();
   private readonly minerals: Record<ResourceType, number> = {
     stone: 0,
     coal: 0,
     iron: 0,
     gold: 0,
     snow_water: 0,
+  };
+  private readonly seaResources: Record<SeaResourceType, number> = {
+    pearl: 0,
+    coral_shard: 0,
+    sea_salt: 0,
+    kelp: 0,
+    sunken_relic: 0,
   };
   private wood = 0;
   private last = 0;
@@ -79,6 +100,8 @@ export class Game {
   private feedbackText = '';
   private feedbackTimer = 0;
   private summitTimer = 0;
+  private diveToggleRequested = false;
+  private lastUnderwaterState = false;
   private readonly summitToast: HTMLElement | null;
   private onTreeHudChange?: (state: TreeHudState) => void;
 
@@ -97,6 +120,7 @@ export class Game {
     this.map = generateWorld(CONFIG.mapWidth, CONFIG.mapHeight, this.seed);
     this.mountains = new MountainLayer(this.map, this.seed, T);
     this.mountains.setSeason(this.treeAnim.currentSeason);
+    this.water = new WaterLayer(this.map, this.seed, T);
 
     this.forests = FOREST_BIOMES.map((biome, index) =>
       createForest(
@@ -147,12 +171,17 @@ export class Game {
     return next;
   }
 
+  requestDiveToggle(): void {
+    this.diveToggleRequested = true;
+  }
+
   getTreeHudState(): TreeHudState {
     return {
       animationType: this.treeAnim.type,
       animationLabel: this.treeAnim.typeLabel,
       season: this.treeAnim.currentSeason,
       seasonLabel: this.treeAnim.seasonLabel,
+      underwater: this.player?.underwater ?? false,
     };
   }
 
@@ -179,6 +208,9 @@ export class Game {
       if (this.summitTimer === 0 && this.summitToast) this.summitToast.hidden = true;
     }
 
+    const divePressed = this.input.consumePressed('KeyF') || this.diveToggleRequested;
+    this.diveToggleRequested = false;
+
     this.player.update(
       this.map,
       this.input.axis(),
@@ -187,7 +219,16 @@ export class Game {
       this.mountains,
       Math.random,
       this.input.consumePressed('Space'),
+      this.water,
+      divePressed,
     );
+    if (this.player.autoSurfacedOutOfBreath) {
+      this.setFeedback('Out of breath · Surfaced!', 2.0);
+    }
+    if (this.player.underwater !== this.lastUnderwaterState) {
+      this.lastUnderwaterState = this.player.underwater;
+      this.notifyHud();
+    }
     this.camera.zoomBy(this.input.takeWheel());
     this.camera.update(this.player.box.x, this.player.box.y, this.canvas.width, this.canvas.height, this.map.width * T, this.map.height * T, dt);
     this.treeAnim.update(dt);
@@ -238,6 +279,22 @@ export class Game {
   private harvestFacingTarget(trees: TreeInstance[]): void {
     if (!this.input.consumePressed('KeyE') || this.player.climb || this.player.jumping) return;
     this.player.triggerHarvest();
+
+    if (this.player.inWater) {
+      const seaOutcome = this.water.harvestNearest(this.player.box.x, this.player.box.y, this.player.underwater);
+      if (seaOutcome) {
+        this.seaResources[seaOutcome.node.type] += seaOutcome.gained;
+        this.setFeedback(`+${seaOutcome.gained} ${SEA_RESOURCE_LABELS[seaOutcome.node.type]}`);
+        return;
+      }
+      if (this.player.underwater) {
+        this.water.spawnBubble(this.player.box.x, this.player.box.y - 6);
+        this.setFeedback('No sea treasure nearby');
+        return;
+      }
+      this.water.spawnSplash(this.player.box.x, this.player.box.y, 6);
+    }
+
     const facing = this.player.facing;
     const fx = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
     const fy = facing === 'up' ? -1 : facing === 'down' ? 1 : 0;
@@ -291,14 +348,37 @@ export class Game {
   }
 
   private checkSummitReached(tx: number, ty: number): void {
+    if (this.player.underwater) return;
     const summit = this.mountains.checkSummitDiscovery(tx, ty);
     if (!summit || this.discoveredSummits.has(summit.id)) return;
     this.discoveredSummits.add(summit.id);
     this.particles.burstMineral(this.player.box.x, this.player.box.y - 12, 'gold', 22);
     const title = MOUNTAIN_TITLES[summit.type];
     const meters = Math.round(summit.elevation.meters).toLocaleString();
+    this.showBanner(`SUMMIT REACHED · ${title} · ${meters} m`);
+  }
+
+  private checkUnderwaterDiscovery(tx: number, ty: number): void {
+    if (!this.player.underwater) return;
+    const info = this.water.tileInfoAt(tx, ty);
+    if (!this.discoveredUnderwater.has('first_dive')) {
+      this.discoveredUnderwater.add('first_dive');
+      this.showBanner(`UNDERWATER BIOME · ${info.biomeName}`);
+      return;
+    }
+    if (
+      (info.underwaterBiome === UnderwaterBiome.SunkenRuins ||
+        info.underwaterBiome === UnderwaterBiome.DeepTrench) &&
+      !this.discoveredUnderwater.has(info.underwaterBiome)
+    ) {
+      this.discoveredUnderwater.add(info.underwaterBiome);
+      this.showBanner(`DISCOVERED · ${info.biomeName} · -${info.depthMeters} m`);
+    }
+  }
+
+  private showBanner(message: string): void {
     if (this.summitToast) {
-      this.summitToast.textContent = `SUMMIT REACHED · ${title} · ${meters} m`;
+      this.summitToast.textContent = message;
       this.summitToast.hidden = false;
     }
     this.summitTimer = 3.8;
@@ -306,14 +386,23 @@ export class Game {
 
   private updateColdVignette(): void {
     if (typeof document === 'undefined') return;
-    document.body.classList.toggle('hazard-cold', this.player.hazard === 'cold');
-    document.body.classList.toggle('hazard-extreme', this.player.hazard === 'extreme');
+    document.body.classList.toggle('hazard-cold', !this.player.underwater && this.player.hazard === 'cold');
+    document.body.classList.toggle('hazard-extreme', !this.player.underwater && this.player.hazard === 'extreme');
+    document.body.classList.toggle('water-surface', this.player.waterMode === 'surface');
+    document.body.classList.toggle('water-underwater', this.player.waterMode === 'underwater');
+    document.body.classList.toggle(
+      'water-low-oxygen',
+      this.player.waterMode === 'underwater' && this.player.oxygen < LOW_OXYGEN_THRESHOLD,
+    );
   }
 
   private formatInventory(): string {
     const parts: string[] = [`Wood ${this.wood}`];
     for (const key of ['stone', 'coal', 'iron', 'gold', 'snow_water'] as const) {
       if (this.minerals[key] > 0) parts.push(`${RESOURCE_LABELS[key]} ${this.minerals[key]}`);
+    }
+    for (const key of ['pearl', 'coral_shard', 'sea_salt', 'kelp', 'sunken_relic'] as const) {
+      if (this.seaResources[key] > 0) parts.push(`${SEA_RESOURCE_LABELS[key]} ${this.seaResources[key]}`);
     }
     return parts.join(' · ');
   }
@@ -325,81 +414,116 @@ export class Game {
     const season = this.treeAnim.currentSeason;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#0b1020';
+    ctx.fillStyle = this.player.underwater ? '#071528' : '#0b1020';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(z, 0, 0, z, Math.round(canvas.width / 2 - camera.x * z), Math.round(canvas.height / 2 - camera.y * z));
     const hw = canvas.width / z / 2, hh = canvas.height / z / 2;
     const view = { x: camera.x - hw, y: camera.y - hh, width: hw * 2, height: hh * 2 };
-    const x0 = Math.max(0, Math.floor(view.x / T) - 1), x1 = Math.min(this.map.width - 1, Math.ceil((view.x + view.width) / T) + 1);
-    const y0 = Math.max(0, Math.floor(view.y / T) - 1), y1 = Math.min(this.map.height - 1, Math.ceil((view.y + view.height) / T) + 1);
 
-    this.mountains.drawGround(ctx, view);
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) this.drawTile(x, y, time, season);
-    }
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) this.blendEdges(x, y, time, season);
-    }
+    this.water.update(view, dt, this.player.box.x, this.player.box.y, this.player.inWater, this.player.underwater, time);
 
-    const standingTrees = this.visibleTrees(view);
-    this.rustleNearbyTrees(standingTrees);
-    this.harvestFacingTarget(standingTrees);
-    this.mountains.updateWildlife(view, dt, this.player.box.x, this.player.box.y, time);
-
-    const fellingTrees = this.treeAnim.getFellingTrees();
-    const renderTrees = fellingTrees.length > 0 ? [...standingTrees, ...fellingTrees] : standingTrees;
-    this.treeCache.prewarm(renderTrees, season, 4);
-
-    this.particles.update(
-      standingTrees,
-      season,
-      this.treeAnim.type,
-      time,
-      this.treeAnim.strength,
-      this.treeAnim.angle,
-      dt,
-    );
-
-    drawTrees(ctx, renderTrees, {
-      cache: this.treeCache,
-      season,
-      camera: { x: 0, y: 0 },
-      focus: { x: this.player.box.x, y: this.player.box.y },
-      windTime: time,
-      windStrength: this.treeAnim.strength,
-      animationType: this.treeAnim.type,
-      previousAnimationType: this.treeAnim.previousType,
-      animationBlend: this.treeAnim.blend,
-      windAngle: this.treeAnim.angle,
-      interactions: this.treeAnim.getInteractions(),
-      entities: [
+    if (this.player.underwater) {
+      this.water.drawUnderwaterGround(ctx, view, time);
+      this.harvestFacingTarget([]);
+      const items = [
+        ...this.water.getDepthItems(ctx, view, true, time),
         { y: this.player.box.y, draw: () => this.player.draw(ctx) },
-        ...this.mountains.depthItems(ctx, view, time),
-      ],
-    });
-    this.particles.draw(ctx);
+      ].sort((a, b) => a.y - b.y);
+      for (const item of items) item.draw();
+      this.water.drawParticles(ctx);
+    } else {
+      const x0 = Math.max(0, Math.floor(view.x / T) - 1), x1 = Math.min(this.map.width - 1, Math.ceil((view.x + view.width) / T) + 1);
+      const y0 = Math.max(0, Math.floor(view.y / T) - 1), y1 = Math.min(this.map.height - 1, Math.ceil((view.y + view.height) / T) + 1);
+
+      this.mountains.drawGround(ctx, view);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) this.drawTile(x, y, time, season);
+      }
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) this.blendEdges(x, y, time, season);
+      }
+
+      const standingTrees = this.visibleTrees(view);
+      this.rustleNearbyTrees(standingTrees);
+      this.harvestFacingTarget(standingTrees);
+      this.mountains.updateWildlife(view, dt, this.player.box.x, this.player.box.y, time);
+
+      const fellingTrees = this.treeAnim.getFellingTrees();
+      const renderTrees = fellingTrees.length > 0 ? [...standingTrees, ...fellingTrees] : standingTrees;
+      this.treeCache.prewarm(renderTrees, season, 4);
+
+      this.particles.update(
+        standingTrees,
+        season,
+        this.treeAnim.type,
+        time,
+        this.treeAnim.strength,
+        this.treeAnim.angle,
+        dt,
+      );
+
+      drawTrees(ctx, renderTrees, {
+        cache: this.treeCache,
+        season,
+        camera: { x: 0, y: 0 },
+        focus: { x: this.player.box.x, y: this.player.box.y },
+        windTime: time,
+        windStrength: this.treeAnim.strength,
+        animationType: this.treeAnim.type,
+        previousAnimationType: this.treeAnim.previousType,
+        animationBlend: this.treeAnim.blend,
+        windAngle: this.treeAnim.angle,
+        interactions: this.treeAnim.getInteractions(),
+        entities: [
+          { y: this.player.box.y, draw: () => this.player.draw(ctx) },
+          ...this.mountains.depthItems(ctx, view, time),
+          ...this.water.getDepthItems(ctx, view, false, time),
+        ],
+      });
+      this.particles.draw(ctx);
+      this.water.drawParticles(ctx);
+    }
 
     const tx = Math.floor(this.player.box.x / T), ty = Math.floor(this.player.box.y / T);
     this.checkSummitReached(tx, ty);
+    this.checkUnderwaterDiscovery(tx, ty);
     this.updateColdVignette();
 
     const terrain = this.map.get(tx, ty);
     const biomeLabel = terrain === Terrain.Forest ? ` · ${this.biomeAt(tx, ty)}` : '';
     const tileInfo = this.mountains.tileInfoAt(tx, ty);
-    const place = tileInfo.zone !== MountainZone.Lowland
-      ? `${tileInfo.zoneName} · ${tileInfo.elevationMeters.toLocaleString()} m`
-      : `${TERRAIN[terrain].name}${biomeLabel} · ${tileInfo.elevationMeters.toLocaleString()} m`;
+    const waterInfo = this.water.tileInfoAt(tx, ty);
 
-    const hazardTag = this.player.hazard === 'extreme'
+    let place: string;
+    if (this.player.underwater) {
+      place = `Underwater · ${waterInfo.biomeName} · -${waterInfo.depthMeters} m`;
+    } else if (this.player.waterMode === 'surface') {
+      place = `Sea · ${waterInfo.biomeName} · ${waterInfo.depthMeters} m deep`;
+    } else if (tileInfo.zone !== MountainZone.Lowland) {
+      place = `${tileInfo.zoneName} · ${tileInfo.elevationMeters.toLocaleString()} m`;
+    } else {
+      place = `${TERRAIN[terrain].name}${biomeLabel} · ${tileInfo.elevationMeters.toLocaleString()} m`;
+    }
+
+    const oxygenTag = this.player.underwater ? `  |  O₂ ${Math.round(this.player.oxygen)}%` : '';
+    const hazardTag = !this.player.underwater && this.player.hazard === 'extreme'
       ? '  |  EXTREME COLD'
-      : this.player.hazard === 'cold' ? '  |  COLD' : '';
+      : !this.player.underwater && this.player.hazard === 'cold' ? '  |  COLD' : '';
     const hint = this.feedbackTimer > 0 ? this.feedbackText : this.climbHint();
-    const text = `${place}${hazardTag}  |  ${this.formatInventory()}  |  ${hint}`;
+    const text = `${place}${oxygenTag}${hazardTag}  |  ${this.formatInventory()}  |  ${hint}`;
     if (this.status.textContent !== text) this.status.textContent = text;
   }
 
   private climbHint(): string {
+    if (this.player.waterMode === 'underwater') {
+      return this.player.oxygen < LOW_OXYGEN_THRESHOLD
+        ? 'LOW O₂! F / Space: surface'
+        : 'F / Space: surface · E: gather treasure';
+    }
+    if (this.player.waterMode === 'surface') {
+      return 'F: dive underwater · E: gather · Shift: fast swim';
+    }
     const phase = this.player.climb?.phase;
     if (phase === 'climb') {
       const pct = Math.round(this.player.grip);
@@ -436,6 +560,10 @@ export class Game {
 
   private drawTile(x: number, y: number, time: number, season: Season): void {
     const t = this.map.get(x, y), ctx = this.ctx;
+    if (t === Terrain.Water || t === Terrain.DeepWater) {
+      this.water.drawSurfaceTile(ctx, x, y, time, season);
+      return;
+    }
     if (this.mountains.owns(x, y)) {
       // Engine chunks are already on screen; fill with a flat color only while one is still painting.
       if (!this.mountains.isReady(x, y)) {

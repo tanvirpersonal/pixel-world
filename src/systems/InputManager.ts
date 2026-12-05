@@ -69,6 +69,16 @@ export class InputManager {
       jump.addEventListener('pointerup', stop); jump.addEventListener('pointercancel', stop); jump.addEventListener('lostpointercapture', stop);
     }
 
+    const dive = doc.getElementById('dive-button');
+    if (dive) dive.addEventListener('pointerdown', (event) => {
+      event.preventDefault(); this.pressed.add('KeyF'); dive.classList.add('active');
+      dive.setPointerCapture(event.pointerId);
+    });
+    if (dive) {
+      const stop = () => dive.classList.remove('active');
+      dive.addEventListener('pointerup', stop); dive.addEventListener('pointercancel', stop); dive.addEventListener('lostpointercapture', stop);
+    }
+
     doc.getElementById('zoom-in')?.addEventListener('click', () => { this.wheel -= 1; });
     doc.getElementById('zoom-out')?.addEventListener('click', () => { this.wheel += 1; });
   }

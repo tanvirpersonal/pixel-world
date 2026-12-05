@@ -16,6 +16,16 @@ import {
   type ClimbWorld,
 } from './Climbing';
 import { moveBox, normalize } from './PlayerMovement';
+import {
+  DIVE_SPEED,
+  FAST_DIVE_SPEED,
+  FAST_SWIM_SPEED,
+  LOW_OXYGEN_THRESHOLD,
+  MAX_OXYGEN,
+  SWIM_SPEED,
+  type SwimWorld,
+  type WaterMode,
+} from './Swimming';
 
 interface DustPuff {
   x: number;
@@ -82,6 +92,12 @@ export class Player {
   climb: Climb | null = null;
   grip = MAX_GRIP;
   hazard: ClimbHazard = 'none';
+  waterMode: WaterMode = 'none';
+  oxygen = MAX_OXYGEN;
+  swimTime = 0;
+  autoSurfacedOutOfBreath = false;
+  private rippleTimer = 0;
+  private bubbleTimer = 0;
   private dustTimer = 0;
   private frostTimer = 0;
   private readonly dust: DustPuff[] = [];
@@ -92,6 +108,14 @@ export class Player {
 
   get jumping(): boolean {
     return this.jumpZ > 0;
+  }
+
+  get inWater(): boolean {
+    return this.waterMode !== 'none';
+  }
+
+  get underwater(): boolean {
+    return this.waterMode === 'underwater';
   }
 
   triggerHarvest(): void {
@@ -122,8 +146,11 @@ export class Player {
     mountain?: ClimbWorld,
     random: () => number = Math.random,
     jumpPressed = false,
+    water?: SwimWorld,
+    divePressed = false,
   ): void {
     const clampedDt = Math.min(0.05, Math.max(0, dt));
+    this.autoSurfacedOutOfBreath = false;
     if (this.actionTime > 0) this.actionTime = Math.max(0, this.actionTime - clampedDt);
     if (this.landingSquash > 0) this.landingSquash = Math.max(0, this.landingSquash - clampedDt);
 
@@ -143,7 +170,69 @@ export class Player {
     const tileY = Math.floor(this.box.y / T);
     this.hazard = mountain?.hazardAt?.(tileX, tileY) ?? 'none';
 
-    if (this.hazard !== 'none') {
+    const inWaterTile = water ? water.isWater(tileX, tileY) : false;
+    if (!inWaterTile) {
+      this.waterMode = 'none';
+      this.oxygen = Math.min(MAX_OXYGEN, this.oxygen + 48 * clampedDt);
+      this.swimTime = 0;
+    } else {
+      if (this.waterMode === 'none') {
+        this.waterMode = 'surface';
+        this.climb = null;
+        if (this.jumpZ > 0) {
+          this.jumpZ = 0;
+          this.jumpVz = 0;
+          this.climbLeapBoost = false;
+          water?.spawnSplash?.(this.box.x, this.box.y, 12);
+        } else {
+          water?.spawnSplash?.(this.box.x, this.box.y, 7);
+        }
+      }
+
+      if (this.waterMode === 'surface') {
+        this.oxygen = Math.min(MAX_OXYGEN, this.oxygen + 42 * clampedDt);
+        if (divePressed && this.jumpZ === 0 && water) {
+          this.waterMode = 'underwater';
+          this.climb = null;
+          if (!water.isWater(Math.floor((this.box.x - this.box.halfW) / T), tileY)) {
+            this.box.x = Math.max(this.box.x, tileX * T + this.box.halfW + 0.01);
+          }
+          if (!water.isWater(Math.floor((this.box.x + this.box.halfW - 0.001) / T), tileY)) {
+            this.box.x = Math.min(this.box.x, (tileX + 1) * T - this.box.halfW);
+          }
+          if (!water.isWater(tileX, Math.floor((this.box.y - this.box.halfH) / T))) {
+            this.box.y = Math.max(this.box.y, tileY * T + this.box.halfH + 0.01);
+          }
+          if (!water.isWater(tileX, Math.floor((this.box.y + this.box.halfH - 0.001) / T))) {
+            this.box.y = Math.min(this.box.y, (tileY + 1) * T - this.box.halfH);
+          }
+          water.spawnSplash?.(this.box.x, this.box.y, 10);
+        }
+      } else if (this.waterMode === 'underwater') {
+        const nearVent = water?.isNearOxygenSource?.(this.box.x, this.box.y) ?? false;
+        if (nearVent) {
+          this.oxygen = Math.min(MAX_OXYGEN, this.oxygen + 36 * clampedDt);
+        } else {
+          const drain = running ? 6.2 : 4.2;
+          this.oxygen = Math.max(0, this.oxygen - drain * clampedDt);
+        }
+
+        if (divePressed || jumpPressed || this.oxygen <= 0) {
+          this.autoSurfacedOutOfBreath = this.oxygen <= 0;
+          this.waterMode = 'surface';
+          water?.spawnSplash?.(this.box.x, this.box.y, 9);
+        }
+      }
+    }
+
+    const canEnterTile = water
+      ? (tx: number, ty: number) =>
+          this.waterMode === 'underwater'
+            ? water.isWater(tx, ty)
+            : map.isWalkable(tx, ty) || water.isWater(tx, ty)
+      : undefined;
+
+    if (this.hazard !== 'none' && this.waterMode !== 'underwater') {
       this.frostTimer += clampedDt;
       const interval = this.hazard === 'extreme' ? 0.55 : 0.95;
       if (this.frostTimer >= interval) {
@@ -184,8 +273,8 @@ export class Player {
 
     const slopeVec = mountain?.slopeVector?.(tileX, tileY) ?? null;
 
-    // Handle jump initiation (either from flat ground or as a ledge-hop while climbing)
-    if (jumpPressed && this.jumpZ === 0) {
+    // Handle jump initiation (on land, climbing, or splash-hop from water surface)
+    if (jumpPressed && this.jumpZ === 0 && this.waterMode !== 'underwater') {
       if (this.climb && this.climb.phase === 'climb') {
         if (this.grip >= 12) {
           this.grip = Math.max(0, this.grip - CLIMB_JUMP_GRIP_COST);
@@ -198,10 +287,14 @@ export class Player {
         }
       } else if (!this.climb) {
         this.jumpZ = 0.01;
-        this.jumpVz = JUMP_VELOCITY;
+        this.jumpVz = this.waterMode === 'surface' ? JUMP_VELOCITY * 0.78 : JUMP_VELOCITY;
         this.climbLeapBoost = false;
         this.landingSquash = 0;
-        this.spawnDustBurst(3, 14);
+        if (this.waterMode === 'surface') {
+          water?.spawnSplash?.(this.box.x, this.box.y, 8);
+        } else {
+          this.spawnDustBurst(3, 14);
+        }
       }
     }
 
@@ -216,13 +309,19 @@ export class Player {
         this.climbLeapBoost = false;
         this.landingSquash = 0.09;
         landedThisFrame = true;
-        this.spawnDustBurst(4, 16);
+        const postTx = Math.floor(this.box.x / T);
+        const postTy = Math.floor(this.box.y / T);
+        if (water?.isWater(postTx, postTy)) {
+          water.spawnSplash?.(this.box.x, this.box.y, 11);
+        } else {
+          this.spawnDustBurst(4, 16);
+        }
       }
     }
 
     const landTileX = Math.floor(this.box.x / T);
     const landTileY = Math.floor(this.box.y / T);
-    const onWall = this.jumpZ === 0 && (mountain?.isWall(landTileX, landTileY) ?? false);
+    const onWall = this.waterMode === 'none' && this.jumpZ === 0 && (mountain?.isWall(landTileX, landTileY) ?? false);
 
     if (!onWall) {
       this.climb = null;
@@ -246,10 +345,29 @@ export class Player {
       this.actionTime = 0;
     }
 
+    // Gentle ocean current drift while swimming or diving
+    if (this.waterMode !== 'none' && this.jumpZ === 0 && water?.currentAt) {
+      const cur = water.currentAt(landTileX, landTileY);
+      if (Math.abs(cur.x) > 0.01 || Math.abs(cur.y) > 0.01) {
+        const driftScale = this.waterMode === 'underwater' ? 4.5 : 6.0;
+        moveBox(map, this.box, cur.x * driftScale * clampedDt, cur.y * driftScale * clampedDt, undefined, canEnterTile);
+      }
+    }
+
     const [x, y] = normalize(...axis);
     if (x === 0 && y === 0) {
       this.walkTime = 0;
       this.running = false;
+      if (this.waterMode !== 'none') {
+        this.swimTime += clampedDt * 0.65;
+        if (this.waterMode === 'underwater') {
+          this.bubbleTimer += clampedDt;
+          if (this.bubbleTimer >= 0.7) {
+            this.bubbleTimer = 0;
+            water?.spawnBubble?.(this.box.x, this.box.y - 10);
+          }
+        }
+      }
       if (this.jumpZ === 0 && !landedThisFrame) this.idleTime += clampedDt;
       this.dustTimer = 0;
       if (this.climb) {
@@ -266,21 +384,46 @@ export class Player {
     this.idleTime = 0;
     this.running = running && !this.climb;
     const baseWalk = this.running ? CONFIG.runSpeed : CONFIG.walkSpeed;
-    const speed = this.climb
-      ? CLIMB_SPEED
-      : this.jumpZ > 0
-        ? (this.climbLeapBoost ? Math.max(CONFIG.walkSpeed, CLIMB_SPEED * 1.95) : baseWalk * 1.1)
-        : baseWalk;
+    let speed: number;
+    if (this.climb) {
+      speed = CLIMB_SPEED;
+    } else if (this.waterMode === 'underwater') {
+      speed = this.running ? FAST_DIVE_SPEED : DIVE_SPEED;
+    } else if (this.waterMode === 'surface') {
+      speed = this.jumpZ > 0 ? baseWalk * 0.95 : (this.running ? FAST_SWIM_SPEED : SWIM_SPEED);
+    } else if (this.jumpZ > 0) {
+      speed = this.climbLeapBoost ? Math.max(CONFIG.walkSpeed, CLIMB_SPEED * 1.95) : baseWalk * 1.1;
+    } else {
+      speed = baseWalk;
+    }
+
     const prevX = this.box.x;
     const prevY = this.box.y;
-    moveBox(map, this.box, x * speed * clampedDt, y * speed * clampedDt);
+    moveBox(map, this.box, x * speed * clampedDt, y * speed * clampedDt, undefined, canEnterTile);
     const moved = Math.hypot(this.box.x - prevX, this.box.y - prevY);
 
-    if (this.jumpZ === 0) {
+    if (this.waterMode !== 'none') {
+      this.swimTime += clampedDt * (this.running ? 1.7 : 1.1);
+      this.walkTime = 0;
+      if (this.waterMode === 'surface' && moved > 0.15) {
+        this.rippleTimer += clampedDt;
+        if (this.rippleTimer >= (this.running ? 0.22 : 0.36)) {
+          this.rippleTimer = 0;
+          water?.spawnRipple?.(this.box.x, this.box.y);
+        }
+      } else if (this.waterMode === 'underwater') {
+        this.bubbleTimer += clampedDt;
+        if (this.bubbleTimer >= (this.running ? 0.26 : 0.45)) {
+          this.bubbleTimer = 0;
+          water?.spawnBubble?.(this.box.x, this.box.y - 8);
+        }
+      }
+    } else if (this.jumpZ === 0) {
       this.walkTime += clampedDt * (running ? 1.65 : 1);
     } else {
       this.walkTime = 0;
     }
+
     if (Math.abs(x) >= Math.abs(y) && x !== 0) this.facing = x < 0 ? 'left' : 'right';
     else if (y !== 0) this.facing = y < 0 ? 'up' : 'down';
 
@@ -301,7 +444,7 @@ export class Player {
       return;
     }
 
-    if (this.jumpZ === 0 && running && moved > 0.2) {
+    if (this.waterMode === 'none' && this.jumpZ === 0 && running && moved > 0.2) {
       this.dustTimer += clampedDt;
       if (this.dustTimer >= 0.13) {
         this.dustTimer = 0;
@@ -634,6 +777,16 @@ export class Player {
       };
       this.drawJumpSprite(ctx, px, this.facing, this.jumpVz);
       if (this.grip < MAX_GRIP - 0.5) this.drawGripBar(ctx, x, y - lift - 26);
+      return;
+    }
+
+    if (this.waterMode === 'surface') {
+      this.drawSwimSurface(ctx, x, y);
+      return;
+    }
+
+    if (this.waterMode === 'underwater') {
+      this.drawSwimUnderwater(ctx, x, y);
       return;
     }
 
@@ -1014,6 +1167,207 @@ export class Player {
     // Brief crescent swing flash
     if (p > 0.2 && p < 0.85) {
       px(reachX + fx * 2, reachY - 3, 2, 5, PAL.swingArc);
+    }
+  }
+
+  /** Surface swimming pose: chest-deep in animated sea ripples with paddling strokes. */
+  private drawSwimSurface(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const bob = Math.sin(this.swimTime * 4.5) > 0.25 ? 1 : 0;
+    const stroke = Math.floor(this.swimTime * 6) % 2;
+    const px = (ox: number, oy: number, w: number, h: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + ox, y + oy + bob, w, h);
+    };
+
+    // Submerged legs & water surface ripple ring around torso
+    ctx.fillStyle = 'rgba(14, 52, 92, 0.45)';
+    ctx.fillRect(x - 5, y - 4, 10, 5);
+    ctx.fillStyle = 'rgba(166, 229, 255, 0.72)';
+    ctx.fillRect(x - 7 - stroke, y - 3 + bob, 14 + stroke * 2, 1);
+    ctx.fillRect(x - 6, y - 1 + bob, 12, 1);
+
+    const isSide = this.facing === 'left' || this.facing === 'right';
+    const isUp = this.facing === 'up';
+    const dir = this.facing === 'right' ? 1 : -1;
+
+    if (isSide) {
+      const pxs = (ox: number, oy: number, w: number, h: number, color: string) => {
+        px(dir > 0 ? ox : -ox - w, oy, w, h, color);
+      };
+      // Paddling arm reaching forward
+      pxs(2 + stroke, -7, 4, 2, PAL.tunicLight);
+      pxs(6 + stroke, -7, 2, 2, PAL.skinBase);
+
+      // Upper torso & backpack peeking above waterline
+      pxs(-5, -8, 3, 4, PAL.leatherDark);
+      pxs(-3, -8, 6, 5, PAL.outline);
+      pxs(-2, -7, 5, 4, PAL.tunicBase);
+      pxs(-2, -7, 2, 3, PAL.tunicLight);
+
+      // Scarf & head
+      pxs(-2, -10, 4, 3, PAL.skinShadow);
+      pxs(-2, -8, 4, 2, PAL.scarfBase);
+      pxs(-4, -15, 8, 7, PAL.outline);
+      pxs(-3, -16, 6, 8, PAL.outline);
+      pxs(-3, -14, 6, 5, PAL.skinBase);
+      pxs(-1, -14, 3, 3, PAL.skinLight);
+      pxs(1, -12, 1, 2, PAL.outline);
+      pxs(-3, -17, 6, 3, PAL.hairOutline);
+      pxs(-4, -16, 8, 3, PAL.hairDark);
+      pxs(-3, -16, 5, 2, PAL.hairBase);
+      pxs(-4, -14, 3, 4, PAL.hairDark);
+    } else {
+      // Front/back paddling strokes
+      const lArmY = -7 + (stroke === 0 ? -1 : 1);
+      const rArmY = -7 + (stroke === 1 ? -1 : 1);
+      px(-6, lArmY, 2, 3, PAL.tunicBase);
+      px(-6, lArmY + 3, 2, 1, PAL.skinBase);
+      px(4, rArmY, 2, 3, PAL.tunicDark);
+      px(4, rArmY + 3, 2, 1, PAL.skinShadow);
+
+      px(-5, -8, 10, 5, PAL.outline);
+      px(-4, -9, 8, 6, PAL.outline);
+      px(-4, -8, 8, 5, PAL.tunicBase);
+      px(-4, -8, 3, 3, PAL.tunicLight);
+      px(-2, -11, 4, 3, PAL.skinShadow);
+      px(-3, -9, 6, 2, PAL.scarfBase);
+
+      px(-4, -16, 8, 7, PAL.outline);
+      px(-3, -17, 6, 8, PAL.outline);
+      if (!isUp) {
+        px(-3, -15, 6, 5, PAL.skinBase);
+        px(-3, -15, 2, 3, PAL.skinLight);
+        px(-2, -13, 1, 2, PAL.outline);
+        px(1, -13, 1, 2, PAL.outline);
+      }
+      px(-3, -18, 6, 3, PAL.hairOutline);
+      px(-4, -17, 8, 3, PAL.hairDark);
+      px(-3, -17, 6, 2, PAL.hairBase);
+      if (isUp) {
+        px(-4, -15, 8, 5, PAL.hairDark);
+        px(-3, -15, 6, 4, PAL.hairBase);
+      }
+    }
+
+    if (this.actionTime > 0) {
+      this.drawHarvestSwing(ctx, px, 1);
+    }
+  }
+
+  /** Full-body diving pose in the Underwater Biome with kick motion and oxygen bar. */
+  private drawSwimUnderwater(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const floatY = Math.round(Math.sin(this.swimTime * 3.5) * 1.5);
+    const kick = Math.floor(this.swimTime * 7) % 2;
+    const px = (ox: number, oy: number, w: number, h: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + ox, y + oy + floatY, w, h);
+    };
+
+    // Seabed shadow below floating diver
+    ctx.fillStyle = 'rgba(6, 16, 32, 0.30)';
+    ctx.fillRect(x - 5, y + 3, 10, 2);
+
+    const isSide = this.facing === 'left' || this.facing === 'right';
+    const isUp = this.facing === 'up';
+
+    if (isSide) {
+      const dir = this.facing === 'right' ? 1 : -1;
+      // Horizontal swimming posture
+      const pxs = (ox: number, oy: number, w: number, h: number, color: string) => {
+        px(dir > 0 ? ox : -ox - w, oy, w, h, color);
+      };
+      // Kicking legs & boots
+      pxs(-9, -7 + kick, 4, 2, PAL.pantsDark);
+      pxs(-11, -7 + kick, 2, 2, PAL.bootDark);
+      pxs(-9, -5 - kick, 4, 2, PAL.pantsBase);
+      pxs(-11, -5 - kick, 2, 2, PAL.bootBase);
+
+      // Torso & pack
+      pxs(-5, -8, 7, 5, PAL.outline);
+      pxs(-4, -7, 5, 3, PAL.tunicBase);
+      pxs(-4, -7, 3, 2, PAL.tunicLight);
+      pxs(-4, -10, 4, 2, PAL.packBase);
+
+      // Reaching swim arm
+      pxs(1, -6 + kick, 5, 2, PAL.tunicLight);
+      pxs(6, -6 + kick, 2, 2, PAL.skinBase);
+
+      // Scarf & head with diving goggles glint
+      pxs(1, -9, 2, 3, PAL.scarfBase);
+      pxs(2, -12, 6, 6, PAL.outline);
+      pxs(3, -11, 4, 4, PAL.skinBase);
+      pxs(6, -10, 2, 1, '#9af2ff'); // diving goggles visor
+      pxs(2, -13, 5, 2, PAL.hairDark);
+      pxs(1, -11, 2, 3, PAL.hairBase);
+    } else {
+      // Vertical / front-back diving pose
+      const lKick = kick === 0 ? -1 : 1;
+      const rKick = kick === 1 ? -1 : 1;
+      px(-3, -4 + lKick, 3, 3, PAL.pantsDark);
+      px(1, -4 + rKick, 3, 3, PAL.pantsBase);
+      px(-3, -1 + lKick, 3, 2, PAL.bootDark);
+      px(1, -1 + rKick, 3, 2, PAL.bootBase);
+
+      px(-6, -10 + lKick, 2, 4, PAL.tunicBase);
+      px(-6, -6 + lKick, 2, 1, PAL.skinBase);
+      px(4, -10 + rKick, 2, 4, PAL.tunicDark);
+      px(4, -6 + rKick, 2, 1, PAL.skinShadow);
+
+      px(-5, -10, 10, 7, PAL.outline);
+      px(-4, -11, 8, 8, PAL.outline);
+      px(-4, -10, 8, 6, PAL.tunicBase);
+      px(-4, -10, 3, 4, PAL.tunicLight);
+      px(-3, -11, 6, 2, PAL.scarfBase);
+      px(-2, -13, 4, 3, PAL.skinShadow);
+
+      px(-4, -18, 8, 7, PAL.outline);
+      px(-3, -19, 6, 8, PAL.outline);
+      if (!isUp) {
+        px(-3, -17, 6, 5, PAL.skinBase);
+        // Cyan diving goggles
+        px(-3, -15, 6, 2, '#48a8c9');
+        px(-2, -15, 2, 1, '#c4f7ff');
+        px(1, -15, 2, 1, '#c4f7ff');
+      }
+      px(-3, -20, 6, 3, PAL.hairOutline);
+      px(-4, -19, 8, 3, PAL.hairDark);
+      px(-3, -19, 6, 2, PAL.hairBase);
+      if (isUp) {
+        px(-4, -17, 8, 5, PAL.hairDark);
+        px(-3, -17, 6, 4, PAL.hairBase);
+      }
+    }
+
+    if (this.actionTime > 0) {
+      this.drawHarvestSwing(ctx, px, 0);
+    }
+
+    if (this.oxygen < MAX_OXYGEN - 0.5) {
+      this.drawOxygenBar(ctx, x, y - 24 + floatY);
+    }
+  }
+
+  private drawOxygenBar(ctx: CanvasRenderingContext2D, x: number, barY: number): void {
+    const ratio = Math.max(0, Math.min(1, this.oxygen / MAX_OXYGEN));
+    const width = 14;
+    const fillW = Math.round(ratio * (width - 2));
+    const low = this.oxygen < LOW_OXYGEN_THRESHOLD;
+    const pulse = low && Math.floor(performance.now() / 160) % 2 === 0;
+
+    ctx.fillStyle = 'rgba(10, 18, 36, 0.9)';
+    ctx.fillRect(x - 7, barY, width, 4);
+    ctx.fillStyle = 'rgba(28, 48, 76, 0.9)';
+    ctx.fillRect(x - 6, barY + 1, width - 2, 2);
+    if (fillW > 0) {
+      ctx.fillStyle = low
+        ? (pulse ? '#ff7d7d' : '#ffae52')
+        : ratio < 0.5 ? '#5ec8f2' : '#64f5e8';
+      ctx.fillRect(x - 6, barY + 1, fillW, 2);
+    }
+    if (low) {
+      ctx.fillStyle = '#d4f7ff';
+      ctx.fillRect(x - 9, barY, 1, 2);
+      ctx.fillRect(x - 9, barY + 3, 1, 1);
     }
   }
 }

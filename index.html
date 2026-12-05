@@ -14,20 +14,23 @@
   <body>
     <canvas id="game" aria-label="Pixel World game"></canvas>
     <div id="cold-vignette" aria-hidden="true"></div>
+    <div id="underwater-vignette" aria-hidden="true"></div>
     <div id="status" class="panel"></div>
     <div id="summit-toast" class="panel" role="status" aria-live="polite" hidden></div>
     <div id="top-actions">
       <button id="music-toggle" type="button" aria-label="Toggle background music" aria-pressed="false">♫ Tap to start music</button>
+      <button id="dive-toggle" class="hud-action" type="button" aria-label="Dive or surface in water">Dive [F]</button>
       <button id="anim-toggle" class="hud-action" type="button" aria-label="Cycle tree animation type">Anim: Species [T]</button>
       <button id="season-toggle" class="hud-action" type="button" aria-label="Cycle season">Season: Summer [Q]</button>
       <button id="fullscreen-toggle" class="hud-action" type="button" aria-label="Toggle fullscreen">⛶ Fullscreen</button>
     </div>
-    <div id="help" class="panel">WASD / arrows: move · Space: jump · Shift: run · E: chop / mine · T: tree anim · Q: season · Wheel: zoom</div>
+    <div id="help" class="panel">WASD / arrows: move · Space: jump / surface · F: dive · Shift: run / fast swim · E: chop / mine / gather · T: tree anim · Q: season · Wheel: zoom</div>
     <div id="touch-controls" aria-label="Touch game controls">
       <div id="joystick" class="joystick" aria-label="Movement joystick"><div id="joystick-stick" class="joystick-stick"></div></div>
       <div class="touch-actions">
         <div class="zoom-controls"><button id="zoom-in" class="touch-button zoom-button" aria-label="Zoom in">+</button><button id="zoom-out" class="touch-button zoom-button" aria-label="Zoom out">−</button></div>
         <button id="run-button" class="touch-button run-button" aria-label="Run">RUN</button>
+        <button id="dive-button" class="touch-button dive-button" aria-label="Dive or surface">DIVE</button>
         <button id="jump-button" class="touch-button jump-button" aria-label="Jump">JUMP</button>
         <button id="harvest-button" class="touch-button harvest-button" aria-label="Harvest">E<br/>HARVEST</button>
       </div>

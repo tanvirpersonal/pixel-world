@@ -10,6 +10,7 @@ import {
 
 const status = document.getElementById('status')!;
 const musicButton = document.getElementById('music-toggle') as HTMLButtonElement;
+const diveButton = document.getElementById('dive-toggle') as HTMLButtonElement | null;
 const animButton = document.getElementById('anim-toggle') as HTMLButtonElement | null;
 const seasonButton = document.getElementById('season-toggle') as HTMLButtonElement | null;
 const fullscreenButton = document.getElementById('fullscreen-toggle') as HTMLButtonElement | null;
@@ -28,8 +29,10 @@ try {
     (hud) => {
       if (animButton) animButton.textContent = `Anim: ${hud.animationLabel} [T]`;
       if (seasonButton) seasonButton.textContent = `Season: ${hud.seasonLabel} [Q]`;
+      if (diveButton) diveButton.textContent = hud.underwater ? 'Surface [F]' : 'Dive [F]';
     },
   );
+  diveButton?.addEventListener('click', () => game.requestDiveToggle());
   animButton?.addEventListener('click', () => game.cycleAnimationType());
   seasonButton?.addEventListener('click', () => game.cycleSeason());
 

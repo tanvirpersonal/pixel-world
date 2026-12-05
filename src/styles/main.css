@@ -24,6 +24,18 @@ canvas.playing { visibility: visible; }
 }
 body.in-game.hazard-cold #cold-vignette { opacity: 0.65; }
 body.in-game.hazard-extreme #cold-vignette { opacity: 1; }
+#underwater-vignette {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0;
+  transition: opacity 220ms ease;
+  background: radial-gradient(circle at 50% 50%, rgba(18, 94, 134, 0.08) 38%, rgba(6, 36, 68, 0.56) 100%);
+}
+body.in-game.water-underwater #underwater-vignette { opacity: 1; }
+body.in-game.water-underwater.water-low-oxygen #underwater-vignette {
+  background: radial-gradient(circle at 50% 50%, rgba(18, 94, 134, 0.12) 34%, rgba(168, 48, 62, 0.52) 100%);
+}
+#dive-toggle { display: none; border-color: #6fd3f7; color: #dff8ff; background: rgba(14, 48, 76, 0.92); }
+body.in-game.water-surface #dive-toggle,
+body.in-game.water-underwater #dive-toggle { display: inline-block; }
 #summit-toast {
   top: max(54px, calc(env(safe-area-inset-top) + 46px)); left: 50%;
   transform: translateX(-50%);
@@ -107,6 +119,9 @@ body.in-game #touch-controls { display: none; }
   .touch-button { border: 2px solid #e8d5a4; border-radius: 50%; color: #fff4d7; background: rgba(36,48,68,.82); font: 700 13px/1.1 ui-monospace,monospace; text-shadow: 0 1px 2px #000; box-shadow: 0 3px 12px #0007; display: grid; place-items: center; pointer-events: auto; padding: 0; user-select: none; }
   .touch-button.active { background: rgba(169,119,48,.95); transform: scale(.96); }
   .run-button { width: 60px; height: 60px; margin-bottom: 4px; }
+  .dive-button { width: 58px; height: 58px; margin-bottom: 4px; border-color: #64e8de; background: rgba(16, 74, 92, 0.88); display: none; }
+  body.in-game.water-surface .dive-button,
+  body.in-game.water-underwater .dive-button { display: grid; }
   .jump-button { width: 62px; height: 62px; margin-bottom: 4px; border-color: #93c9e8; background: rgba(34, 60, 88, 0.86); }
   .harvest-button { width: 74px; height: 74px; border-color: #d6b45e; background: rgba(112,72,37,.88); }
   .zoom-controls { display: flex; flex-direction: column; gap: 7px; margin-right: 2px; }.zoom-button { width: 36px; height: 36px; font-size: 20px; }
@@ -148,6 +163,7 @@ body.in-game #touch-controls { display: none; }
     gap: 8px;
   }
   .run-button { width: 52px; height: 52px; font-size: 11px; }
+  .dive-button { width: 52px; height: 52px; font-size: 10px; }
   .jump-button { width: 54px; height: 54px; font-size: 11px; }
   .harvest-button { width: 66px; height: 66px; font-size: 11px; }
   .zoom-button { width: 32px; height: 32px; font-size: 18px; }
