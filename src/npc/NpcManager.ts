@@ -1,0 +1,232 @@
+import { hash2 } from '../world/WorldGenerator';
+import { Terrain } from '../world/Terrain';
+import type { TileMap } from '../world/TileMap';
+import type { MobEntity } from '../mobs/MobTypes';
+import { npcDepthItems } from './NpcRenderer';
+import type { NpcAction, NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState } from './NpcTypes';
+
+const DAY_SECONDS = 240;
+const MALE_NAMES = ['Aren','Bram','Cai','Darin','Eren','Finn','Galen','Hale','Ilan','Jory','Kellan','Lio'];
+const FEMALE_NAMES = ['Ayla','Bryn','Cora','Dara','Elin','Faye','Gwen','Hana','Iris','Juna','Kira','Lumi'];
+const SKIN = ['#f0c6a0','#dba77f','#bd805d','#8e5d45','#f5d3b1'];
+const HAIR = ['#30231f','#5a3928','#a66a36','#d1b078','#25232a','#76513d'];
+const SHIRTS = ['#527f65','#a65349','#52749a','#b38a48','#87649a','#4c9991','#b36e42'];
+const TROUSERS = ['#354b56','#51413a','#4a536e','#6b5944','#343d42'];
+const JOBS: NpcJob[] = ['farmer','woodcutter','hunter','builder','guard','trader'];
+const TRAITS: NpcTrait[] = ['brave','kind','curious','hardworking','social','cautious','strong','clever'];
+
+function pick<T>(items: readonly T[], n: number): T { return items[Math.abs(n) % items.length]; }
+function makeCitizen(id: string, seed: number, x: number, y: number, gender: NpcGender, age: number, job: NpcJob): NpcCitizen {
+  const a = Math.floor(hash2(seed, 3, 11) * 100000);
+  return {
+    id, name: pick(gender === 'male' ? MALE_NAMES : FEMALE_NAMES, a),
+    gender, age,
+    appearance: {
+      skin: pick(SKIN, a + 1), hair: pick(HAIR, a + 4), shirt: pick(SHIRTS, a + 7),
+      trousers: pick(TROUSERS, a + 9), hairStyle: (a % 4) as 0|1|2|3, accessory: ((a >> 2) % 4) as 0|1|2|3,
+    },
+    traits: [pick(TRAITS, a + 2), pick(TRAITS, a + 5)], job,
+    x, y, homeId: null, spouseId: null, parentIds: [], childIds: [],
+    hunger: 12 + hash2(a, seed, 2) * 28, energy: 65 + hash2(a, seed, 4) * 30,
+    health: 100, action: 'idle', facing: hash2(a, seed, 5) > .5 ? 1 : -1,
+    targetX: x, targetY: y, workTimer: 0, lastBirthDay: -99, alive: true,
+  };
+}
+
+export class NpcManager {
+  private state: NpcWorldState;
+  private readonly lastUpdate = new Map<string, number>();
+  private simAccumulator = 0;
+
+  constructor(private readonly map: TileMap, private readonly seed: number, private readonly tileSize: number, centerX: number, centerY: number, saved?: NpcWorldState) {
+    if (saved && Array.isArray(saved.citizens) && Array.isArray(saved.houses) && Array.isArray(saved.settlements)) {
+      this.state = structuredClone(saved);
+      return;
+    }
+    const cx = centerX, cy = centerY;
+    const citizens: NpcCitizen[] = [];
+    const jobs: NpcJob[] = ['farmer','woodcutter','builder','hunter','guard','trader'];
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2;
+      const x = cx + Math.cos(angle) * (26 + (i % 2) * 10);
+      const y = cy + Math.sin(angle) * (20 + (i % 2) * 8);
+      const gender: NpcGender = i % 2 === 0 ? 'male' : 'female';
+      citizens.push(makeCitizen(`npc-${i + 1}`, seed + i * 173, x, y, gender, 22 + (i * 7) % 18, jobs[i]));
+    }
+    this.state = {
+      citizens, houses: [], settlements: [{
+        id: 'settlement-1', name: 'Greenhaven', centerX: cx, centerY: cy,
+        houseIds: [], food: 48, wood: 36, stone: 8, hasMarket: false, marketX: cx + 54, marketY: cy + 34,
+      }], nextId: 7, lastSimulatedDay: 0,
+    };
+    this.assignInitialHomes();
+  }
+
+  getState(): NpcWorldState { return structuredClone(this.state); }
+  getCitizens(): readonly NpcCitizen[] { return this.state.citizens; }
+  getPopulation(): number { return this.state.citizens.filter(n => n.alive).length; }
+
+  update(view: {x:number;y:number;width:number;height:number}, dt: number, day: number, mobs: readonly MobEntity[] = []): void {
+    const step = Math.min(.05, Math.max(0, dt));
+    this.simAccumulator += step;
+    const visiblePad = 160;
+    const minX = view.x - visiblePad, maxX = view.x + view.width + visiblePad;
+    const minY = view.y - visiblePad, maxY = view.y + view.height + visiblePad;
+    for (const npc of this.state.citizens) {
+      if (!npc.alive) continue;
+      const near = npc.x >= minX && npc.x <= maxX && npc.y >= minY && npc.y <= maxY;
+      if (!near) continue;
+      this.updateNeeds(npc, step);
+      this.moveCitizen(npc, step);
+      this.reactToThreats(npc, mobs);
+    }
+    if (day > this.state.lastSimulatedDay) {
+      for (let d = this.state.lastSimulatedDay + 1; d <= day; d++) this.simulateDay(d);
+      this.state.lastSimulatedDay = day;
+    }
+  }
+
+  getDepthItems(ctx: CanvasRenderingContext2D, view: {x:number;y:number;width:number;height:number}, time: number): NpcDepthItem[] {
+    const pad = 50;
+    const citizens = this.state.citizens.filter(n => n.alive && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
+    const houses = this.state.houses.filter(h => h.x >= view.x-pad && h.x <= view.x+view.width+pad && h.y >= view.y-pad && h.y <= view.y+view.height+pad);
+    const settlements = this.state.settlements.filter(s => s.centerX >= view.x-300 && s.centerX <= view.x+view.width+300 && s.centerY >= view.y-300 && s.centerY <= view.y+view.height+300);
+    return npcDepthItems(ctx, citizens, houses, settlements, time);
+  }
+
+  private assignInitialHomes(): void {
+    const settlement = this.state.settlements[0];
+    for (let i = 0; i < 2; i++) {
+      const house = this.createHouse(settlement.centerX + (i-0.5)*42, settlement.centerY + 46);
+      const pair = this.state.citizens.slice(i*2, i*2+2);
+      for (const n of pair) n.homeId = house.id;
+      house.ownerIds.push(...pair.map(n => n.id));
+      pair[0].spouseId = pair[1].id; pair[1].spouseId = pair[0].id;
+    }
+  }
+
+  private createHouse(x: number, y: number): NpcHouse {
+    const house: NpcHouse = { id: `house-${this.state.nextId++}`, x, y, ownerIds: [], level: 1 };
+    this.state.houses.push(house);
+    this.state.settlements[0].houseIds.push(house.id);
+    return house;
+  }
+
+  private updateNeeds(npc: NpcCitizen, dt: number): void {
+    npc.hunger = Math.min(100, npc.hunger + dt * (npc.traits.includes('hardworking') ? 1.5 : 1.1));
+    npc.energy = Math.max(0, npc.energy - dt * (npc.action === 'working' ? 1.5 : .45));
+    if (npc.hunger > 88) { npc.health = Math.max(0, npc.health - dt * 1.4); if (npc.health <= 0) npc.alive = false; }
+    if (npc.energy < 12) npc.action = 'sleeping';
+    else if (npc.hunger > 72) npc.action = 'eating';
+  }
+
+  private moveCitizen(npc: NpcCitizen, dt: number): void {
+    const home = this.state.houses.find(h => h.id === npc.homeId);
+    let tx = npc.targetX, ty = npc.targetY;
+    if (npc.action === 'sleeping' || npc.action === 'eating') { tx = home?.x ?? npc.x; ty = home?.y ?? npc.y; }
+    const dx = tx - npc.x, dy = ty - npc.y, d = Math.hypot(dx, dy);
+    if (d < 3) {
+      npc.x = tx; npc.y = ty;
+      if (npc.action === 'sleeping') npc.energy = Math.min(100, npc.energy + dt * 7);
+      if (npc.action === 'eating') { npc.hunger = Math.max(10, npc.hunger - dt * 9); this.state.settlements[0].food = Math.max(0, this.state.settlements[0].food - dt * .08); }
+      return;
+    }
+    const speed = npc.age < 3 ? 7 : npc.age < 18 ? 13 : 20;
+    const nx = npc.x + dx / d * speed * dt, ny = npc.y + dy / d * speed * dt;
+    const txTile = Math.floor(nx / this.tileSize), tyTile = Math.floor(ny / this.tileSize);
+    if (this.map.isWalkable(txTile, tyTile) && this.map.get(txTile, tyTile) !== Terrain.DeepWater) {
+      npc.x = nx; npc.y = ny; npc.facing = dx >= 0 ? 1 : -1;
+    } else { npc.targetX = npc.x; npc.targetY = npc.y; }
+  }
+
+  private reactToThreats(npc: NpcCitizen, mobs: readonly MobEntity[]): void {
+    for (const mob of mobs) {
+      if (mob.dead || mob.disposition !== 'hostile') continue;
+      const d = Math.hypot(mob.x - npc.x, mob.y - npc.y);
+      if (d > 44) continue;
+      if (npc.job === 'guard' || npc.traits.includes('brave')) {
+        npc.action = 'fighting'; mob.hp = Math.max(0, mob.hp - 2); mob.hitFlash = .12;
+        if (mob.hp <= 0) mob.dead = true;
+      } else {
+        npc.action = 'fleeing';
+        const dx = npc.x - mob.x, dy = npc.y - mob.y, len = Math.hypot(dx,dy) || 1;
+        npc.targetX = npc.x + dx/len*64; npc.targetY = npc.y + dy/len*64;
+      }
+      return;
+    }
+  }
+
+  private simulateDay(day: number): void {
+    const settlement = this.state.settlements[0];
+    const living = this.state.citizens.filter(n => n.alive);
+    for (const npc of living) {
+      npc.age += 1;
+      npc.hunger = Math.min(100, npc.hunger + 14);
+      if (npc.job === 'farmer' || npc.job === 'hunter') settlement.food += 3 + (npc.traits.includes('hardworking') ? 2 : 0);
+      if (npc.job === 'woodcutter') settlement.wood += 4;
+      if (npc.job === 'builder') settlement.stone += 1;
+      if (npc.job === 'trader') { settlement.food += 1; settlement.wood += 1; }
+      if (npc.age >= 18 && !npc.spouseId) this.tryMarriage(npc, day);
+      if (npc.age >= 18 && npc.spouseId && npc.gender === 'female' && day - npc.lastBirthDay >= 3 && settlement.food >= 12 && this.state.citizens.filter(c => c.alive).length < 40) {
+        this.createBaby(npc, day);
+      }
+    }
+    this.growSettlement();
+    for (const npc of living) {
+      if (npc.age >= 18 && !npc.homeId) this.assignHome(npc);
+      if (npc.age >= 18 && npc.homeId && !npc.spouseId && !this.state.citizens.some(c => c.alive && c.spouseId === npc.id)) this.tryMarriage(npc, day);
+    }
+    settlement.food = Math.max(0, settlement.food - living.length * 1.2);
+    if (settlement.food === 0) for (const npc of living) npc.health = Math.max(0, npc.health - 2);
+  }
+
+  private tryMarriage(npc: NpcCitizen, day: number): void {
+    if (npc.age < 18 || npc.spouseId) return;
+    const match = this.state.citizens.find(other => other.alive && other.id !== npc.id && other.age >= 18 && other.gender !== npc.gender && !other.spouseId && Math.abs(other.age - npc.age) < 22);
+    if (!match) return;
+    npc.spouseId = match.id; match.spouseId = npc.id;
+    const house = this.state.houses.find(h => h.id === npc.homeId) ?? this.state.houses.find(h => h.id === match.homeId) ?? this.assignHome(npc);
+    npc.homeId = house.id; match.homeId = house.id;
+    if (!house.ownerIds.includes(npc.id)) house.ownerIds.push(npc.id);
+    if (!house.ownerIds.includes(match.id)) house.ownerIds.push(match.id);
+    npc.action = 'socializing'; match.action = 'socializing';
+    npc.lastBirthDay = Math.min(npc.lastBirthDay, day - 3);
+  }
+
+  private createBaby(mother: NpcCitizen, day: number): void {
+    const father = this.state.citizens.find(n => n.id === mother.spouseId && n.alive);
+    if (!father) return;
+    const id = `npc-${this.state.nextId++}`;
+    const gender: NpcGender = hash2(this.seed, day + this.state.nextId, 91) > .5 ? 'male' : 'female';
+    const baby = makeCitizen(id, this.seed + day * 13 + this.state.nextId, mother.x, mother.y, gender, 0, 'farmer');
+    baby.parentIds = [mother.id, father.id]; baby.homeId = mother.homeId;
+    baby.action = 'idle'; baby.targetX = mother.x; baby.targetY = mother.y;
+    mother.childIds.push(id); father.childIds.push(id); mother.lastBirthDay = day;
+    this.state.citizens.push(baby);
+    const house = this.state.houses.find(h => h.id === mother.homeId);
+    if (house && house.ownerIds.length >= 4) house.level = 2;
+  }
+
+  private assignHome(npc: NpcCitizen): NpcHouse {
+    const available = this.state.houses.find(h => h.ownerIds.length < 4);
+    const house = available ?? this.createHouse(npc.x + 26, npc.y + 20);
+    if (!house.ownerIds.includes(npc.id)) house.ownerIds.push(npc.id);
+    npc.homeId = house.id;
+    return house;
+  }
+
+  private growSettlement(): void {
+    const settlement = this.state.settlements[0];
+    const adults = this.state.citizens.filter(n => n.alive && n.age >= 18);
+    const homesNeeded = Math.ceil(adults.length / 2);
+    while (settlement.houseIds.length < homesNeeded) {
+      const i = settlement.houseIds.length;
+      this.createHouse(settlement.centerX + ((i % 4) - 1.5) * 38, settlement.centerY + 54 + Math.floor(i / 4) * 32);
+    }
+    if (settlement.houseIds.length >= 6 && !settlement.hasMarket) {
+      settlement.hasMarket = true;
+      settlement.marketX = settlement.centerX + 70;
+      settlement.marketY = settlement.centerY - 34;
+    }
+  }
+}
