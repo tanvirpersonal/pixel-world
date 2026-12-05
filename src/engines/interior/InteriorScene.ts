@@ -27,23 +27,27 @@ export class InteriorScene {
     ctx.imageSmoothingEnabled = false;
     const scale = Math.max(1, Math.min(width / (ROOM_W + 16), height / (ROOM_H + 16)));
     ctx.setTransform(scale, 0, 0, scale, Math.round((width - ROOM_W * scale) / 2), Math.round((height - ROOM_H * scale) / 2));
-    paintShell(ctx, night);
+    paintShell(ctx, night, time);
     const items = [
       ...FURNITURE.map((f) => ({ y: f.y + f.h, draw: () => paintFurniture(ctx, f, time) })),
       { y: this.y, draw: () => drawPlayer(this.x, this.y) },
     ].sort((a, b) => a.y - b.y);
     for (const item of items) item.draw();
-    paintLight(ctx, night);
+    paintLight(ctx, night, time);
     const near = this.target();
     if (near) {
       ctx.font = '7px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      const lx = near.x + near.w / 2, ly = near.kind === 'door' ? near.y - 12 : near.y - 16;
-      const w = ctx.measureText(near.label).width + 8;
+      const bob = Math.round(Math.sin(time * 4));
+      const lx = near.x + near.w / 2;
+      const ly = (near.kind === 'door' ? near.y - 12 : near.y - 16) + bob;
+      const labelW = typeof ctx.measureText === 'function' ? ctx.measureText(near.label).width : near.label.length * 4.5;
+      const w = labelW + 8;
       ctx.fillStyle = 'rgba(14,18,32,0.92)';
       ctx.fillRect(lx - w / 2 - 1, ly - 8, w + 2, 12);
       ctx.fillStyle = '#d4a359';
       ctx.fillRect(lx - w / 2 - 1, ly - 8, w + 2, 1);
+      ctx.fillRect(lx - w / 2 - 1, ly + 3, w + 2, 1);
       ctx.fillStyle = '#ffe7a8';
       ctx.fillText(near.label, lx, ly + 1);
     }
