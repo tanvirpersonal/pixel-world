@@ -34,7 +34,7 @@ describe('deterministic village generation', () => {
       const hx = Math.floor(house.x / 16), hy = Math.floor(house.y / 16);
       const doorRoadY = house.doorSide === 'south' ? hy + 1 : hy - 3;
       expect(roads.has(`${hx},${doorRoadY}`)).toBe(true);
-      for (let y = hy - 1; y <= hy + 1; y++) {
+      for (let y = hy - 1; y <= hy; y++) {
         for (let x = hx - 1; x <= hx + 1; x++) expect(roads.has(`${x},${y}`)).toBe(false);
       }
     }
