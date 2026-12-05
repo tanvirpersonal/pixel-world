@@ -223,7 +223,6 @@ export class NpcManager {
       npc.age += 1;
       npc.hunger = Math.min(100, npc.hunger + 14);
       if (npc.job === 'trader') { settlement.food += 1; settlement.wood += 1; }
-      for (const node of this.state.resources ?? []) if (node.stock < node.maxStock) node.stock = Math.min(node.maxStock, node.stock + (node.kind === 'food' ? 1 : 0.5));
       const workOffset = (hash2(this.seed + day, Number(npc.id.replace(/\D/g, '')) || 0, 77) - .5) * 90;
       const resourceKind = npc.job === 'woodcutter' ? 'wood' : npc.job === 'builder' ? 'stone' : npc.job === 'farmer' || npc.job === 'hunter' ? 'food' : null;
       const resource = resourceKind ? (this.state.resources ?? []).filter(r => r.kind === resourceKind && r.stock > 0).sort((a,b) => Math.hypot(a.x-npc.x,a.y-npc.y)-Math.hypot(b.x-npc.x,b.y-npc.y))[0] : undefined;
@@ -235,6 +234,7 @@ export class NpcManager {
         this.createBaby(npc, day);
       }
     }
+    for (const node of this.state.resources ?? []) if (node.stock < node.maxStock) node.stock = Math.min(node.maxStock, node.stock + (node.kind === 'food' ? 1 : 0.5));
     this.growSettlement();
     if (settlement.hasMarket) this.runMarketTrades(settlement);
     for (const npc of living) {
