@@ -104,16 +104,16 @@ export class NpcManager {
   private assignInitialHomes(): void {
     const settlement = this.state.settlements[0];
     for (let i = 0; i < 2; i++) {
-      const house = this.createHouse(settlement.centerX + (i-0.5)*42, settlement.centerY + 46);
       const pair = this.state.citizens.slice(i*2, i*2+2);
+      const house = this.createHouse(settlement.centerX + (i-0.5)*42, settlement.centerY + 46, pair[0].job);
       for (const n of pair) n.homeId = house.id;
       house.ownerIds.push(...pair.map(n => n.id));
       pair[0].spouseId = pair[1].id; pair[1].spouseId = pair[0].id;
     }
   }
 
-  private createHouse(x: number, y: number): NpcHouse {
-    const house: NpcHouse = { id: `house-${this.state.nextId++}`, x, y, ownerIds: [], level: 1 };
+  private createHouse(x: number, y: number, specialty: NpcJob = 'farmer'): NpcHouse {
+    const house: NpcHouse = { id: `house-${this.state.nextId++}`, x, y, ownerIds: [], level: 1, specialty };
     this.state.houses.push(house);
     this.state.settlements[0].houseIds.push(house.id);
     return house;
@@ -200,7 +200,7 @@ export class NpcManager {
     npc.spouseId = match.id; match.spouseId = npc.id;
     const settlement = this.state.settlements[0];
     const familyIndex = this.state.houses.length;
-    const house = this.createHouse(settlement.centerX + ((familyIndex % 5) - 2) * 34, settlement.centerY + 58 + Math.floor(familyIndex / 5) * 34);
+    const house = this.createHouse(settlement.centerX + ((familyIndex % 5) - 2) * 34, settlement.centerY + 58 + Math.floor(familyIndex / 5) * 34, npc.job);
     npc.homeId = house.id; match.homeId = house.id;
     if (!house.ownerIds.includes(npc.id)) house.ownerIds.push(npc.id);
     if (!house.ownerIds.includes(match.id)) house.ownerIds.push(match.id);
@@ -225,7 +225,7 @@ export class NpcManager {
 
   private assignHome(npc: NpcCitizen): NpcHouse {
     const available = this.state.houses.find(h => h.ownerIds.length < 4);
-    const house = available ?? this.createHouse(npc.x + 26, npc.y + 20);
+    const house = available ?? this.createHouse(npc.x + 26, npc.y + 20, npc.job);
     if (!house.ownerIds.includes(npc.id)) house.ownerIds.push(npc.id);
     npc.homeId = house.id;
     return house;
@@ -243,7 +243,8 @@ export class NpcManager {
     const homesNeeded = housed.size + Math.ceil(unhoused / 2);
     while (settlement.houseIds.length < homesNeeded) {
       const i = settlement.houseIds.length;
-      this.createHouse(settlement.centerX + ((i % 4) - 1.5) * 38, settlement.centerY + 54 + Math.floor(i / 4) * 32);
+      const worker = adults[i % Math.max(1, adults.length)];
+      this.createHouse(settlement.centerX + ((i % 4) - 1.5) * 38, settlement.centerY + 54 + Math.floor(i / 4) * 32, worker?.job ?? 'farmer');
     }
     if (settlement.houseIds.length >= 6 && !settlement.hasMarket) {
       settlement.hasMarket = true;
