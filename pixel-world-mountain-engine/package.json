@@ -1,0 +1,20 @@
+{
+  "name": "pixel-world",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "vitest run tests && npm --prefix pixel-trees test",
+    "demo:mountain": "vite --config vite.mountain-demo.config.ts",
+    "build:mountain-demo": "vite build --config vite.mountain-demo.config.ts"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

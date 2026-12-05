@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#101629" />
+    <title>Pixel World - Mountain Engine demo</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; height: 100%; background: #0d1220; overflow: hidden; font: 13px/1.35 system-ui, sans-serif; color: #e8ecf6; }
+      #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; image-rendering: pixelated; }
+      .panel { position: fixed; background: rgba(12, 18, 34, 0.86); border: 1px solid #2c3a5e; border-radius: 10px; padding: 10px; backdrop-filter: blur(4px); }
+      #controls { top: max(8px, env(safe-area-inset-top)); left: 8px; width: 236px; max-height: calc(100% - 24px); overflow: auto; }
+      #controls h1 { margin: 0 0 6px; font-size: 14px; letter-spacing: 0.04em; }
+      #controls.collapsed .body { display: none; }
+      .row { display: flex; gap: 6px; margin: 6px 0; align-items: center; flex-wrap: wrap; }
+      label { display: flex; align-items: center; gap: 4px; }
+      input[type="text"] { width: 96px; background: #0b1020; color: inherit; border: 1px solid #36466f; border-radius: 6px; padding: 5px 6px; }
+      select { background: #0b1020; color: inherit; border: 1px solid #36466f; border-radius: 6px; padding: 5px; }
+      button { background: #243456; color: inherit; border: 1px solid #3d5190; border-radius: 6px; padding: 6px 9px; font: inherit; cursor: pointer; }
+      button:active { background: #31457a; }
+      .legend { display: grid; grid-template-columns: 14px 1fr; gap: 3px 6px; margin-top: 6px; font-size: 12px; }
+      .sw { width: 12px; height: 12px; border-radius: 2px; border: 1px solid #0006; }
+      #info { right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); min-width: 200px; white-space: pre; font: 12px/1.4 ui-monospace, monospace; }
+      #zoom { right: 8px; top: max(8px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+      #zoom button { width: 40px; height: 40px; font-size: 20px; padding: 0; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" aria-label="Mountain Engine demo canvas"></canvas>
+    <div id="controls" class="panel">
+      <h1>MOUNTAIN ENGINE <button id="toggle" style="float:right;padding:1px 7px">-</button></h1>
+      <div class="body">
+        <div class="row">
+          <input id="seed" type="text" value="42" aria-label="Seed" />
+          <button id="regen">Regenerate</button>
+          <button id="random">Random</button>
+        </div>
+        <div class="row">
+          <label>Quality
+            <select id="quality">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <button id="range0">Range 1</button>
+          <button id="range1">Range 2</button>
+          <button id="peak">Tallest peak</button>
+        </div>
+        <div class="row">
+          <label><input id="m-res" type="checkbox" checked /> Resources</label>
+          <label><input id="m-water" type="checkbox" checked /> Water</label>
+          <label><input id="m-cave" type="checkbox" checked /> Caves</label>
+          <label><input id="m-wild" type="checkbox" /> Wildlife</label>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+    <div id="zoom" class="panel"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">-</button></div>
+    <div id="info" class="panel"></div>
+    <script type="module" src="/src/engines/mountain/demo/main.ts"></script>
+  </body>
+</html>

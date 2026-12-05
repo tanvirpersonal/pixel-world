@@ -1,0 +1,54 @@
+# Development Log
+
+- 2026-12-05: Audit - the GitHub repository was empty (no commits). Chose TypeScript + Vite + Canvas 2D.
+- 2026-12-05: README added
+- 2026-12-05: Architecture documented
+- 2026-12-05: File manifest planned
+- 2026-12-05: Progress tracking added
+- 2026-12-05: Development log started
+- 2026-12-05: Session handover added
+- 2026-12-05: gitignore added
+- 2026-12-05: package.json and lockfile added; dependencies installed
+- 2026-12-05: Strict TypeScript config added
+- 2026-12-05: Game configuration added
+- 2026-12-05: Terrain types added
+- 2026-12-05: Tile map with bounds handling added
+- 2026-12-05: Seeded world generator added; tests pass
+- 2026-12-05: Collision system added
+- 2026-12-05: Collision-aware movement added; tests pass
+- 2026-12-05: Keyboard and wheel input added
+- 2026-12-05: Player entity with procedural sprite and walk animation added
+- 2026-12-05: Camera follow, bounds and smooth zoom added
+- 2026-12-05: Stylesheet added
+- 2026-12-05: Game loop and tile renderer added; build and browser test pass
+- 2026-12-05: Entry point added
+- 2026-12-05: CSS type declaration added
+- 2026-12-05: index.html added; game is playable
+- 2026-12-05: Vite config with relative base added
+- 2026-12-05: README updated
+- 2026-12-05: Progress updated
+- 2026-12-05: Session handover updated
+- 2026-12-05: Added GitHub Pages deploy workflow to fix 404 for main.ts when source was served directly (deployment not yet confirmed)
+- 2026-12-05: Integrated the local pixel-trees engine into Game.ts: seeded mixed-biome forests are placed only on forest terrain, tree sprites are cached and depth-sorted with the player, and ambient leaf pixels add subtle motion.
+- 2026-12-05: Updated the root test script so `npm test` runs the main Vitest suite and the `pixel-trees` package tests.
+- 2026-12-05: GitHub Actions exposed a test-runner collision: root Vitest auto-discovered pixel-trees/test/engine.test.js (Node's built-in node:test suite) and failed with 'No test suite found'. Restricted root Vitest to tests/ and runs pixel-trees tests separately.
+- 2026-12-05: Added five deterministic macro-biomes, deterministic wind sway, E-key tree harvesting and size-based wood rewards on tree-ecosystem-upgrade.
+- 2026-12-05: Merged the tree ecosystem upgrade into main after pull-request validation.
+- 2026-12-05: Started Android-first usability pass on branch `android-touch-controls`.
+- 2026-12-05: Added mobile viewport metadata, full-screen responsive canvas and safe-area-aware layout.
+- 2026-12-05: Added virtual joystick, hold-to-run, E/HARVEST action and touch zoom controls.
+- 2026-12-05: Retained keyboard and mouse controls for desktop.
+- 2026-12-05: Added Android play instructions. PR #3 opened; CI and real-device testing pending.
+- 2026-12-05: PR #3 merged to main as c1867b4. Tests, typecheck and production build passed; Pages deploy failed because deploy-pages could not resolve the uploaded artifact.
+- 2026-12-05: Retried deployment; GitHub then reported multiple artifacts named github-pages in the same workflow run.
+- 2026-12-05: Fixed Pages artifact ambiguity by naming artifacts with github.run_id and github.run_attempt and passing the exact same name to deploy-pages. Commit: 3ca644d. Fresh deployment validation pending verification.
+- 2026-12-05: Merged PR #5 to main as 9f57cce. Organized the opening soundtrack under music/tracks and added startup playback with an autoplay fallback.
+- 2026-12-05: Added Path Beyond the Canopy to music/tracks and changed startup music to choose a random track on each page load, then play a random next track at each track end without immediate repeats. Browser autoplay and live-site playback still require verification.
+
+- 2026-12-05: Added a title screen and main-menu flow. Opening the site now shows the menu instead of starting gameplay; New World creates a fresh random world seed and starts exploration.
+- 2026-12-05: Added Settings and Credits panels, Escape-to-pause, Resume and Main Menu return. Continue and Save remain clearly disabled/unavailable until a real SaveSystem exists.
+
+- 2026-12-05: Added the independent Mountain Engine in `src/engines/mountain/` (not integrated, game code and coordinate system untouched). Seeded ranges, peaks, ridges, cliffs, valleys, passes, terraces, caves, snow patches, trails, springs/snowmelt/waterfall sources and streams; five elevation zones; stone, iron, gold, coal and snow-water deposits; wildlife spawn data; pine, birch, bush and alpine-plant data; chunked, cached, culled canvas renderer with procedural pixel-art terrain and sprites.
+- 2026-12-05: Added a standalone demo (`mountain-demo.html`, `npm run demo:mountain`, `npm run build:mountain-demo`) separate from the game build. Ran it in headless Chromium: no console errors, ~60 fps in the sandbox.
+- 2026-12-05: Validation: `npm test` (76 root Vitest tests, 58 for the engine, plus 15 pixel-trees tests), `npm run typecheck` and `npm run build` pass locally; the game's production bundle hash was identical before and after (engine not bundled into the game).
+- 2026-12-05: Tests caught and fixed two real defects: stream sources were not part of their own stream, and merging streams produced duplicate waterfall ids. Tuned layout (peak height spread, range separation, snowline) and slope thresholds from measured distributions; fixed flat summit plateaus with a soft elevation limit.
