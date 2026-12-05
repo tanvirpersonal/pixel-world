@@ -6,7 +6,8 @@
 - Removed the unused `src/world/MountainSystem.ts` and the duplicate upload folder.
 - Verified: typecheck, tests, build, one headless desktop screenshot. Not verified on Android or the live site.
 - Deploy: a5ccf61 and 1d47f3d failed in `deploy-pages` ("try again later"); 5084383 deployed successfully with the mountain engine active.
-- Pending: harvesting mountain trees, season support on mountains, mining/wildlife/cave gameplay.
+- Mountain pine and birch trees can be harvested with E (no felling animation; not persisted).
+- Pending: season support on mountains, mining/wildlife/cave gameplay.
 
 ## Current priority
 Verify the title/menu flow, live GitHub Pages build and Android playability. Do not claim the live site is updated until the latest GitHub Actions deployment succeeds.

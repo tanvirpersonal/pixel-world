@@ -198,7 +198,10 @@ export class Game {
       target = tree;
     }
 
-    if (!target) return;
+    if (!target) {
+      this.wood += this.mountains.harvest(this.player.box.x, this.player.box.y, fx, fy);
+      return;
+    }
     const tx = Math.floor(target.x / T), ty = Math.floor(target.y / T);
     const forest = this.forests[FOREST_BIOMES.indexOf(this.biomeAt(tx, ty))];
     forest?.remove(target.id);

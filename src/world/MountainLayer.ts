@@ -1,5 +1,5 @@
 import { MountainEngine, MountainRenderer, MountainZone } from '../engines/mountain';
-import type { MountainDepthItem, MountainQuality, MountainView } from '../engines/mountain';
+import type { MountainDepthItem, MountainQuality, MountainView, VegetationInstance } from '../engines/mountain';
 import { Terrain } from './Terrain';
 import type { TileMap } from './TileMap';
 
@@ -12,6 +12,8 @@ export class MountainLayer {
   private readonly engine: MountainEngine;
   private readonly renderer: MountainRenderer;
   private readonly owned: Uint8Array;
+  /** Tile indices of harvested trees (the engine places at most one plant per tile). */
+  private readonly felled = new Set<number>();
 
   constructor(private readonly map: TileMap, seed: number, tileSize: number, quality: MountainQuality = 'medium') {
     this.engine = MountainEngine.create({ seed, widthTiles: map.width, heightTiles: map.height, tileSize, quality });
@@ -54,9 +56,36 @@ export class MountainLayer {
     this.renderer.drawTerrain(ctx, view);
   }
 
+  private isStanding(px: number, py: number): boolean {
+    const T = this.engine.config.tileSize;
+    const x = Math.floor(px / T), y = Math.floor(py / T);
+    return this.owns(x, y) && !this.felled.has(y * this.map.width + x);
+  }
+
+  /** Fell the nearest standing pine or birch within reach in the facing direction. Returns wood gained. */
+  harvest(px: number, py: number, fx: number, fy: number, reach = 34): number {
+    const T = this.engine.config.tileSize;
+    const rect = {
+      minTx: Math.floor((px - reach) / T), minTy: Math.floor((py - reach) / T),
+      maxTx: Math.floor((px + reach) / T), maxTy: Math.floor((py + reach) / T),
+    };
+    let target: VegetationInstance | undefined;
+    let best = reach;
+    for (const v of this.engine.vegetationIn(rect)) {
+      if ((v.kind !== 'pine' && v.kind !== 'birch') || !this.isStanding(v.x, v.y)) continue;
+      const dx = v.x - px, dy = v.y - py;
+      const distance = Math.hypot(dx, dy);
+      if (distance > best || dx * fx + dy * fy < 0) continue;
+      best = distance;
+      target = v;
+    }
+    if (!target) return 0;
+    this.felled.add(Math.floor(target.y / T) * this.map.width + Math.floor(target.x / T));
+    return [1, 3, 4][target.size];
+  }
+
   /** Depth-sorted mountain vegetation, restricted to engine-owned tiles. */
   depthItems(ctx: CanvasRenderingContext2D, view: MountainView): MountainDepthItem[] {
-    const T = this.engine.config.tileSize;
-    return this.renderer.getDepthItems(ctx, view, (v) => this.owns(Math.floor(v.x / T), Math.floor(v.y / T)));
+    return this.renderer.getDepthItems(ctx, view, (v) => this.isStanding(v.x, v.y));
   }
 }
