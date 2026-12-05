@@ -75,3 +75,5 @@
 - Added `tests/npc/NpcManager.test.ts` for variation, family/birth, persistence and market threshold.
 - Important scope boundary: this is the first NPC prototype, not the complete civilization request. Advanced pathfinding, fully simulated resource collection, child-to-adult progression, multiple villages, player-facing market transactions/trading UI and extensive survival/combat balancing remain pending.
 - Validation/browser status: GitHub Actions must be checked for the latest commit; no NPC browser screenshot or real-device playtest has been performed.
+
+- 2026-12-05: NPC milestone validation passed at `888d870`: root Vitest suite (including NPC tests), pixel-trees tests, strict TypeScript typecheck and production build all passed; GitHub Pages deploy succeeded in Actions run `47525316863`. Visual gameplay and real-device behaviour remain unverified.
