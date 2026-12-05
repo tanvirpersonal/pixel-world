@@ -45,6 +45,7 @@ export interface NpcHouse {
   ownerIds: string[];
   level: 1 | 2;
   specialty?: NpcJob;
+  doorSide?: 'north' | 'south';
 }
 
 export interface NpcSettlement {
@@ -77,6 +78,8 @@ export interface NpcWorldState {
   houses: NpcHouse[];
   settlements: NpcSettlement[];
   resources?: NpcResourceNode[];
+  /** Generated village street tiles; optional for older save compatibility. */
+  villageRoads?: { x: number; y: number }[];
   nextId: number;
   lastSimulatedDay: number;
 }
