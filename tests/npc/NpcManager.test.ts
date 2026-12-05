@@ -20,7 +20,8 @@ describe('NPC village life simulation', () => {
     expect(new Set(citizens.map(n => n.appearance.shirt)).size).toBeGreaterThan(1);
     expect(new Set(citizens.map(n => n.job)).size).toBeGreaterThan(3);
     expect(citizens.filter(n => n.spouseId).length).toBe(4);
-    expect(manager.getState().houses).toHaveLength(2);
+    expect(manager.getState().houses.length).toBeGreaterThanOrEqual(4);
+    expect(manager.getState().villageRoads?.length).toBeGreaterThan(0);
   });
 
   it('simulates work, births, family growth and persistent household state over game days', () => {
