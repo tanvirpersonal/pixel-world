@@ -5,7 +5,7 @@
 - `src/world/MountainLayer.ts` activates it: engine zones set mountain terrain and walkability; engine renders ground and vegetation.
 - Removed the unused `src/world/MountainSystem.ts` and the duplicate upload folder.
 - Verified: typecheck, tests, build, one headless desktop screenshot. Not verified on Android or the live site.
-- Mountain pine and birch trees can be harvested with E (no felling animation; not persisted).
+- Lower mountain zones use the game's own soil and trees; the engine draws only rock and snow.
 - Pending: season support on mountains, mining/wildlife/cave gameplay.
 
 Progress is measured by checked entries in `FILE_MANIFEST.md`.

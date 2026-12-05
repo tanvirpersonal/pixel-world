@@ -1,7 +1,8 @@
 import { MountainEngine, MountainRenderer, MountainZone } from '../engines/mountain';
-import type { MountainDepthItem, MountainQuality, MountainView, VegetationInstance } from '../engines/mountain';
+import type { MountainDepthItem, MountainQuality, MountainView } from '../engines/mountain';
 import { Terrain } from './Terrain';
 import type { TileMap } from './TileMap';
+import { hash2 } from './WorldGenerator';
 
 /**
  * Host adapter that activates the Mountain Engine inside the game map.
@@ -12,13 +13,13 @@ export class MountainLayer {
   private readonly engine: MountainEngine;
   private readonly renderer: MountainRenderer;
   private readonly owned: Uint8Array;
-  /** Tile indices of harvested trees (the engine places at most one plant per tile). */
-  private readonly felled = new Set<number>();
+  private readonly highForest: Uint8Array;
 
   constructor(private readonly map: TileMap, seed: number, tileSize: number, quality: MountainQuality = 'medium') {
     this.engine = MountainEngine.create({ seed, widthTiles: map.width, heightTiles: map.height, tileSize, quality });
     this.renderer = new MountainRenderer(this.engine);
     this.owned = new Uint8Array(map.width * map.height);
+    this.highForest = new Uint8Array(map.width * map.height);
     this.apply();
   }
 
@@ -31,7 +32,13 @@ export class MountainLayer {
         if (t === Terrain.DeepWater || t === Terrain.Water || t === Terrain.Sand) continue;
         if (t === Terrain.Foothills || t === Terrain.Mountain || t === Terrain.Peak) t = Terrain.Grass;
         const tile = engine.tileAt(x, y);
-        if (tile && tile.zone !== MountainZone.Lowland) {
+        // Lower slopes use the game's own soil and trees so they match the rest of the world.
+        if (tile && tile.zone === MountainZone.Foothills) t = t === Terrain.Forest ? t : Terrain.Grass;
+        else if (tile && tile.zone === MountainZone.ForestMountain) {
+          t = Terrain.Forest;
+          this.highForest[y * map.width + x] = 1;
+        }
+        else if (tile && tile.zone !== MountainZone.Lowland) {
           this.owned[y * map.width + x] = 1;
           if (tile.walkable) t = Terrain.Foothills;
           else t = tile.zone === MountainZone.Summit ? Terrain.Peak : Terrain.Mountain;
@@ -39,6 +46,36 @@ export class MountainLayer {
         map.set(x, y, t);
       }
     }
+  }
+
+  /** Forest on the middle slopes, which should grow conifers. */
+  isHighForest(x: number, y: number): boolean {
+    return this.map.inBounds(x, y) && this.highForest[y * this.map.width + x] === 1;
+  }
+
+  /** Spill rock raggedly onto neighbouring land so the border does not follow the tile grid. */
+  drawFringe(ctx: CanvasRenderingContext2D, view: MountainView): void {
+    const T = this.engine.config.tileSize;
+    const x1 = Math.ceil((view.x + view.width) / T), y1 = Math.ceil((view.y + view.height) / T);
+    ctx.save();
+    ctx.beginPath();
+    for (let y = Math.floor(view.y / T); y <= y1; y++) {
+      for (let x = Math.floor(view.x / T); x <= x1; x++) {
+        const t = this.map.get(x, y);
+        if (this.owns(x, y) || t === Terrain.Water || t === Terrain.DeepWater) continue;
+        for (let i = 0; i < T; i += 2) {
+          const depth = (side: number) => 2 * (1 + Math.floor(hash2(x * T + i, y * T + side, 77) * 4));
+          let d: number;
+          if (this.owns(x - 1, y)) { d = depth(0); ctx.rect(x * T, y * T + i, d, 2); }
+          if (this.owns(x + 1, y)) { d = depth(1); ctx.rect((x + 1) * T - d, y * T + i, d, 2); }
+          if (this.owns(x, y - 1)) { d = depth(2); ctx.rect(x * T + i, y * T, 2, d); }
+          if (this.owns(x, y + 1)) { d = depth(3); ctx.rect(x * T + i, (y + 1) * T - d, 2, d); }
+        }
+      }
+    }
+    ctx.clip();
+    this.renderer.drawTerrain(ctx, view);
+    ctx.restore();
   }
 
   owns(x: number, y: number): boolean {
@@ -56,36 +93,13 @@ export class MountainLayer {
     this.renderer.drawTerrain(ctx, view);
   }
 
-  private isStanding(px: number, py: number): boolean {
-    const T = this.engine.config.tileSize;
-    const x = Math.floor(px / T), y = Math.floor(py / T);
-    return this.owns(x, y) && !this.felled.has(y * this.map.width + x);
-  }
-
-  /** Fell the nearest standing pine or birch within reach in the facing direction. Returns wood gained. */
-  harvest(px: number, py: number, fx: number, fy: number, reach = 34): number {
-    const T = this.engine.config.tileSize;
-    const rect = {
-      minTx: Math.floor((px - reach) / T), minTy: Math.floor((py - reach) / T),
-      maxTx: Math.floor((px + reach) / T), maxTy: Math.floor((py + reach) / T),
-    };
-    let target: VegetationInstance | undefined;
-    let best = reach;
-    for (const v of this.engine.vegetationIn(rect)) {
-      if ((v.kind !== 'pine' && v.kind !== 'birch') || !this.isStanding(v.x, v.y)) continue;
-      const dx = v.x - px, dy = v.y - py;
-      const distance = Math.hypot(dx, dy);
-      if (distance > best || dx * fx + dy * fy < 0) continue;
-      best = distance;
-      target = v;
-    }
-    if (!target) return 0;
-    this.felled.add(Math.floor(target.y / T) * this.map.width + Math.floor(target.x / T));
-    return [1, 3, 4][target.size];
-  }
-
-  /** Depth-sorted mountain vegetation, restricted to engine-owned tiles. */
+  /** Small plants on rock and snow only; trees come from the game's own forests. */
   depthItems(ctx: CanvasRenderingContext2D, view: MountainView): MountainDepthItem[] {
-    return this.renderer.getDepthItems(ctx, view, (v) => this.isStanding(v.x, v.y));
+    const T = this.engine.config.tileSize;
+    return this.renderer.getDepthItems(
+      ctx,
+      view,
+      (v) => v.kind !== 'pine' && v.kind !== 'birch' && this.owns(Math.floor(v.x / T), Math.floor(v.y / T)),
+    );
   }
 }

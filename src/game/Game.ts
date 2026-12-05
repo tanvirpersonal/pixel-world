@@ -149,6 +149,7 @@ export class Game {
 
   /** Large deterministic regions give each forest a distinct ecological identity. */
   private biomeAt(tileX: number, tileY: number): Biome {
+    if (this.mountains.isHighForest(tileX, tileY)) return 'conifer';
     const gx = Math.floor(tileX / BIOME_REGION_TILES);
     const gy = Math.floor(tileY / BIOME_REGION_TILES);
     const roll = hash2(gx, gy, this.seed + 505);
@@ -198,10 +199,7 @@ export class Game {
       target = tree;
     }
 
-    if (!target) {
-      this.wood += this.mountains.harvest(this.player.box.x, this.player.box.y, fx, fy);
-      return;
-    }
+    if (!target) return;
     const tx = Math.floor(target.x / T), ty = Math.floor(target.y / T);
     const forest = this.forests[FOREST_BIOMES.indexOf(this.biomeAt(tx, ty))];
     forest?.remove(target.id);
@@ -231,6 +229,7 @@ export class Game {
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) this.drawTile(x, y, time, season);
     }
+    this.mountains.drawFringe(ctx, view);
 
     const standingTrees = this.visibleTrees(view);
     this.rustleNearbyTrees(standingTrees);
