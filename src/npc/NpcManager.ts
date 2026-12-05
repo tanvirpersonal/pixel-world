@@ -207,7 +207,8 @@ export class NpcManager {
     if (!house.ownerIds.includes(npc.id)) house.ownerIds.push(npc.id);
     if (!house.ownerIds.includes(match.id)) house.ownerIds.push(match.id);
     npc.action = 'socializing'; match.action = 'socializing';
-    npc.lastBirthDay = Math.min(npc.lastBirthDay, day - 3);
+    npc.lastBirthDay = day;
+    match.lastBirthDay = day;
   }
 
   private createBaby(mother: NpcCitizen, day: number): void {
