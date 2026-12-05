@@ -77,3 +77,8 @@ Each living NPC now has a runtime `Player` controller. The AI selects a destinat
 - The first validation run failed only in the new village road-clearance test: the test treated the rendered house anchor Y as the footprint tile Y, but the generator intentionally stores the house sprite's bottom anchor one tile below the footprint origin.
 - Corrected the test to subtract that one-tile anchor offset before checking road/footprint overlap. Production code was not changed for this test-only coordinate mismatch.
 - Re-run validation after commit `2e3fa55`; build/deploy remains unverified until Actions completes.
+
+### TypeScript unused-variable correction
+- GitHub Actions reported TS6199 at `src/npc/VillageGenerator.ts`: the road-branch loop declared `hx` and `hy` but never used them.
+- Removed only that unused declaration; the corridor endpoints and generated road layout are unchanged. Fix committed as `ae5c7d4`.
+- Validation for this commit is pending; do not treat the fix as build-verified until the corresponding Actions run completes.
