@@ -45,3 +45,12 @@ Saved terrain overrides painted from build mode (`src/building/BuildEditor.ts`);
 
 ## Workflow
 Small steps; verify, commit and push each; never force-push.
+
+
+## NPC system handover
+- New module: `src/npc/`. Read `PROJECT_PROGRESS.md` and the NPC section in `DEVELOPMENT_LOG.md` first.
+- Current implemented slice: six seed-generated citizens, two initial married households plus two unpaired adults, distinct pixel-art clothing/hair/accessories, six job roles, needs, daily resource stock changes, family links, marriage, births, house growth, market stall at six houses, guard/brave combat and civilian flee response.
+- NPC state is saved under optional `npcs` in save version 1; older saves should still load.
+- Tests: `tests/npc/NpcManager.test.ts`.
+- Not complete: proper pathfinding, real per-task harvesting/animations, adult lifecycle from child, multiple villages, market inventory/transactions/player trade, combat balance and NPC HUD/social interactions.
+- Before adding more features, inspect latest Actions runs and fix all typecheck/test/build failures. Do not claim browser/Android validation until actually performed.
