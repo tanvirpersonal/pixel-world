@@ -39,6 +39,8 @@ describe('NPC village life simulation', () => {
   it('opens a village market after the settlement grows to six houses', () => {
     const manager = new NpcManager(grassWorld(), 79, 16, 512, 512);
     const state = manager.getState();
+    state.settlements[0].food = 72;
+    state.settlements[0].wood = 8;
     for (let i = 0; i < 4; i++) {
       const id = `extra-house-${i}`;
       state.houses.push({ id, x: 600 + i * 20, y: 600, ownerIds: [], level: 1, specialty: 'trader' });
@@ -47,5 +49,7 @@ describe('NPC village life simulation', () => {
     const grown = new NpcManager(grassWorld(), 79, 16, 512, 512, state);
     grown.update({ x: 0, y: 0, width: 1200, height: 1200 }, 0.05, 1);
     expect(grown.getState().settlements[0].hasMarket).toBe(true);
+    expect(grown.getState().settlements[0].tradeCount).toBe(1);
+    expect(grown.getState().settlements[0].wood).toBeGreaterThan(8);
   });
 });
