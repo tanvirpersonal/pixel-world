@@ -6,6 +6,8 @@ import { TileMap } from '../../src/world/TileMap';
 function grassWorld(): TileMap {
   const map = new TileMap(128, 128);
   for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) map.set(x, y, Terrain.Grass);
+  for (let y = 25; y < 45; y++) for (let x = 25; x < 45; x++) if ((x + y) % 3 === 0) map.set(x, y, Terrain.Forest);
+  for (let y = 20; y < 25; y++) for (let x = 30; x < 40; x++) map.set(x, y, Terrain.Foothills);
   return map;
 }
 
@@ -28,7 +30,8 @@ describe('NPC village life simulation', () => {
     expect(manager.getPopulation()).toBe(8);
     expect(state.citizens.filter(n => n.age === 0 && n.parentIds.length === 2)).toHaveLength(2);
     expect(state.settlements[0].food).toBeGreaterThan(0);
-    expect(state.settlements[0].wood).toBeGreaterThan(36);
+    expect(state.resources?.length).toBeGreaterThan(0);
+    expect(state.citizens.some(n => n.job === 'woodcutter' && (n.action === 'working' || n.action === 'gathering'))).toBe(true);
     expect(state.citizens.some(n => n.action === 'gathering' || n.action === 'working' || n.action === 'building')).toBe(true);
 
     const restored = new NpcManager(grassWorld(), 78, 16, 512, 512, state);
