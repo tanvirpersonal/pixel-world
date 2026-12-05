@@ -306,7 +306,7 @@ export class Game {
   }
 
   private placeStructure(kind: 'cabin' | 'campfire', x: number, y: number): boolean {
-    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    const ty = Math.floor(y / T);
     const halfWidth = kind === 'cabin' ? 24 : 6, depth = kind === 'cabin' ? 14 : 4;
     for (let cy = Math.floor((y - depth) / T); cy <= ty; cy++) {
       for (let cx = Math.floor((x - halfWidth) / T); cx <= Math.floor((x + halfWidth) / T); cx++) {
