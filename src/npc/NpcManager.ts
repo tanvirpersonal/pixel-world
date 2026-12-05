@@ -3,9 +3,8 @@ import { Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
 import type { MobEntity } from '../mobs/MobTypes';
 import { npcDepthItems } from './NpcRenderer';
-import type { NpcAction, NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState } from './NpcTypes';
+import type { NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState } from './NpcTypes';
 
-const DAY_SECONDS = 240;
 const MALE_NAMES = ['Aren','Bram','Cai','Darin','Eren','Finn','Galen','Hale','Ilan','Jory','Kellan','Lio'];
 const FEMALE_NAMES = ['Ayla','Bryn','Cora','Dara','Elin','Faye','Gwen','Hana','Iris','Juna','Kira','Lumi'];
 const SKIN = ['#f0c6a0','#dba77f','#bd805d','#8e5d45','#f5d3b1'];
@@ -35,8 +34,6 @@ function makeCitizen(id: string, seed: number, x: number, y: number, gender: Npc
 
 export class NpcManager {
   private state: NpcWorldState;
-  private readonly lastUpdate = new Map<string, number>();
-  private simAccumulator = 0;
 
   constructor(private readonly map: TileMap, private readonly seed: number, private readonly tileSize: number, centerX: number, centerY: number, saved?: NpcWorldState) {
     if (saved && Array.isArray(saved.citizens) && Array.isArray(saved.houses) && Array.isArray(saved.settlements)) {
@@ -68,7 +65,6 @@ export class NpcManager {
 
   update(view: {x:number;y:number;width:number;height:number}, dt: number, day: number, mobs: readonly MobEntity[] = []): void {
     const step = Math.min(.05, Math.max(0, dt));
-    this.simAccumulator += step;
     const visiblePad = 160;
     const minX = view.x - visiblePad, maxX = view.x + view.width + visiblePad;
     const minY = view.y - visiblePad, maxY = view.y + view.height + visiblePad;
