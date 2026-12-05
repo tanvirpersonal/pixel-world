@@ -145,7 +145,7 @@ export class LandChunkCache {
           continue;
         }
         hasLand = true;
-        tileRenderer.drawTile(ctx as CanvasRenderingContext2D, map, tx, ty, seed, 0, season, biomeAt(tx, ty));
+        tileRenderer.drawTile(ctx as CanvasRenderingContext2D, map, tx, ty, seed, 0, season, biomeAt(tx, ty), biomeAt);
       }
     }
 
@@ -161,7 +161,7 @@ export class LandChunkCache {
           for (const [rx, ry, w, h] of spill.rects) ctx.rect(tx * T + rx, ty * T + ry, w, h);
           ctx.clip();
           ctx.translate((tx - spill.nx) * T, (ty - spill.ny) * T);
-          tileRenderer.drawTile(ctx as CanvasRenderingContext2D, map, spill.nx, spill.ny, seed, 0, season, biomeAt(spill.nx, spill.ny));
+          tileRenderer.drawTile(ctx as CanvasRenderingContext2D, map, spill.nx, spill.ny, seed, 0, season, biomeAt(spill.nx, spill.ny), biomeAt);
           ctx.restore();
         }
       }
