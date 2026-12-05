@@ -1,3 +1,4 @@
+import { paintCabin } from '../engines/building/CabinPainter';
 import type { NpcCitizen, NpcDepthItem, NpcHouse, NpcResourceNode, NpcSettlement } from './NpcTypes';
 
 function pixel(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
@@ -40,23 +41,40 @@ export function drawNpc(ctx: CanvasRenderingContext2D, npc: NpcCitizen, time: nu
   ctx.restore();
 }
 
+/** Reuses the exact player Build Mode cabin sprite family for NPC homes. */
+export function npcHouseCabinVariant(house: NpcHouse): number {
+  const professionVariant: Record<string, number> = {
+    farmer: 2,
+    woodcutter: 0,
+    hunter: 1,
+    builder: 3,
+    guard: 1,
+    trader: 2,
+  };
+  const base = professionVariant[house.specialty ?? 'farmer'] ?? 0;
+  // Keep the profession's visual identity while allowing neighboring homes to vary.
+  const idNoise = [...house.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return (base + (idNoise % 2)) % 4;
+}
+
 export function drawNpcHouse(ctx: CanvasRenderingContext2D, house: NpcHouse): void {
   const x = Math.round(house.x), y = Math.round(house.y);
-  const roof: Record<string, string> = { farmer: '#66884d', woodcutter: '#98613a', hunter: '#4e6848', builder: '#8b8272', guard: '#536d91', trader: '#a84f45' };
-  const walls: Record<string, string> = { farmer: '#8a6746', woodcutter: '#75513b', hunter: '#65533b', builder: '#77736b', guard: '#6b6255', trader: '#986044' };
-  pixel(ctx, walls[house.specialty ?? 'farmer'], x - 13, y - 4, 26, 15);
-  pixel(ctx, roof[house.specialty ?? 'farmer'], x - 16, y - 12, 32, 10);
-  if (house.doorSide === 'north') {
-    pixel(ctx, '#6d3d2b', x - 2, y - 4, 5, 8);
-    pixel(ctx, '#f0c77a', x - 10, y, 4, 4);
-    pixel(ctx, '#f0c77a', x + 6, y, 4, 4);
-  } else {
-    pixel(ctx, '#6d3d2b', x - 2, y + 2, 5, 9);
-    pixel(ctx, '#f0c77a', x - 10, y, 4, 4);
-    pixel(ctx, '#f0c77a', x + 6, y, 4, 4);
+  ctx.save();
+  ctx.translate(x - 28, y - 46);
+  paintCabin(ctx, npcHouseCabinVariant(house), 'summer');
+  ctx.restore();
+
+  // Profession sign: small, readable accents without introducing a second house art style.
+  const signColors: Record<string, string> = {
+    farmer: '#83a94d', woodcutter: '#98613a', hunter: '#5d7950',
+    builder: '#a7a39a', guard: '#6684ad', trader: '#c36a52',
+  };
+  ctx.fillStyle = signColors[house.specialty ?? 'farmer'] ?? '#83a94d';
+  ctx.fillRect(x - 2, y - 22, 5, 3);
+  if (house.level === 2) {
+    ctx.fillStyle = '#f1d18a';
+    ctx.fillRect(x - 1, y - 26, 3, 2);
   }
-  pixel(ctx, '#d8b27b', x - 17, y + 10, 34, 2);
-  if (house.level === 2) pixel(ctx, '#d5a06b', x - 5, y - 17, 10, 5);
 }
 
 export function drawResourceNode(ctx: CanvasRenderingContext2D, node: NpcResourceNode): void {
