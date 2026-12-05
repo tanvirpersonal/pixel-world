@@ -1,5 +1,9 @@
 # NEXT SESSION HANDOVER
 
+## Village life (2026-12-05)
+Day/night routines (sleep indoors, evening gathering, guard patrol), tile pathfinding around houses, roads laid to new houses, talking and barter with coins, village report panel, visiting village houses. Village life: typecheck, 146/146 Vitest tests, build, and a headless phone-size Chromium check (talk, trade panel, village report, visit a house with residents; no page errors) passed. A full day/night cycle was not watched in the browser; not tested on a real phone.
+Remaining: multiple villages, player-driven construction orders, raids/territory, adult job choice for children.
+
 ## Latest (2026-12-05)
 Directional cabins: typecheck, 140/140 Vitest tests, 15/15 pixel-trees tests, build, and headless desktop Chromium screenshots (four facings, village) passed with no page errors. Not tested on a real phone. Cabin art lives in `src/engines/building/CabinPainter.ts`; never rotate sprites, paint a view per facing. Village houses are not enterable yet.
 

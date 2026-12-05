@@ -10,6 +10,7 @@ import { npcDepthItems, npcHouseSite } from './NpcRenderer';
 import { doorOf, facingOf } from '../engines/building/Facing';
 import { findPath, houseFootprint, type Tile } from './Pathfinding';
 import { chooseActivity } from './Routine';
+import { describe, greeting, offersFor, trade, type Wallet } from './Trade';
 import type { NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState, NpcResourceNode } from './NpcTypes';
 
 const MALE_NAMES = ['Aren','Bram','Cai','Darin','Eren','Finn','Galen','Hale','Ilan','Jory','Kellan','Lio'];
@@ -275,6 +276,51 @@ export class NpcManager {
       npc.targetX = (atMarket ? village.marketX : village.centerX) + ((n * 17) % 41) - 20;
       npc.targetY = (atMarket ? village.marketY + 14 : village.centerY) + ((n * 11) % 21) - 10;
     }
+  }
+
+  /** Closest villager who is outdoors and within reach. */
+  nearestCitizen(x: number, y: number, reach = 22): NpcCitizen | null {
+    let best: NpcCitizen | null = null, bestD = reach;
+    for (const n of this.state.citizens) {
+      if (!n.alive || this.isIndoors(n)) continue;
+      const d = Math.hypot(n.x - x, n.y - y);
+      if (d < bestD) { best = n; bestD = d; }
+    }
+    return best;
+  }
+
+  /** Village house whose doorstep is within reach. */
+  houseAtDoor(x: number, y: number, reach = 20): NpcHouse | null {
+    return this.state.houses.find(h => {
+      const door = doorOf({ x: h.x, y: h.y, rotation: facingOf(h.doorSide) });
+      return Math.hypot(door.x - x, door.y - y) < reach;
+    }) ?? null;
+  }
+
+  residentsAtHome(houseId: string): NpcCitizen[] {
+    return this.state.citizens.filter(n => n.homeId === houseId && this.isIndoors(n));
+  }
+
+  conversation(id: string) {
+    const npc = this.state.citizens.find(n => n.id === id && n.alive);
+    if (!npc) return null;
+    return { title: npc.name, subtitle: describe(npc), line: greeting(npc, this.state.settlements[0]), offers: offersFor(npc) };
+  }
+
+  tradeWith(id: string, offerId: string, wallet: Wallet): { ok: boolean; message: string } {
+    const offer = this.conversation(id)?.offers.find(o => o.id === offerId);
+    return offer ? trade(offer, wallet, this.state.settlements[0]) : { ok: false, message: 'That offer is gone' };
+  }
+
+  report() {
+    const v = this.state.settlements[0];
+    const living = this.state.citizens.filter(n => n.alive);
+    return {
+      title: v.name,
+      subtitle: `${living.length} villagers · ${this.state.houses.length} houses${v.hasMarket ? ' · market open' : ''}`,
+      line: `Food ${Math.floor(v.food)} · Wood ${Math.floor(v.wood)} · Stone ${Math.floor(v.stone)} · Coins ${v.coins ?? 0}`,
+      residents: living.map(n => `${n.name}: ${describe(n)}`),
+    };
   }
 
   /** True while a citizen is inside their home, sleeping or eating. */

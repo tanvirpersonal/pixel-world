@@ -30,6 +30,7 @@ export interface SavedGameState {
   readonly npcs?: NpcWorldState;
   /** Optional so saves made before roads still load. */
   readonly roads?: RoadTile[];
+  readonly coins?: number;
   /** Items kept in the cabin chest. */
   readonly stash?: Goods;
   readonly discoveredSummits: string[];

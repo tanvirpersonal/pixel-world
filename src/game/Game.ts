@@ -10,7 +10,7 @@ import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
 import { RoadManager, type RoadTile } from '../roads/RoadManager';
 import { applyRoadStroke, tileLine } from '../roads/RoadPlacement';
 import { RoadRenderer } from '../roads/RoadRenderer';
-import { emptyGoods, InteriorScene, moveGoods, type Goods } from '../engines/interior';
+import { emptyGoods, GUEST_SPOTS, InteriorScene, moveGoods, type Goods } from '../engines/interior';
 import { BuildingEngine, FACING_NAMES, type GroundAt } from '../engines/building';
 import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
@@ -106,6 +106,10 @@ export class Game {
   private interior: InteriorScene | null = null;
   private readonly stash: Goods = emptyGoods();
   private mealCooldown = 0;
+  private visiting = false;
+  private coins = 5;
+  /** Opens the conversation panel for a villager. */
+  onTalk?: (npcId: string) => void;
   /** Lets the page open overlays requested from inside a cabin. */
   onPanelRequest?: (panel: 'craft' | 'map') => void;
   private buildMode = false;
@@ -229,6 +233,7 @@ export class Game {
       Object.assign(this.gear, savedState.gear ?? {});
       this.structures.load(savedState.structures ?? []);
       this.roads.load(savedState.roads ?? villageState.villageRoads ?? []);
+      this.coins = savedState.coins ?? this.coins;
       if (savedState.stash) Object.assign(this.stash, structuredClone(savedState.stash));
       for (const s of savedState.discoveredSummits ?? []) this.discoveredSummits.add(s);
       for (const u of savedState.discoveredUnderwater ?? []) this.discoveredUnderwater.add(u);
@@ -281,6 +286,50 @@ export class Game {
     return this.structures.findNearestRestable(this.player.box.x, this.player.box.y, 28);
   }
 
+  /** What pressing E would do with the village here, if anything. */
+  private villageTarget(): { shortLabel: string; buttonLabel: string; hintText: string; run: () => void } | null {
+    if (this.player.inWater || this.player.climb || this.player.jumping) return null;
+    const { x, y } = this.player.box;
+    const npc = this.npcs.nearestCitizen(x, y);
+    if (npc) return { shortLabel: 'TALK', buttonLabel: `Talk to ${npc.name} [E]`, hintText: 'E: Talk', run: () => this.onTalk?.(npc.id) };
+    const house = this.npcs.houseAtDoor(x, y);
+    if (house) return { shortLabel: 'VISIT', buttonLabel: 'Visit House [E]', hintText: 'E: Visit', run: () => this.visitHouse(house.id) };
+    return null;
+  }
+
+  private visitHouse(houseId: string): void {
+    const guests = this.npcs.residentsAtHome(houseId).slice(0, GUEST_SPOTS.length).map((npc, i) => {
+      const spot = GUEST_SPOTS[i];
+      const actor = new Player(spot.x, spot.y);
+      actor.setAppearance(npc.appearance);
+      return { id: npc.id, name: npc.name, x: spot.x, y: spot.y, draw: (ctx: CanvasRenderingContext2D) => actor.draw(ctx) };
+    });
+    this.visiting = true;
+    this.setIndoors(new InteriorScene(guests));
+    this.setFeedback(guests.length ? `${guests.map((g) => g.name).join(', ')} at home` : 'Nobody is home right now', 2.4);
+  }
+
+  getConversation(npcId: string) {
+    const talk = this.npcs.conversation(npcId);
+    return talk && { ...talk, purse: `Your wood ${this.wood} · coins ${this.coins} · HP ${Math.ceil(this.player.hp)}` };
+  }
+
+  getVillageReport() {
+    return { ...this.npcs.report(), purse: `Your wood ${this.wood} · coins ${this.coins}` };
+  }
+
+  tradeWith(npcId: string, offerId: string): { ok: boolean; message: string } {
+    const wallet = { wood: this.wood, coins: this.coins, hp: this.player.hp, maxHp: this.player.maxHp };
+    const result = this.npcs.tradeWith(npcId, offerId, wallet);
+    if (result.ok) {
+      this.wood = wallet.wood;
+      this.coins = wallet.coins;
+      this.player.heal(wallet.hp - this.player.hp);
+      this.saveProgress();
+    }
+    return result;
+  }
+
   private setIndoors(scene: InteriorScene | null): void {
     this.interior = scene;
     if (typeof document !== 'undefined') document.body.classList.toggle('indoors', scene !== null);
@@ -302,15 +351,23 @@ export class Game {
     scene.render(this.ctx, this.canvas.width, this.canvas.height, this.treeAnim.time, this.timeCycle.snapshot().nightFactor,
       (x, y) => this.player.drawAt(this.ctx, Math.round(x), Math.round(y), ax, ay, dt));
 
-    const near = scene.target();
-    this.showPrompt(near ? { shortLabel: near.label, buttonLabel: near.action } : null);
+    const guest = scene.guestNear();
+    const near = guest ? null : scene.target();
+    this.showPrompt(guest ? { shortLabel: 'TALK', buttonLabel: `Talk to ${guest.name} [E]` }
+      : near ? { shortLabel: near.label, buttonLabel: near.action } : null);
     this.showFeedbackToast();
-    if (this.input.consumePressed('KeyE') && near) this.useFurniture(near.kind);
+    if (this.input.consumePressed('KeyE')) {
+      if (guest) this.onTalk?.(guest.id);
+      else if (near) this.useFurniture(near.kind);
+    }
   }
 
   private useFurniture(kind: string): void {
     if (kind === 'door') {
+      this.visiting = false;
       this.setIndoors(null);
+    } else if (this.visiting && kind !== 'fireplace') {
+      this.setFeedback('That belongs to the family', 2.0);
     } else if (kind === 'bed') {
       this.timeCycle.advanceToDawn();
       const healed = this.player.heal(this.player.maxHp);
@@ -651,6 +708,8 @@ export class Game {
   private findCollectableTarget(trees: TreeInstance[]): { shortLabel: string; buttonLabel: string; hintText: string } | null {
     if (this.player.climb || this.player.jumping) return null;
     if (this.cabinAtDoor()) return { shortLabel: 'ENTER', buttonLabel: 'Enter Cabin [E]', hintText: 'E: Enter Cabin' };
+    const village = this.villageTarget();
+    if (village) return village;
 
     if (this.player.inWater) {
       const seaNode = this.water.findNearestHarvestable(
@@ -800,6 +859,11 @@ export class Game {
     if (!this.input.consumePressed('KeyE') || this.player.climb || this.player.jumping) return;
     if (this.cabinAtDoor()) {
       this.setIndoors(new InteriorScene());
+      return;
+    }
+    const village = this.villageTarget();
+    if (village) {
+      village.run();
       return;
     }
 
@@ -1032,6 +1096,7 @@ export class Game {
       npcs: this.npcs.getState(),
       roads: this.roads.serialize(),
       stash: structuredClone(this.stash),
+      coins: this.coins,
       discoveredSummits: [...this.discoveredSummits],
       discoveredUnderwater: [...this.discoveredUnderwater],
       felledTreeIds: [...this.felledTreeIds],

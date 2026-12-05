@@ -30,6 +30,8 @@ const titleScreen = document.getElementById('title-screen')!;
 const pauseScreen = document.getElementById('pause-screen')!;
 const craftScreen = document.getElementById('craft-screen')!;
 const mapScreen = document.getElementById('map-screen')!;
+const villageScreen = document.getElementById('village-screen')!;
+const villageText = (id: string, text: string) => { document.getElementById(`village-${id}`)!.textContent = text; };
 const gearBadgesEl = document.getElementById('gear-badges')!;
 const craftListEl = document.getElementById('craft-list')!;
 const worldMapCanvas = document.getElementById('world-map-canvas') as HTMLCanvasElement;
@@ -71,6 +73,7 @@ try {
       },
       saved,
     );
+    game.onTalk = (npcId) => openVillage(npcId);
     game.onPanelRequest = (panel) => (panel === 'craft' ? openCraft() : openMap());
     hideTitleDialogs();
     titleScreen.hidden = true;
@@ -210,7 +213,42 @@ try {
     }
   };
 
+  /** Shows a conversation when `npcId` is given, otherwise the village overview. */
+  const openVillage = (npcId?: string, result = '') => {
+    if (!game || game.isBuilding || !pauseScreen.hidden || !titleScreen.hidden) return;
+    const activeGame = game;
+    const talk = npcId ? activeGame.getConversation(npcId) : null;
+    const report = talk ? null : activeGame.getVillageReport();
+    const view = talk ?? report!;
+    craftScreen.hidden = true;
+    mapScreen.hidden = true;
+    activeGame.pause();
+    villageText('title', view.title);
+    villageText('subtitle', view.subtitle);
+    villageText('line', view.line);
+    villageText('purse', view.purse);
+    villageText('result', result);
+    const list = document.getElementById('village-list')!;
+    list.replaceChildren();
+    for (const offer of talk?.offers ?? []) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'craft-btn';
+      button.textContent = offer.label;
+      button.addEventListener('click', () => openVillage(npcId, activeGame.tradeWith(npcId!, offer.id).message));
+      list.appendChild(button);
+    }
+    for (const resident of report?.residents ?? []) {
+      const row = document.createElement('p');
+      row.textContent = resident;
+      list.appendChild(row);
+    }
+    villageScreen.hidden = false;
+    document.body.classList.add('paused');
+  };
+
   const closeOverlays = () => {
+    villageScreen.hidden = true;
     craftScreen.hidden = true;
     mapScreen.hidden = true;
     document.body.classList.remove('paused');
@@ -247,6 +285,8 @@ try {
   });
   document.getElementById('close-craft')?.addEventListener('click', closeOverlays);
   document.getElementById('close-map')?.addEventListener('click', closeOverlays);
+  document.getElementById('close-village')?.addEventListener('click', closeOverlays);
+  document.getElementById('village-toggle')?.addEventListener('click', () => { closeGameMenu(); openVillage(); });
 
   const pause = () => {
     if (!game) return;
@@ -287,12 +327,12 @@ try {
     if (event.code === 'Escape') {
       event.preventDefault();
       if (gameMenu && !gameMenu.hidden) closeGameMenu();
-      else if (!craftScreen.hidden || !mapScreen.hidden) closeOverlays();
+      else if (!craftScreen.hidden || !mapScreen.hidden || !villageScreen.hidden) closeOverlays();
       else if (pauseScreen.hidden) pause();
       else resume();
       return;
     }
-    if (!pauseScreen.hidden) return;
+    if (!pauseScreen.hidden || !villageScreen.hidden) return;
     if (event.code === 'KeyC') {
       event.preventDefault();
       if (craftScreen.hidden) openCraft();

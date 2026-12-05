@@ -142,3 +142,8 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] tests/engines/interior/Interior.test.ts
 - [x] src/engines/building/Facing.ts
 - [x] tests/engines/building/Facing.test.ts
+- [x] src/npc/Pathfinding.ts
+- [x] src/npc/Routine.ts
+- [x] src/npc/Trade.ts
+- [x] tests/npc/Routine.test.ts
+- [x] tests/npc/Trade.test.ts

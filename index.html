@@ -28,6 +28,7 @@
         <button id="music-toggle" type="button" aria-label="Toggle background music" aria-pressed="false">♫ Tap to start music</button>
         <button id="dive-toggle" class="hud-action" type="button" aria-label="Dive or surface in water">Dive [F]</button>
         <button id="craft-toggle" class="hud-action" type="button" aria-label="Open craft and build menu">Crafting</button>
+        <button id="village-toggle" class="hud-action" type="button">Village</button>
         <button id="map-toggle" class="hud-action" type="button" aria-label="Open world map">World Map</button>
         <button id="anim-toggle" class="hud-action" type="button" aria-label="Cycle tree animation type">Tree Animation: Species</button>
         <button id="season-toggle" class="hud-action" type="button" aria-label="Cycle season">Season: Summer</button>
@@ -103,6 +104,18 @@
         <h2>CRAFT &amp; BUILD</h2>
         <div id="gear-badges" class="gear-row"></div>
         <div id="craft-list" class="craft-list"></div>
+      </section>
+    </div>
+
+    <div id="village-screen" class="screen-layer pause-layer" hidden>
+      <section class="menu-card overlay-card" aria-label="Village">
+        <button id="close-village" class="dialog-close" aria-label="Close">×</button>
+        <p id="village-subtitle" class="eyebrow"></p>
+        <h2 id="village-title"></h2>
+        <p id="village-line"></p>
+        <p id="village-purse" class="menu-footnote"></p>
+        <div id="village-list" class="craft-list"></div>
+        <p id="village-result" class="menu-footnote" role="status"></p>
       </section>
     </div>
 

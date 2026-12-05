@@ -14,7 +14,7 @@ Roadmap for advancing `tanvirpersonal/pixel-world` step-by-step from the explora
 ## Milestone 3: Settlement & City-Building Foundation
 - [ ] Settlement registry & territory radius around cabins/campfires (`src/engines/settlement/`)
 - [ ] Additional building types in `src/engines/building/` (Watchtower, Granary, Workshop, Dock)
-- [ ] Settler/villager NPCs with basic daily routines (gather, rest, patrol)
+- [x] Settler/villager NPCs with basic daily routines (gather, rest, patrol)
 
 ## Milestone 4: Economy, Production & Conquest
 - [ ] Passive resource production & settlement storage upkeep

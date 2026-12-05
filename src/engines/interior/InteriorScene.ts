@@ -4,7 +4,24 @@ import { paintFurniture, paintLight, paintShell } from './Painter';
 const SPEED = 62;
 
 /** One visit inside a cabin: the player's room position and the room renderer. */
+/** Someone else standing in the room. */
+export interface Guest {
+  readonly id: string;
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly draw: (ctx: CanvasRenderingContext2D) => void;
+}
+
+export const GUEST_SPOTS = [{ x: 64, y: 76 }, { x: 152, y: 122 }, { x: 118, y: 74 }, { x: 150, y: 78 }] as const;
+
 export class InteriorScene {
+  constructor(readonly guests: readonly Guest[] = []) {}
+
+  guestNear(reach = 18): Guest | null {
+    return this.guests.find((g) => Math.hypot(g.x - this.x, g.y - this.y) < reach) ?? null;
+  }
+
   x: number = SPAWN.x;
   y: number = SPAWN.y;
 
@@ -31,6 +48,7 @@ export class InteriorScene {
     const items = [
       ...FURNITURE.map((f) => ({ y: f.y + f.h, draw: () => paintFurniture(ctx, f, time) })),
       { y: this.y, draw: () => drawPlayer(this.x, this.y) },
+      ...this.guests.map((g) => ({ y: g.y, draw: () => g.draw(ctx) })),
     ].sort((a, b) => a.y - b.y);
     for (const item of items) item.draw();
     paintLight(ctx, night, time);

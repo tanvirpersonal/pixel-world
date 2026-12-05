@@ -1,4 +1,4 @@
-export { InteriorScene } from './InteriorScene';
+export { InteriorScene, GUEST_SPOTS, type Guest } from './InteriorScene';
 export {
   blocked,
   FURNITURE,

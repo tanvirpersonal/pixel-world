@@ -206,6 +206,10 @@ Tap **BUILD MODE** (or press **B**) to open the editor: the player is hidden, an
 
 Stand at a cabin door and press **E** to go inside: sleep in the bed, store items in the chest, craft at the workbench, eat at the table, warm up by the fire, read the atlas shelf, and press E at the door to leave. All cabins share one chest.
 
+## Village life
+
+Villagers work by day, meet in the evening and sleep at home at night. Stand near one and press **E** to talk, trade wood and coins, or buy a meal. Press **E** at a village door to visit. The menu has a **Village** report.
+
 ## Technology
 
 - **Language:** TypeScript
