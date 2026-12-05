@@ -9,11 +9,6 @@ export interface WorldStructure {
   readonly y: number;
 }
 
-export interface StructureDepthItem {
-  y: number;
-  draw: () => void;
-}
-
 export class StructureManager {
   private readonly items: WorldStructure[] = [];
   private nextSeq = 1;
@@ -85,24 +80,9 @@ export class StructureManager {
   hasCollisionAt(box: Box): boolean {
     for (const s of this.items) {
       if (s.kind !== 'cabin') continue;
-      if (Math.abs(box.x - s.x) < 11 && Math.abs(box.y - (s.y - 2)) < 7) return true;
+      if (Math.abs(box.x - s.x) < 22 && Math.abs(box.y - (s.y - 2)) < 7) return true;
     }
     return false;
-  }
-
-  getDepthItems(ctx: CanvasRenderingContext2D, view: { x: number; y: number; width: number; height: number }, time: number): StructureDepthItem[] {
-    const out: StructureDepthItem[] = [];
-    const pad = 48;
-    for (const s of this.items) {
-      if (s.x < view.x - pad || s.x > view.x + view.width + pad || s.y < view.y - pad || s.y > view.y + view.height + pad) {
-        continue;
-      }
-      out.push({
-        y: s.y,
-        draw: () => drawStructure(ctx, s, time),
-      });
-    }
-    return out;
   }
 
   /** Draws soft golden lantern/hearth light halos in screen/world space during dusk & night. */
@@ -131,79 +111,4 @@ export class StructureManager {
       ctx.fill();
     }
   }
-}
-
-function drawStructure(ctx: CanvasRenderingContext2D, s: WorldStructure, time: number): void {
-  const x = Math.round(s.x);
-  const y = Math.round(s.y);
-
-  if (s.kind === 'campfire') {
-    const f = Math.floor(time * 8 + s.x) % 2;
-    // Charred ring & stone border
-    ctx.fillStyle = 'rgba(10, 12, 20, 0.34)';
-    ctx.fillRect(x - 6, y - 2, 12, 4);
-    ctx.fillStyle = '#5c6473';
-    ctx.fillRect(x - 5, y - 3, 2, 2);
-    ctx.fillRect(x + 3, y - 3, 2, 2);
-    ctx.fillRect(x - 3, y, 2, 2);
-    ctx.fillRect(x + 1, y, 2, 2);
-    // Crossed firewood logs
-    ctx.fillStyle = '#5c3b24';
-    ctx.fillRect(x - 4, y - 2, 8, 2);
-    ctx.fillStyle = '#7d5233';
-    ctx.fillRect(x - 3, y - 3, 6, 2);
-    // Animated pixel flames
-    ctx.fillStyle = '#eb5e28';
-    ctx.fillRect(x - 3, y - 6 - f, 6, 4 + f);
-    ctx.fillStyle = '#ffb732';
-    ctx.fillRect(x - 2, y - 7 + f, 4, 4);
-    ctx.fillStyle = '#fff3b0';
-    ctx.fillRect(x - 1, y - 6, 2, 2);
-    // Floating ember spark
-    const sparkY = y - 10 - (Math.floor(time * 6) % 4);
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(x + (f === 0 ? -2 : 1), sparkY, 1, 1);
-    return;
-  }
-
-  // Cozy Wooden Cabin
-  ctx.fillStyle = 'rgba(10, 14, 24, 0.34)';
-  ctx.fillRect(x - 13, y + 1, 26, 3);
-  // Log cabin walls
-  ctx.fillStyle = '#472c1b';
-  ctx.fillRect(x - 12, y - 12, 24, 13);
-  ctx.fillStyle = '#7a4d2e';
-  ctx.fillRect(x - 11, y - 11, 22, 11);
-  ctx.fillStyle = '#94613d';
-  ctx.fillRect(x - 11, y - 11, 22, 2);
-  ctx.fillRect(x - 11, y - 7, 22, 1);
-  // Timber door
-  ctx.fillStyle = '#362115';
-  ctx.fillRect(x - 3, y - 7, 5, 7);
-  ctx.fillStyle = '#5c3924';
-  ctx.fillRect(x - 2, y - 6, 3, 6);
-  ctx.fillStyle = '#e6c260';
-  ctx.fillRect(x, y - 3, 1, 1);
-  // Warm lit cabin window
-  ctx.fillStyle = '#2d1e17';
-  ctx.fillRect(x + 4, y - 8, 5, 4);
-  ctx.fillStyle = '#ffcf5c';
-  ctx.fillRect(x + 5, y - 7, 3, 2);
-  ctx.fillRect(x - 9, y - 8, 4, 4);
-  ctx.fillStyle = '#ffcf5c';
-  ctx.fillRect(x - 8, y - 7, 2, 2);
-  // Stone chimney & pitched shingled roof
-  ctx.fillStyle = '#636c7d';
-  ctx.fillRect(x + 6, y - 22, 4, 7);
-  const puff = Math.floor(time * 2.5) % 3;
-  ctx.fillStyle = 'rgba(220, 228, 242, 0.55)';
-  ctx.fillRect(x + 7, y - 24 - puff, 2, 2);
-  ctx.fillStyle = '#2e2226';
-  ctx.fillRect(x - 14, y - 14, 28, 3);
-  ctx.fillStyle = '#8a392c';
-  ctx.fillRect(x - 13, y - 15, 26, 3);
-  ctx.fillStyle = '#a84738';
-  ctx.fillRect(x - 10, y - 18, 20, 3);
-  ctx.fillStyle = '#c45947';
-  ctx.fillRect(x - 6, y - 20, 12, 2);
 }

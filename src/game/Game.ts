@@ -7,7 +7,8 @@ import { Player } from '../player/Player';
 import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
 import { RoadManager, type RoadTile } from '../roads/RoadManager';
 import { applyRoadStroke, tileLine } from '../roads/RoadPlacement';
-import { drawRoads } from '../roads/RoadRenderer';
+import { RoadRenderer } from '../roads/RoadRenderer';
+import { BuildingEngine, type GroundAt } from '../engines/building';
 import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
 import { saveWorldState, type SavedGameState } from '../systems/SaveSystem';
@@ -92,6 +93,12 @@ export class Game {
   private readonly timeCycle = new TimeCycle();
   private readonly structures = new StructureManager();
   private readonly roads = new RoadManager((x, y) => this.isClearGround(x, y));
+  private readonly groundKind: GroundAt = (x, y) => {
+    const t = this.map.get(x, y);
+    return t === Terrain.Sand ? 'sand' : t === Terrain.Forest ? 'forest' : 'grass';
+  };
+  private readonly buildings = new BuildingEngine(T, this.groundKind);
+  private readonly roadRenderer = new RoadRenderer(T, this.groundKind);
   private buildMode = false;
   private buildTool: BuildTool = 'road';
   private editX = 0;
@@ -285,7 +292,9 @@ export class Game {
     if (t !== Terrain.Grass && t !== Terrain.Sand && t !== Terrain.Forest) return false;
     if (this.mountains.owns(x, y)) return false;
     const onTile = (p: { x: number; y: number }) => Math.floor(p.x / T) === x && Math.floor(p.y / T) === y;
-    if (this.structures.getAll().some(onTile)) return false;
+    const underCabin = (s: { kind: string; x: number; y: number }) => s.kind === 'cabin'
+      && (x + 1) * T > s.x - 24 && x * T < s.x + 28 && (y + 1) * T > s.y - 16 && y * T < s.y + 2;
+    if (this.structures.getAll().some((s) => onTile(s) || underCabin(s))) return false;
     return !this.visibleTrees({ x: x * T, y: y * T, width: T, height: T }).some(onTile);
   }
 
@@ -298,7 +307,12 @@ export class Game {
 
   private placeStructure(kind: 'cabin' | 'campfire', x: number, y: number): boolean {
     const tx = Math.floor(x / T), ty = Math.floor(y / T);
-    if (!this.isClearGround(tx, ty) || this.roads.has(tx, ty)) return false;
+    const halfWidth = kind === 'cabin' ? 24 : 6, depth = kind === 'cabin' ? 14 : 4;
+    for (let cy = Math.floor((y - depth) / T); cy <= ty; cy++) {
+      for (let cx = Math.floor((x - halfWidth) / T); cx <= Math.floor((x + halfWidth) / T); cx++) {
+        if (!this.isClearGround(cx, cy) || this.roads.has(cx, cy)) return false;
+      }
+    }
     if (this.structures.getAll().some((s) => Math.hypot(s.x - x, s.y - y) < STRUCTURE_SPACING)) return false;
     this.structures.place(kind, x, y);
     return true;
@@ -306,7 +320,7 @@ export class Game {
 
   /** Removes one thing under the pointer: a structure first, then a road, then a tree. */
   private eraseAt(x: number, y: number): boolean {
-    if (this.structures.removeNear(x, y, 20)) return true;
+    if (this.structures.removeNear(x, y + 12, 28)) return true;
     if (this.roads.remove(Math.floor(x / T), Math.floor(y / T))) return true;
     // Tree sprites rise above their base, so accept taps on the trunk and lower canopy.
     let target: TreeInstance | null = null;
@@ -1176,7 +1190,8 @@ export class Game {
         }
       }
 
-      drawRoads(ctx, this.roads, view, T);
+      this.buildings.drawGround(ctx, this.structures.getAll(), view, season, this.roads);
+      this.roadRenderer.draw(ctx, this.roads, view, season);
 
       const standingTrees = this.visibleTrees(view);
       this.mountains.updateWildlife(view, simDt, focus.x, focus.y, time);
@@ -1214,7 +1229,7 @@ export class Game {
         interactions: this.treeAnim.getInteractions(),
         entities: [
           ...(this.buildMode ? [] : [{ y: this.player.box.y, draw: () => this.player.draw(ctx) }]),
-          ...this.structures.getDepthItems(ctx, view, time),
+          ...this.buildings.getDepthItems(ctx, this.structures.getAll(), view, season, time),
           ...this.mountains.depthItems(ctx, view, time, false),
           ...this.water.getDepthItems(ctx, view, false, time),
           ...this.mobs.getDepthItems(ctx, view, season, time),

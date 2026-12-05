@@ -116,3 +116,11 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] tests/world/MountainTiles.test.ts
 - [x] tests/world/TerrainTileRenderer.test.ts
 - [x] src/building/BuildEditor.ts
+- [x] src/engines/building/BuildingEngine.ts
+- [x] src/engines/building/CabinPainter.ts
+- [x] src/engines/building/RoadPainter.ts
+- [x] src/engines/building/Ground.ts
+- [x] src/engines/building/Noise.ts
+- [x] src/engines/building/index.ts
+- [x] src/engines/building/README.md
+- [x] tests/engines/building/BuildingEngine.test.ts

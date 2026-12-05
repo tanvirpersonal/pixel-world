@@ -32,5 +32,8 @@ Road tool: typecheck, 124/124 Vitest tests, build, and a headless desktop Chromi
 ## Build mode verification
 Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, build, and a headless phone-size Chromium check (road drag, place cabin/campfire, erase, move camera, exit) passed. Tree erase and a real phone were not tested.
 
+## Building engine
+`src/engines/building/` draws cabins, campfires and roads with ground blending. Building engine: typecheck, 125/125 Vitest tests, build, and a headless desktop-size Chromium screenshot (cabins, campfire, road, doorstep path) passed. Not tested on a real phone.
+
 ## Exact next task
 Terrain painting in build mode (grass/sand/water) with saved tile overrides.
