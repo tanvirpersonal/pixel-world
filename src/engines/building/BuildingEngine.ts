@@ -90,7 +90,7 @@ export class BuildingEngine {
     const left = x - CABIN_AX, top = y - CABIN_AY;
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(-(s.rotation ?? 0) * Math.PI / 2);
+    ctx.rotate((s.rotation ?? 0) * Math.PI / 2);
     ctx.drawImage(this.sprite(cabinVariant(s.x, s.y), season), -CABIN_AX, -CABIN_AY);
     ctx.restore();
     for (let i = 0; i < 4; i++) {
