@@ -13,7 +13,7 @@ Exploration/survival prototype plus the first integrated NPC village-life milest
 - Inventory, crafting, equipment, campfires and cabins.
 - Browser-local save (version 1): manual save, autosave on pause, crafting and cabin rest; Continue on the title screen.
 - Build mode editor (button or B): hidden player, free camera, road/cabin/campfire placement, erase; free of cost. Coordinate-only HUD.
-- NPC life-simulation foundation: six distinct starter citizens, gender and appearance variation, jobs, paired households, family links, daily food/wood/stone production, hunger/energy/health needs, marriage, births, children, house growth, a market visual after six houses, guard combat and civilian fleeing. NPC state is saved with backward-compatible optional save data.
+- NPC life-simulation foundation: six distinct starter citizens, gender and appearance variation, jobs, paired households, family links, daily food/wood/stone production, hunger/energy/health needs, marriage, births, children, house growth, a profession-themed houses, guard combat and civilian fleeing, and automated village barter once a market opens. NPC state is saved with backward-compatible optional save data.
 - Title and in-game menus, local map, touch controls.
 
 ## Remaining
