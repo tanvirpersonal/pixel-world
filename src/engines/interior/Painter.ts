@@ -2,10 +2,6 @@ import { ROOM_H, ROOM_W, WALL_H, type Furniture } from './Layout';
 
 type Ctx = CanvasRenderingContext2D;
 const INK = '#17251d';
-const wood = '#68452d';
-const lightWood = '#98704a';
-const stone = '#626b63';
-const grass = '#426746';
 
 const box = (c: Ctx, color: string, x: number, y: number, w: number, h: number): void => {
   c.fillStyle = color;
