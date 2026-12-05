@@ -14,6 +14,7 @@ Exploration/survival prototype plus the first integrated NPC village-life milest
 - Browser-local save (version 1): manual save, autosave on pause, crafting and cabin rest; Continue on the title screen.
 - Build mode editor (button or B): hidden player, free camera, road/cabin/campfire placement, erase; free of cost. Coordinate-only HUD.
 - NPC life-simulation foundation: six distinct starter citizens, gender and appearance variation, jobs, paired households, family links, job-specific work targets, persistent harvestable food/wood/stone nodes, visible resource patches, obstacle-aware movement, hunger/energy/health needs, marriage, births, children, profession-themed houses, guard combat and civilian fleeing, and automated village barter once a market opens. NPC state is saved with backward-compatible optional save data.
+- Deterministic starter-village layout generation: a village is planned before forest trees; exactly 1% of seed rolls place its center at the player spawn, otherwise it is offset 13–20 tiles away and shifted to nearby suitable ground. Four job-specialized houses are placed with six-tile center spacing, their door sides face the central street, and continuous road branches connect every entrance. House footprints and road tiles are reserved before forest creation so trees are excluded from those spaces. Generated roads and house door orientation are saved; older NPC saves remain readable.
 - Title and in-game menus, local map, touch controls.
 
 ## Remaining
@@ -47,3 +48,9 @@ Verified at commit `4dbe397`: `npm test`, `npm run typecheck`, and `npm run buil
 
 ## Exact next task
 Implement proper tile pathfinding and child-to-adult life stages, then add multiple settlements with actual inter-village trade and a player-facing market interface.
+
+
+## Starter village generation update (2026-12-05)
+Added `src/npc/VillageGenerator.ts` and integrated it into NPC initialization. The layout is deterministic by world seed. The spawn-point roll is 1%; on the other 99%, the village is offset from the player and searched onto nearby dry, walkable ground. Four profession-themed house sites are placed first with six-tile center spacing. A continuous central road and short branches are then generated to each road-facing entrance; some doors face north and others south. The generated road tiles are loaded into the normal RoadManager, and building/road clearance tiles are reserved before forest creation so trees do not spawn over the village.
+
+Tests cover the 1% spawn rule, house spacing, door-to-road adjacency, non-overlap, and deterministic output. GitHub Actions run [47527297419](https://github.com/tanvirpersonal/pixel-world/actions/runs/47527297419) passed `npm test`, `npm run typecheck`, and `npm run build`. No browser screenshot, gameplay, or real-device visual test has been performed for this village update.
