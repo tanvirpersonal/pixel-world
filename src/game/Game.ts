@@ -188,23 +188,34 @@ export class Game {
     this.water = new WaterLayer(this.map, this.seed, T);
     this.mobs = new MobManager(this.map, this.seed, T, this.mountains.isWall);
 
+    const spawn = findSpawn(this.map, (x, y) => !this.mountains.owns(x, y));
+    const startX = savedState ? savedState.playerX : (spawn.x + 0.5) * T;
+    const startY = savedState ? savedState.playerY : (spawn.y + 0.5) * T;
+    this.player = new Player(startX, startY);
+    this.npcs = new NpcManager(this.map, this.seed, T, startX, startY, savedState?.npcs);
+
+    // Place the village before creating forests so generated trees can respect building and road clearances.
+    const villageState = this.npcs.getState();
+    this.roads.load(savedState?.roads ?? villageState.villageRoads ?? []);
+    const reservedVillageTiles = new Set<string>();
+    for (const road of villageState.villageRoads ?? []) reservedVillageTiles.add(`${road.x},${road.y}`);
+    for (const house of villageState.houses) {
+      const hx = Math.floor(house.x / T), hy = Math.floor(house.y / T);
+      for (let ty = hy - 2; ty <= hy + 1; ty++) for (let tx = hx - 2; tx <= hx + 2; tx++) reservedVillageTiles.add(`${tx},${ty}`);
+    }
     this.forests = FOREST_BIOMES.map((biome, index) =>
       createForest(
         { seed: this.seed + (index + 1) * 7919, biome, density: 'normal', variants: 8 },
         {
           canPlace: (tree) => {
             const tx = Math.floor(tree.x / T), ty = Math.floor(tree.y / T);
-            return this.map.get(tx, ty) === Terrain.Forest && this.biomeAt(tx, ty) === biome;
+            return this.map.get(tx, ty) === Terrain.Forest
+              && this.biomeAt(tx, ty) === biome
+              && !reservedVillageTiles.has(`${tx},${ty}`);
           },
         },
       ),
     );
-
-    const spawn = findSpawn(this.map, (x, y) => !this.mountains.owns(x, y));
-    const startX = savedState ? savedState.playerX : (spawn.x + 0.5) * T;
-    const startY = savedState ? savedState.playerY : (spawn.y + 0.5) * T;
-    this.player = new Player(startX, startY);
-    this.npcs = new NpcManager(this.map, this.seed, T, startX, startY, savedState?.npcs);
 
     if (savedState) {
       this.player.hp = Math.max(10, Math.min(this.player.maxHp, savedState.hp ?? this.player.maxHp));
@@ -215,7 +226,7 @@ export class Game {
       Object.assign(this.wildLoot, savedState.wildLoot ?? {});
       Object.assign(this.gear, savedState.gear ?? {});
       this.structures.load(savedState.structures ?? []);
-      this.roads.load(savedState.roads);
+      this.roads.load(savedState.roads ?? villageState.villageRoads ?? []);
       if (savedState.stash) Object.assign(this.stash, structuredClone(savedState.stash));
       for (const s of savedState.discoveredSummits ?? []) this.discoveredSummits.add(s);
       for (const u of savedState.discoveredUnderwater ?? []) this.discoveredUnderwater.add(u);
