@@ -63,10 +63,20 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/roads/RoadRenderer.ts
 - [x] src/roads/RoadPlacement.ts
 - [x] tests/roads/RoadPlacement.test.ts
-- [ ] Building system
-- [ ] Economy and NPCs
+- [~] NPC life simulation: citizen variation, gender, jobs, needs, families, marriage, births, houses, settlement growth, market visual and guard/flee response
+- [ ] Advanced NPC pathfinding, resource collection, child growth, multiple villages and actual trading economy
+- [ ] Building system and broader economy
 - [ ] Territory and military
 - [ ] Vehicles, weather and extended UI
+
+## NPC village-life prototype
+- [x] src/npc/NpcTypes.ts
+- [x] src/npc/NpcManager.ts
+- [x] src/npc/NpcRenderer.ts
+- [x] src/npc/index.ts
+- [x] tests/npc/NpcManager.test.ts
+- [x] Game.ts integration and optional SaveSystem NPC state
+- [ ] Latest CI validation and browser/Android visual test
 
 ## Mountain Engine activation
 - [x] src/engines/mountain/ (module)
