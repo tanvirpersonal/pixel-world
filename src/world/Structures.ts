@@ -7,18 +7,21 @@ export interface WorldStructure {
   readonly kind: StructureKind;
   readonly x: number;
   readonly y: number;
+  /** Quarter-turns clockwise from the default south-facing cabin entrance. */
+  readonly rotation?: 0 | 1 | 2 | 3;
 }
 
 export class StructureManager {
   private readonly items: WorldStructure[] = [];
   private nextSeq = 1;
 
-  place(kind: StructureKind, x: number, y: number): WorldStructure {
+  place(kind: StructureKind, x: number, y: number, rotation: 0 | 1 | 2 | 3 = 0): WorldStructure {
     const item: WorldStructure = {
       id: `str-${this.nextSeq++}`,
       kind,
       x: Math.round(x),
       y: Math.round(y),
+      rotation: kind === 'cabin' ? rotation : 0,
     };
     this.items.push(item);
     return item;
@@ -45,7 +48,7 @@ export class StructureManager {
     let maxSeq = 0;
     for (const s of saved) {
       if (!s || (s.kind !== 'campfire' && s.kind !== 'cabin')) continue;
-      this.items.push({ id: s.id, kind: s.kind, x: s.x, y: s.y });
+      this.items.push({ id: s.id, kind: s.kind, x: s.x, y: s.y, rotation: s.kind === 'cabin' ? (s.rotation ?? 0) : 0 });
       const m = /^str-(\d+)$/.exec(s.id);
       if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
     }
