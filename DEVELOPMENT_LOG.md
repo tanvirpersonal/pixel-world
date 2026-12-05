@@ -7,6 +7,7 @@
 - Verified: typecheck, tests, build, one headless desktop screenshot. Not verified on Android or the live site.
 - Lower mountain zones use the game's own soil and trees; the engine draws only rock and snow.
 - Mountain ledges have height levels (`MountainLayer.levelAt`). Holding a direction into a ledge climbs it (`src/player/Climbing.ts`), with a random chance to slip, fall and be stunned.
+- Ledge edges are depth-sorted pixel rocks (`src/world/Crags.ts`) that turn see-through when the player is behind. Climb poses follow all four directions.
 - Pending: season support on mountains, mining/wildlife/cave gameplay.
 
 - 2026-12-05: Audit - the GitHub repository was empty (no commits). Chose TypeScript + Vite + Canvas 2D.

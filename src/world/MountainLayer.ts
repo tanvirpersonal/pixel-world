@@ -1,8 +1,8 @@
 import { MountainEngine, MountainRenderer, MountainZone } from '../engines/mountain';
 import type { MountainDepthItem, MountainQuality, MountainView } from '../engines/mountain';
+import { CragRenderer, cragsForTile } from './Crags';
 import { Terrain } from './Terrain';
 import type { TileMap } from './TileMap';
-import { hash2 } from './WorldGenerator';
 
 /**
  * Host adapter that activates the Mountain Engine inside the game map.
@@ -14,6 +14,7 @@ export class MountainLayer {
   private readonly renderer: MountainRenderer;
   private readonly owned: Uint8Array;
   private readonly level: Uint8Array;
+  private readonly crags = new CragRenderer();
   private readonly highForest: Uint8Array;
 
   constructor(private readonly map: TileMap, seed: number, tileSize: number, quality: MountainQuality = 'medium') {
@@ -59,30 +60,17 @@ export class MountainLayer {
   /** Height level: 0 soil, 1 rocky highlands, 2 snow, 3 summit. */
   levelAt = (x: number, y: number): number => (this.map.inBounds(x, y) ? this.level[y * this.map.width + x] : 0);
 
-  /** Draw a rock face or lip wherever the height changes, so ledges read as ledges. */
-  drawCliffs(ctx: CanvasRenderingContext2D, view: MountainView): void {
+  /** Ledge rocks as depth-sorted entities, so the player can walk behind them. */
+  cragItems(ctx: CanvasRenderingContext2D, view: MountainView, px: number, py: number): MountainDepthItem[] {
     const T = this.engine.config.tileSize;
-    const x1 = Math.ceil((view.x + view.width) / T), y1 = Math.ceil((view.y + view.height) / T);
-    for (let y = Math.floor(view.y / T); y <= y1; y++) {
-      for (let x = Math.floor(view.x / T); x <= x1; x++) {
-        const h = this.levelAt(x, y);
-        const px = x * T, py = y * T;
-        const rect = (dx: number, dy: number, w: number, height: number, color: string) => {
-          ctx.fillStyle = color;
-          ctx.fillRect(px + dx, py + dy, w, height);
-        };
-        // South-facing wall, seen from the front, hangs into the lower tile.
-        if (this.levelAt(x, y - 1) > h) {
-          rect(0, 0, T, 9, '#4a4452');
-          rect(0, 0, T, 1, '#cfc8c0');
-          for (let i = 1; i < T; i += 4) rect(i + (hash2(x, y, i) > 0.5 ? 1 : 0), 2, 1, 6, '#2e2a38');
-          rect(0, 9, T, 2, 'rgba(10, 12, 24, 0.35)');
-        }
-        if (this.levelAt(x, y + 1) > h) rect(0, T - 2, T, 2, '#2e2a38');
-        if (this.levelAt(x - 1, y) > h) { rect(0, 0, 3, T, '#37313f'); rect(3, 0, 2, T, 'rgba(10, 12, 24, 0.3)'); }
-        if (this.levelAt(x + 1, y) > h) { rect(T - 3, 0, 3, T, '#37313f'); rect(T - 5, 0, 2, T, 'rgba(10, 12, 24, 0.3)'); }
+    const x1 = Math.ceil((view.x + view.width) / T) + 1, y1 = Math.ceil((view.y + view.height) / T) + 2;
+    const items: MountainDepthItem[] = [];
+    for (let y = Math.floor(view.y / T) - 1; y <= y1; y++) {
+      for (let x = Math.floor(view.x / T) - 1; x <= x1; x++) {
+        for (const c of cragsForTile(x, y, T, this.levelAt)) items.push({ y: c.y, draw: () => this.crags.draw(ctx, c, px, py) });
       }
     }
+    return items;
   }
 
   owns(x: number, y: number): boolean {

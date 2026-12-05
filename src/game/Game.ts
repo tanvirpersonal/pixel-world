@@ -229,7 +229,6 @@ export class Game {
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) this.drawTile(x, y, time, season);
     }
-    this.mountains.drawCliffs(ctx, view);
 
     const standingTrees = this.visibleTrees(view);
     this.rustleNearbyTrees(standingTrees);
@@ -264,6 +263,7 @@ export class Game {
       entities: [
         { y: this.player.box.y, draw: () => this.player.draw(ctx) },
         ...this.mountains.depthItems(ctx, view),
+        ...this.mountains.cragItems(ctx, view, this.player.box.x, this.player.box.y),
       ],
     });
     this.particles.draw(ctx);

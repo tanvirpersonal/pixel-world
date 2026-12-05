@@ -160,24 +160,41 @@ export class Player {
     this.climb = startClimb({ x, y }, target, from, to);
   }
 
-  /** Climbing shows the explorer's back with reaching hands; falling tumbles; stun lies flat. */
+  /** The climbing pose follows the direction of travel; falling tumbles; stun lies flat. */
   private drawClimb(ctx: CanvasRenderingContext2D, c: Climb): void {
     const x = Math.round(this.box.x), y = Math.round(this.box.y);
+    const dx = c.to.x - c.from.x, dy = c.to.y - c.from.y;
+    const side: -1 | 0 | 1 = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : -1) : 0;
+    const climbing = c.phase === 'climb';
+    const grip = climbing ? Math.floor(c.time * 6) % 2 : 0;
     ctx.save();
     ctx.translate(x, y - 9);
-    if (c.phase === 'fall') ctx.rotate((c.time / FALL_TIME) * Math.PI * 2);
-    if (c.phase === 'stun') ctx.rotate(Math.PI / 2);
-    const px = (dx: number, dy: number, w: number, h: number, color: string) => {
+    if (c.phase === 'fall') ctx.rotate((c.time / FALL_TIME) * Math.PI * 2 * (side || 1));
+    else if (c.phase === 'stun') ctx.rotate((side || 1) * (Math.PI / 2));
+    // Sideways: lean into the slope going up, away from it going down.
+    else if (side) ctx.rotate(side * (c.up ? 0.45 : -0.35));
+    const px = (ox: number, oy: number, w: number, h: number, color: string) => {
       ctx.fillStyle = color;
-      ctx.fillRect(dx, dy + 9, w, h);
+      ctx.fillRect(ox, oy + 9, w, h);
     };
-    const grip = c.phase === 'climb' ? Math.floor(c.time * 6) % 2 : 0;
-    this.drawFrontBack(ctx, px, true, c.phase === 'climb' ? grip * 2 : -1, 0, 0, false, c.phase === 'climb');
-    // Raised arms and hands.
-    const reach = c.phase === 'stun' ? 0 : 3;
-    for (const [side, lift] of [[-6, grip], [4, 1 - grip]] as const) {
-      px(side, -17 - reach + lift * 3, 2, 7, PAL.tunicBase);
-      px(side, -19 - reach + lift * 3, 2, 2, PAL.skinBase);
+    const stride = climbing ? grip * 2 : -1;
+    if (side) {
+      this.drawSide(ctx, px, side, stride, 0, 0, 0, climbing);
+      // Both hands reach toward the rock, alternating high and low.
+      for (const lift of [grip, 1 - grip]) {
+        const armY = -15 + lift * 6;
+        px(side > 0 ? 1 : -8, armY, 7, 2, PAL.tunicBase);
+        px(side > 0 ? 8 : -10, armY, 2, 2, PAL.skinBase);
+      }
+    } else {
+      // Going up we see the back; coming down the explorer faces outward.
+      const back = c.up || c.phase !== 'climb';
+      this.drawFrontBack(ctx, px, back, stride, 0, 0, false, climbing);
+      const reach = c.phase === 'stun' ? 0 : 3;
+      for (const [armX, lift] of [[-7, grip], [5, 1 - grip]] as const) {
+        px(armX, -17 - reach + lift * 4, 2, 7, PAL.tunicBase);
+        px(armX, -19 - reach + lift * 4, 2, 2, PAL.skinBase);
+      }
     }
     ctx.restore();
     if (c.phase === 'stun') {
