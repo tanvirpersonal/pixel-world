@@ -2,7 +2,7 @@
 
 Independent, deterministic, procedural mountain generator and renderer for Pixel World.
 
-**Status:** active in the game through `src/world/MountainLayer.ts` (shared tile coordinates, offset 0; water and sand stay game-owned). Resources, wildlife and caves are data only, with no gameplay yet. The standalone demo remains only in the uploaded `pixel-world-mountain-engine/` folder, so the demo notes below apply there.
+**Status:** active in the game through `src/world/MountainLayer.ts` (shared tile coordinates, offset 0; water and sand stay game-owned). Resources, wildlife and caves are data only, with no gameplay yet.
 
 ## Coordinates and units
 Same as the game: top-down grid, +x east, +y south, 1 tile = `tileSize` (16) world pixels. No projection. Elevation is normalized to `0..1` (`maxElevationMeters` converts to metres, default 4200). Slopes are normalized elevation change per tile.
@@ -30,7 +30,6 @@ Simulation data is separate from rendering. Only `MountainRenderer` touches canv
 | `MountainRenderer.ts` | Canvas renderer: chunk surfaces, culling, budgeted preparation, depth items, markers |
 | `MountainIntegration.ts` | Future adapter (inactive, `active: false`) |
 | `index.ts` | Public API |
-| `demo/main.ts` + `/mountain-demo.html` | Standalone demo |
 
 Tests live in `tests/engines/mountain/` (the project convention) rather than inside the module.
 
@@ -88,13 +87,6 @@ Borders are jittered by up to `zoneJitter` (default 0.025).
 `seed` (required, number or string), `widthTiles`/`heightTiles` (default 256, multiples of `chunkTiles`), `tileSize` (16), `chunkTiles` (16, multiple of 16), `rangeCount` (2), `peaksPerRange` ([3, 6]), `maxElevationMeters` (4200), `zoneThresholds`, `zoneJitter`, `slope` (`steep` 0.04, `cliff` 0.06, `walkable` 0.052), `quality`, `resourceDensity`, `waterDensity`, `wildlifeDensity`, `vegetationDensity`, `maxCachedChunks` (96).
 
 Quality presets: `low` = 4 art pixels per tile (half-resolution sprites, no AO or fine detail); `medium` = 8, ambient occlusion and tree shadows; `high` = 8 plus strata, tufts, flowers and pebbles. Terrain and sprites always share one art-pixel size per quality, so the pixel scale stays consistent. `maxCachedChunks` should exceed the number of chunks visible at the lowest zoom; otherwise `prepare()` reports `pending` chunks instead of thrashing.
-
-## Standalone demo
-```bash
-npm run demo:mountain          # dev server on port 3100, open /mountain-demo.html
-npm run build:mountain-demo    # static build into dist-mountain-demo/ (git-ignored)
-```
-Seed field with Regenerate/Random, quality selector, jump to either range or the tallest peak, marker toggles (resources, water, caves, wildlife), drag/WASD/arrow panning, wheel/pinch/+- zoom, tile inspector, legend. It does not replace the game and is not part of `npm run build`.
 
 ## Tests (`tests/engines/mountain/`)
 - `config.test.ts` (6): missing/invalid configuration, seed handling, chunk geometry, thresholds.
