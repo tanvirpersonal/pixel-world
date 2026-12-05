@@ -39,12 +39,15 @@ export class BuildingEngine {
   private drawFootpath(ctx: CanvasRenderingContext2D, s: BuildingSite, season: Season, roads: RoadLookup): void {
     const t = this.tileSize;
     const tx = Math.floor(s.x / t), ty = Math.floor(s.y / t);
+    const rotation = s.rotation ?? 0;
+    const roadDx = rotation === 1 ? -1 : rotation === 3 ? 1 : 0;
+    const roadDy = rotation === 0 ? 1 : rotation === 2 ? -1 : 0;
     let end = 0;
-    for (let i = 0; i <= 5 && !end; i++) if (roads.has(tx, ty + i)) end = (ty + i) * t + t / 2;
+    for (let i = 0; i <= 5 && !end; i++) if (roads.has(tx + roadDx * i, ty + roadDy * i)) end = i * t + t / 2;
     if (!end) return;
     ctx.save();
     ctx.translate(s.x, s.y);
-    ctx.rotate(-(s.rotation ?? 0) * Math.PI / 2);
+    ctx.rotate((s.rotation ?? 0) * Math.PI / 2);
     ctx.translate(-s.x, -s.y);
     for (let y = Math.round(s.y); y < end; y++) {
       const mid = s.x + (noise(y / 9, s.x / 9, 51) - 0.5) * 6;
