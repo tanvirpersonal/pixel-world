@@ -57,3 +57,6 @@
 
 - 2026-12-05: Added a title screen and main-menu flow. Opening the site now shows the menu instead of starting gameplay; New World creates a fresh random world seed and starts exploration.
 - 2026-12-05: Added Settings and Credits panels, Escape-to-pause, Resume and Main Menu return. Continue and Save remain clearly disabled/unavailable until a real SaveSystem exists.
+- 2026-12-05: Commits after b20abff added seasons, underwater exploration, infinite world, wildlife, crafting, structures, browser save/Continue and the in-game menu (through 97ad47a).
+- 2026-12-05: Verification: typecheck, 117/117 Vitest tests, 15/15 pixel-trees tests and production build passed at `97ad47a`; its `Validate and Deploy` run succeeded. No gameplay or real-device playtest in this check.
+- 2026-12-05: Synced progress, manifest and handover docs with the source code.

@@ -15,7 +15,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] index.html - title screen, main menu, settings, credits and pause overlay
 - [x] src/main.ts - menu navigation and game lifecycle wiring
 - [x] src/game/Game.ts - explicit start/pause/resume lifecycle
-- [ ] Continue and persistent SaveSystem (not implemented)
+- [x] src/systems/SaveSystem.ts - browser save and Continue
 - [ ] Verify menu and pause layouts on desktop and Android
 
 ## Audio
@@ -28,7 +28,8 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] index.html - mobile viewport and touch-control markup
 - [~] src/styles/main.css - responsive canvas and touch HUD; real-device layout test pending
 - [~] src/systems/InputManager.ts - virtual joystick, run, harvest and zoom; real-device test pending
-- [ ] PWA manifest and service worker
+- [x] public/manifest.webmanifest
+- [ ] Service worker
 - [ ] Real Android device playtest
 
 ## Core gameplay
@@ -52,12 +53,13 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 ## Tests and build
 - [x] tests/world/WorldGenerator.test.ts
 - [x] tests/player/PlayerMovement.test.ts
-- [~] npm test, typecheck and production build - run after the playlist update
+- [x] npm test, typecheck and production build - passed at 97ad47a
 
 ## Planned gameplay systems
-- [ ] Player inventory persistence and SaveSystem
+- [x] Inventory persistence (SaveSystem)
 - [ ] Tree collision and regrowth
-- [ ] Building and roads
+- [ ] src/roads/RoadManager.ts
+- [ ] Building system
 - [ ] Economy and NPCs
 - [ ] Territory and military
 - [ ] Vehicles, weather and extended UI
@@ -71,3 +73,41 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] tests/player/Climbing.test.ts
 - [x] src/world/EdgeBlend.ts
 - [x] tests/world/EdgeBlend.test.ts
+
+## Other source and test files (present; covered by the build/test run at 97ad47a, not playtested)
+- [x] src/engines/water/WaterEngine.ts
+- [x] src/engines/water/WaterRenderer.ts
+- [x] src/engines/water/WaterTypes.ts
+- [x] src/engines/water/index.ts
+- [x] src/mobs/MobAI.ts
+- [x] src/mobs/MobManager.ts
+- [x] src/mobs/MobRenderer.ts
+- [x] src/mobs/MobSpawner.ts
+- [x] src/mobs/MobTypes.ts
+- [x] src/mobs/MobVariants.ts
+- [x] src/mobs/index.ts
+- [x] src/player/Swimming.ts
+- [x] src/systems/Crafting.ts
+- [x] src/systems/DisplayMode.ts
+- [x] src/systems/TreeAnimationController.ts
+- [x] src/vite-env.d.ts
+- [x] src/world/LandChunkCache.ts
+- [x] src/world/MountainOutcrops.ts
+- [x] src/world/MountainWildlifeActors.ts
+- [x] src/world/Structures.ts
+- [x] src/world/TerrainTileRenderer.ts
+- [x] src/world/TimeCycle.ts
+- [x] src/world/TreeParticles.ts
+- [x] src/world/WaterLayer.ts
+- [x] src/world/WaterResources.ts
+- [x] src/world/WaterWildlifeActors.ts
+- [x] tests/engines/water/WaterEngine.test.ts
+- [x] tests/mobs/MobSystem.test.ts
+- [x] tests/player/Player.test.ts
+- [x] tests/player/Swimming.test.ts
+- [x] tests/systems/ProgressionSystems.test.ts
+- [x] tests/systems/TreeAnimationController.test.ts
+- [x] tests/world/InfiniteWorld.test.ts
+- [x] tests/world/MountainGameplay.test.ts
+- [x] tests/world/MountainTiles.test.ts
+- [x] tests/world/TerrainTileRenderer.test.ts
