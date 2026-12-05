@@ -3,6 +3,7 @@ import { CameraController } from '../camera/CameraController';
 import { DEFAULT_ZONE_THRESHOLDS, type Mountain, type ResourceType } from '../engines/mountain';
 import { UnderwaterBiome, type SeaResourceType } from '../engines/water';
 import { MobManager, type MobInteractionHint } from '../mobs';
+import { NpcManager } from '../npc';
 import { Player } from '../player/Player';
 import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
 import { RoadManager, type RoadTile } from '../roads/RoadManager';
@@ -82,6 +83,7 @@ export class Game {
   private readonly mountains: MountainLayer;
   private readonly water: WaterLayer;
   private readonly mobs: MobManager;
+  private readonly npcs: NpcManager;
   private readonly tileRenderer = new TerrainTileRenderer();
   private readonly landChunks = new LandChunkCache(96);
   private readonly seed: number;
@@ -202,6 +204,7 @@ export class Game {
     const startX = savedState ? savedState.playerX : (spawn.x + 0.5) * T;
     const startY = savedState ? savedState.playerY : (spawn.y + 0.5) * T;
     this.player = new Player(startX, startY);
+    this.npcs = new NpcManager(this.map, this.seed, T, startX, startY, savedState?.npcs);
 
     if (savedState) {
       this.player.hp = Math.max(10, Math.min(this.player.maxHp, savedState.hp ?? this.player.maxHp));
@@ -1006,6 +1009,7 @@ export class Game {
       wildLoot: { ...this.wildLoot },
       gear: { ...this.gear },
       structures: [...this.structures.getAll()],
+      npcs: this.npcs.getState(),
       roads: this.roads.serialize(),
       stash: structuredClone(this.stash),
       discoveredSummits: [...this.discoveredSummits],
@@ -1168,6 +1172,7 @@ export class Game {
       inWater: this.player.inWater,
       underwater: this.player.underwater,
     });
+    if (!this.buildMode && !this.player.underwater) this.npcs.update(view, dt, this.timeCycle.snapshot().day, this.mobs.getActiveMobs());
     for (const atk of mobAttacks) {
       const dealt = this.player.takeDamage(atk.damage, atk.mob.x, atk.mob.y, this.map, this.water);
       if (dealt > 0) {
@@ -1299,6 +1304,8 @@ export class Game {
           ...this.mountains.depthItems(ctx, view, time, false),
           ...this.water.getDepthItems(ctx, view, false, time),
           ...this.mobs.getDepthItems(ctx, view, season, time),
+          ...this.npcs.getDepthItems(ctx, view, time),
+          ...this.npcs.getDepthItems(ctx, view, time),
         ],
       });
       this.particles.draw(ctx);
