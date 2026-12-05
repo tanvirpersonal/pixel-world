@@ -89,7 +89,6 @@ export function generateVillageLayout(map: TileMap, seed: number, requestedCente
     for (let x = center.x - 6; x <= center.x + 6; x++) roads.push({ x, y: center.y });
     for (let y = center.y - 6; y <= center.y + 6; y++) roads.push({ x: center.x, y });
     for (const site of sites) {
-      const hx = center.x + site.dx, hy = center.y + site.dy;
       roads.push(...corridor({ x: center.x, y: center.y }, { x: center.x + site.road.dx, y: center.y + site.road.dy }));
     }
 
