@@ -5,6 +5,7 @@ import type { RoadTile } from '../roads/RoadManager';
 import type { Goods } from '../engines/interior';
 import type { WorldStructure } from '../world/Structures';
 import type { GearKey } from './Crafting';
+import type { NpcWorldState } from '../npc';
 
 export const SAVE_STORAGE_KEY = 'pixel-world-save-v1';
 
@@ -25,6 +26,8 @@ export interface SavedGameState {
   readonly wildLoot: Record<string, number>;
   readonly gear: Record<GearKey, boolean>;
   readonly structures: WorldStructure[];
+  /** Optional population and settlement state for older save compatibility. */
+  readonly npcs?: NpcWorldState;
   /** Optional so saves made before roads still load. */
   readonly roads?: RoadTile[];
   /** Items kept in the cabin chest. */
