@@ -10,7 +10,10 @@ export function generateChunk(ctx: MountainContext, cx: number, cy: number): Mou
   const S = ctx.cfg.chunkTiles;
   const maxCx = ctx.cfg.widthTiles / S;
   const maxCy = ctx.cfg.heightTiles / S;
-  if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cy < 0 || cx >= maxCx || cy >= maxCy) {
+  if (!Number.isInteger(cx) || !Number.isInteger(cy)) {
+    throw new RangeError(`Chunk (${cx}, ${cy}) coordinates must be integers`);
+  }
+  if (!ctx.cfg.infinite && (cx < 0 || cy < 0 || cx >= maxCx || cy >= maxCy)) {
     throw new RangeError(`Chunk (${cx}, ${cy}) is outside the ${maxCx}x${maxCy} chunk world`);
   }
   const grid = buildTerrainGrid(ctx, cx, cy);

@@ -96,6 +96,12 @@ export class Player {
   oxygen = MAX_OXYGEN;
   swimTime = 0;
   autoSurfacedOutOfBreath = false;
+  readonly maxHp = 100;
+  hp = 100;
+  invulnTimer = 0;
+  combatTimer = 0;
+  damageFlash = 0;
+  rescuedThisFrame = false;
   private rippleTimer = 0;
   private bubbleTimer = 0;
   private dustTimer = 0;
@@ -120,6 +126,41 @@ export class Player {
 
   triggerHarvest(): void {
     this.actionTime = 0.28;
+  }
+
+  takeDamage(amount: number, fromX: number, fromY: number, map: TileMap, water?: SwimWorld): number {
+    if (amount <= 0 || this.invulnTimer > 0) return 0;
+    this.hp = Math.max(0, this.hp - amount);
+    this.invulnTimer = 0.75;
+    this.combatTimer = 5.0;
+    this.damageFlash = 0.28;
+
+    const dx = this.box.x - fromX;
+    const dy = this.box.y - fromY;
+    const len = Math.hypot(dx, dy) || 1;
+    const kx = (dx / len) * 10;
+    const ky = (dy / len) * 10;
+    const canEnterTile = water
+      ? (tx: number, ty: number) =>
+          this.waterMode === 'underwater'
+            ? water.isWater(tx, ty)
+            : map.isWalkable(tx, ty) || water.isWater(tx, ty)
+      : undefined;
+    moveBox(map, this.box, kx, ky, undefined, canEnterTile);
+
+    if (this.hp <= 0) {
+      this.hp = 70;
+      this.rescuedThisFrame = true;
+      this.invulnTimer = 1.6;
+    }
+    return amount;
+  }
+
+  heal(amount: number): number {
+    if (amount <= 0) return 0;
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+    return Math.round(this.hp - before);
   }
 
   private spawnDustBurst(count: number, speedSpread = 16): void {
@@ -148,9 +189,18 @@ export class Player {
     jumpPressed = false,
     water?: SwimWorld,
     divePressed = false,
+    modifiers?: { oxygenDrainMult?: number; gripDrainMult?: number; nearWarmth?: boolean },
   ): void {
     const clampedDt = Math.min(0.05, Math.max(0, dt));
     this.autoSurfacedOutOfBreath = false;
+    this.rescuedThisFrame = false;
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - clampedDt);
+    if (this.combatTimer > 0) this.combatTimer = Math.max(0, this.combatTimer - clampedDt);
+    if (this.damageFlash > 0) this.damageFlash = Math.max(0, this.damageFlash - clampedDt);
+    if ((this.combatTimer === 0 || modifiers?.nearWarmth) && this.hp < this.maxHp) {
+      const regenRate = modifiers?.nearWarmth ? 7 : 4;
+      this.hp = Math.min(this.maxHp, this.hp + regenRate * clampedDt);
+    }
     if (this.actionTime > 0) this.actionTime = Math.max(0, this.actionTime - clampedDt);
     if (this.landingSquash > 0) this.landingSquash = Math.max(0, this.landingSquash - clampedDt);
 
@@ -168,7 +218,8 @@ export class Player {
     const T = CONFIG.tileSize;
     const tileX = Math.floor(this.box.x / T);
     const tileY = Math.floor(this.box.y / T);
-    this.hazard = mountain?.hazardAt?.(tileX, tileY) ?? 'none';
+    const rawHazard = mountain?.hazardAt?.(tileX, tileY) ?? 'none';
+    this.hazard = modifiers?.nearWarmth ? 'none' : rawHazard;
 
     const inWaterTile = water ? water.isWater(tileX, tileY) : false;
     if (!inWaterTile) {
@@ -213,7 +264,7 @@ export class Player {
         if (nearVent) {
           this.oxygen = Math.min(MAX_OXYGEN, this.oxygen + 36 * clampedDt);
         } else {
-          const drain = running ? 6.2 : 4.2;
+          const drain = (running ? 6.2 : 4.2) * (modifiers?.oxygenDrainMult ?? 1);
           this.oxygen = Math.max(0, this.oxygen - drain * clampedDt);
         }
 
@@ -371,7 +422,8 @@ export class Player {
       if (this.jumpZ === 0 && !landedThisFrame) this.idleTime += clampedDt;
       this.dustTimer = 0;
       if (this.climb) {
-        stepClimbGrip(this.climb, clampedDt);
+        const gripStep = clampedDt * (this.hazard !== 'none' ? (modifiers?.gripDrainMult ?? 1) : 1);
+        stepClimbGrip(this.climb, gripStep);
         this.grip = this.climb.grip;
         if (mountain && slips(this.climb, clampedDt, random)) {
           const to = mountain.fallTarget(landTileX, landTileY);
@@ -435,7 +487,8 @@ export class Player {
       updateClimbDirection(c, x, y, curSlope);
       c.moving = moved > 0.05;
       c.time += clampedDt;
-      stepClimbGrip(c, clampedDt);
+      const gripStep = clampedDt * (this.hazard !== 'none' ? (modifiers?.gripDrainMult ?? 1) : 1);
+      stepClimbGrip(c, gripStep);
       this.grip = c.grip;
       if (mountain && slips(c, clampedDt, random)) {
         const to = mountain.fallTarget(curTx, curTy);
@@ -822,6 +875,11 @@ export class Player {
 
     if (this.grip < MAX_GRIP - 0.5) {
       this.drawGripBar(ctx, x, y - 25);
+    }
+
+    if (this.damageFlash > 0) {
+      ctx.fillStyle = `rgba(255, 76, 76, ${Math.min(0.45, this.damageFlash * 1.6).toFixed(2)})`;
+      ctx.fillRect(x - 6, y - 20, 12, 22);
     }
   }
 

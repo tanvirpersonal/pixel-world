@@ -89,7 +89,13 @@ export class MountainWildlifeActors {
     return total;
   }
 
-  getDepthItems(ctx: CanvasRenderingContext2D, view: MountainView, season: MountainSeason, time: number): MountainDepthItem[] {
+  getDepthItems(
+    ctx: CanvasRenderingContext2D,
+    view: MountainView,
+    season: MountainSeason,
+    time: number,
+    airOnly = false,
+  ): MountainDepthItem[] {
     const items: MountainDepthItem[] = [];
     const pad = 44;
     const x0 = view.x - pad;
@@ -99,6 +105,7 @@ export class MountainWildlifeActors {
 
     for (const actors of this.groups.values()) {
       for (const a of actors) {
+        if (airOnly && a.species !== 'eagle') continue;
         if (a.x < x0 || a.x > x1 || a.y < y0 || a.y > y1) continue;
         // Eagles soar above ground trees and cast shadows below.
         const sortY = a.species === 'eagle' ? a.y + 42 : a.y;

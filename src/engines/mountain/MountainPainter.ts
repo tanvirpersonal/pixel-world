@@ -122,16 +122,23 @@ export function paintChunkPixels(
     }
   }
 
-  const flowCache = new Map<number, number>();
+  const flowW = S + 2;
+  const borderFlow = new Float32Array(flowW * flowW);
+  borderFlow.fill(-1);
   const flowOf = (tx: number, ty: number): number => {
     if (tx >= ox && ty >= oy && tx < ox + S && ty < oy + S) return chunk.streamFlow[(ty - oy) * S + (tx - ox)];
-    const key = (ty + 4096) * 16384 + (tx + 4096);
-    let v = flowCache.get(key);
-    if (v === undefined) {
-      v = flowAt(tx, ty);
-      flowCache.set(key, v);
+    const bx = tx - (ox - 1);
+    const by = ty - (oy - 1);
+    if (bx >= 0 && by >= 0 && bx < flowW && by < flowW) {
+      const bi = by * flowW + bx;
+      let v = borderFlow[bi];
+      if (v < 0) {
+        v = flowAt(tx, ty);
+        borderFlow[bi] = v;
+      }
+      return v;
     }
-    return v;
+    return flowAt(tx, ty);
   };
 
   // Tiles whose 3x3 neighbourhood contains a stream (cheap per-pixel gate).

@@ -1,0 +1,73 @@
+import type { Season, TreeAnimationType } from '../../pixel-trees/src/index.js';
+import type { ResourceType } from '../engines/mountain';
+import type { SeaResourceType } from '../engines/water';
+import type { WorldStructure } from '../world/Structures';
+import type { GearKey } from './Crafting';
+
+export const SAVE_STORAGE_KEY = 'pixel-world-save-v1';
+
+export interface SavedGameState {
+  readonly version: 1;
+  readonly savedAt: number;
+  readonly seed: number;
+  readonly playerX: number;
+  readonly playerY: number;
+  readonly hp: number;
+  readonly oxygen: number;
+  readonly elapsedTimeSeconds: number;
+  readonly season: Season;
+  readonly animationType: TreeAnimationType;
+  readonly wood: number;
+  readonly minerals: Record<ResourceType, number>;
+  readonly seaResources: Record<SeaResourceType, number>;
+  readonly wildLoot: Record<string, number>;
+  readonly gear: Record<GearKey, boolean>;
+  readonly structures: WorldStructure[];
+  readonly discoveredSummits: string[];
+  readonly discoveredUnderwater: string[];
+  readonly felledTreeIds: string[];
+}
+
+export function saveWorldState(state: SavedGameState, storage: Storage | undefined = getSafeStorage()): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadWorldState(storage: Storage | undefined = getSafeStorage()): SavedGameState | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(SAVE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedGameState>;
+    if (!parsed || parsed.version !== 1 || typeof parsed.seed !== 'number') return null;
+    return parsed as SavedGameState;
+  } catch {
+    return null;
+  }
+}
+
+export function hasSavedWorld(storage: Storage | undefined = getSafeStorage()): boolean {
+  return loadWorldState(storage) !== null;
+}
+
+export function clearSavedWorld(storage: Storage | undefined = getSafeStorage()): void {
+  try {
+    storage?.removeItem(SAVE_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getSafeStorage(): Storage | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}

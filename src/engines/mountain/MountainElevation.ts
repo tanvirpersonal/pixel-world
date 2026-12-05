@@ -119,9 +119,8 @@ export class MountainElevation {
     return out.elevation;
   }
 
-  sampleWithOwner(x: number, y: number, out: ElevationSample): void {
-    let inv = 1;
-
+  /** Accumulate this field's multiplicative range/peak attenuation and dominant local peak index. */
+  accumulateRaw(x: number, y: number, state: { inv: number; best: number; bestIdx: number }): void {
     for (let i = 0; i < this.segments.length; i++) {
       const s = this.segments[i];
       if (x < s.minX || x > s.maxX || y < s.minY || y > s.maxY) continue;
@@ -133,11 +132,9 @@ export class MountainElevation {
       const qy = py - s.dy * t;
       const d = Math.sqrt(qx * qx + qy * qy);
       if (d >= s.hw) continue;
-      inv *= 1 - (s.ha + (s.hb - s.ha) * t) * Math.pow(1 - d / s.hw, 1.35);
+      state.inv *= 1 - (s.ha + (s.hb - s.ha) * t) * Math.pow(1 - d / s.hw, 1.35);
     }
 
-    let best = 0;
-    let bestIdx = -1;
     for (let i = 0; i < this.peaks.length; i++) {
       const p = this.peaks[i];
       const dx = x - p.cx;
@@ -149,13 +146,16 @@ export class MountainElevation {
       r *= 0.82 + 0.36 * valueNoise(x / 11, y / 11, p.seed);
       if (r >= 1) continue;
       const c = p.h * Math.pow(1 - r, p.p);
-      inv *= 1 - c;
-      if (c > best) {
-        best = c;
-        bestIdx = i;
+      state.inv *= 1 - c;
+      if (c > state.best) {
+        state.best = c;
+        state.bestIdx = i;
       }
     }
+  }
 
+  /** Apply shared ridge, hill, terrace, and softLimit shaping to accumulated inv attenuation. */
+  finalizeElevation(x: number, y: number, inv: number): number {
     const e0 = 1 - inv;
     const gate = smoothstep(0.04, 0.35, e0);
     const ridge = ridged(x / 14, y / 14, this.sRidge);
@@ -171,8 +171,14 @@ export class MountainElevation {
       e = lerp(e, stepped, k);
     }
 
-    out.elevation = softLimit(e);
-    out.ownerIndex = best > 0.02 ? bestIdx : -1;
+    return softLimit(e);
+  }
+
+  sampleWithOwner(x: number, y: number, out: ElevationSample): void {
+    const state = { inv: 1, best: 0, bestIdx: -1 };
+    this.accumulateRaw(x, y, state);
+    out.elevation = this.finalizeElevation(x, y, state.inv);
+    out.ownerIndex = state.best > 0.02 ? state.bestIdx : -1;
   }
 
   /** 0..0.55 strength of terracing at a location (used for both shaping and tile flags). */

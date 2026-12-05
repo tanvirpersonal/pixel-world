@@ -12,13 +12,13 @@ export class WaterResources {
     return this.depleted.has(id);
   }
 
-  harvestNearest(
+  findNearest(
     nodes: readonly SeaResourceNode[],
     px: number,
     py: number,
     underwater: boolean,
     maxDist = 26,
-  ): SeaHarvestOutcome | null {
+  ): SeaResourceNode | null {
     let target: SeaResourceNode | undefined;
     let best = maxDist;
 
@@ -31,6 +31,17 @@ export class WaterResources {
       target = node;
     }
 
+    return target ?? null;
+  }
+
+  harvestNearest(
+    nodes: readonly SeaResourceNode[],
+    px: number,
+    py: number,
+    underwater: boolean,
+    maxDist = 26,
+  ): SeaHarvestOutcome | null {
+    const target = this.findNearest(nodes, px, py, underwater, maxDist);
     if (!target) return null;
     this.depleted.add(target.id);
     return {

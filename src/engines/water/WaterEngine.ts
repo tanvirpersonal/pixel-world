@@ -42,6 +42,7 @@ function fbm(x: number, y: number, seed: number): number {
 export interface WaterChunkData {
   cx: number;
   cy: number;
+  shoreDist?: Uint8Array;
   features: WaterFeature[];
   resources: SeaResourceNode[];
   wildlife: MarineCreatureSpawn[];
@@ -51,6 +52,7 @@ export interface WaterEngineConfig {
   seed: number;
   tileSize: number;
   chunkTiles?: number;
+  maxCachedChunks?: number;
 }
 
 export function isWaterTerrain(t: Terrain): boolean {
@@ -63,6 +65,8 @@ export class WaterEngine {
   readonly chunkTiles: number;
   readonly widthTiles: number;
   readonly heightTiles: number;
+  readonly infinite: boolean;
+  private readonly maxCachedChunks: number;
   private readonly shoreDistance: Uint8Array;
   private readonly chunks = new Map<string, WaterChunkData>();
 
@@ -72,7 +76,9 @@ export class WaterEngine {
     this.chunkTiles = config.chunkTiles ?? CHUNK_TILES;
     this.widthTiles = map.width;
     this.heightTiles = map.height;
-    this.shoreDistance = this.computeShoreDistances();
+    this.infinite = map.infinite;
+    this.maxCachedChunks = config.maxCachedChunks ?? 192;
+    this.shoreDistance = this.infinite ? new Uint8Array(0) : this.computeShoreDistances();
   }
 
   static create(map: TileMap, config: WaterEngineConfig): WaterEngine {
@@ -125,20 +131,82 @@ export class WaterEngine {
     return dist;
   }
 
+  /** Local multi-source BFS around one infinite chunk to compute coastal distances (capped at 24). */
+  private computeChunkShoreDistances(cx: number, cy: number): Uint8Array {
+    const S = this.chunkTiles;
+    const pad = 24;
+    const W = S + pad * 2;
+    const ox = cx * S - pad;
+    const oy = cy * S - pad;
+    const dist = new Uint8Array(W * W).fill(24);
+    const queue = new Int32Array(W * W);
+    let head = 0;
+    let tail = 0;
+
+    for (let wy = 0; wy < W; wy++) {
+      for (let wx = 0; wx < W; wx++) {
+        if (!isWaterTerrain(this.map.get(ox + wx, oy + wy))) {
+          const idx = wy * W + wx;
+          dist[idx] = 0;
+          queue[tail++] = idx;
+        }
+      }
+    }
+
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    while (head < tail) {
+      const idx = queue[head++];
+      const d = dist[idx];
+      if (d >= 23) continue;
+      const x = idx % W;
+      const y = (idx - x) / W;
+      for (const [dx, dy] of dirs) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= W) continue;
+        const nIdx = ny * W + nx;
+        if (dist[nIdx] > d + 1) {
+          dist[nIdx] = d + 1;
+          queue[tail++] = nIdx;
+        }
+      }
+    }
+
+    const out = new Uint8Array(S * S);
+    for (let ly = 0; ly < S; ly++) {
+      const srcRow = (ly + pad) * W + pad;
+      out.set(dist.subarray(srcRow, srcRow + S), ly * S);
+    }
+    return out;
+  }
+
   isWaterAt(tx: number, ty: number): boolean {
     return this.map.inBounds(tx, ty) && isWaterTerrain(this.map.get(tx, ty));
   }
 
   shoreDistAt(tx: number, ty: number): number {
     if (!this.map.inBounds(tx, ty)) return 24;
-    return this.shoreDistance[ty * this.widthTiles + tx];
+    if (!this.infinite) return this.shoreDistance[ty * this.widthTiles + tx];
+    const S = this.chunkTiles;
+    const cx = Math.floor(tx / S);
+    const cy = Math.floor(ty / S);
+    const chunk = this.getChunk(cx, cy);
+    return chunk.shoreDist![(ty - cy * S) * S + (tx - cx * S)];
   }
 
   tileAt(tx: number, ty: number): WaterTile {
+    return this.tileAtWithShore(tx, ty, this.shoreDistAt(tx, ty));
+  }
+
+  private tileAtWithShore(tx: number, ty: number, shoreDist: number): WaterTile {
     const t = this.map.get(tx, ty);
     const isWater = this.map.inBounds(tx, ty) && isWaterTerrain(t);
     const isDeep = t === Terrain.DeepWater;
-    const shoreDist = this.shoreDistAt(tx, ty);
 
     if (!isWater) {
       return {
@@ -206,10 +274,16 @@ export class WaterEngine {
   }
 
   chunksInRect(rect: WaterRect): Array<{ cx: number; cy: number }> {
-    const minCx = Math.max(0, Math.floor(rect.minTx / this.chunkTiles));
-    const maxCx = Math.min(Math.ceil(this.widthTiles / this.chunkTiles) - 1, Math.floor(rect.maxTx / this.chunkTiles));
-    const minCy = Math.max(0, Math.floor(rect.minTy / this.chunkTiles));
-    const maxCy = Math.min(Math.ceil(this.heightTiles / this.chunkTiles) - 1, Math.floor(rect.maxTy / this.chunkTiles));
+    let minCx = Math.floor(rect.minTx / this.chunkTiles);
+    let maxCx = Math.floor(rect.maxTx / this.chunkTiles);
+    let minCy = Math.floor(rect.minTy / this.chunkTiles);
+    let maxCy = Math.floor(rect.maxTy / this.chunkTiles);
+    if (!this.infinite) {
+      minCx = Math.max(0, minCx);
+      maxCx = Math.min(Math.ceil(this.widthTiles / this.chunkTiles) - 1, maxCx);
+      minCy = Math.max(0, minCy);
+      maxCy = Math.min(Math.ceil(this.heightTiles / this.chunkTiles) - 1, maxCy);
+    }
     const out: Array<{ cx: number; cy: number }> = [];
     for (let cy = minCy; cy <= maxCy; cy++) {
       for (let cx = minCx; cx <= maxCx; cx++) {
@@ -222,9 +296,18 @@ export class WaterEngine {
   getChunk(cx: number, cy: number): WaterChunkData {
     const key = `${cx},${cy}`;
     const existing = this.chunks.get(key);
-    if (existing) return existing;
+    if (existing) {
+      this.chunks.delete(key);
+      this.chunks.set(key, existing);
+      return existing;
+    }
     const built = this.buildChunk(cx, cy);
     this.chunks.set(key, built);
+    while (this.chunks.size > this.maxCachedChunks) {
+      const oldest = this.chunks.keys().next().value;
+      if (oldest === undefined) break;
+      this.chunks.delete(oldest);
+    }
     return built;
   }
 
@@ -280,10 +363,14 @@ export class WaterEngine {
 
   private buildChunk(cx: number, cy: number): WaterChunkData {
     const T = this.tileSize;
-    const x0 = cx * this.chunkTiles;
-    const y0 = cy * this.chunkTiles;
-    const x1 = Math.min(this.widthTiles - 1, x0 + this.chunkTiles - 1);
-    const y1 = Math.min(this.heightTiles - 1, y0 + this.chunkTiles - 1);
+    const S = this.chunkTiles;
+    const x0 = cx * S;
+    const y0 = cy * S;
+    const x1 = this.infinite ? x0 + S - 1 : Math.min(this.widthTiles - 1, x0 + S - 1);
+    const y1 = this.infinite ? y0 + S - 1 : Math.min(this.heightTiles - 1, y0 + S - 1);
+    const shoreDistGrid = this.infinite ? this.computeChunkShoreDistances(cx, cy) : undefined;
+    const shoreAtLocal = (tx: number, ty: number): number =>
+      shoreDistGrid ? shoreDistGrid[(ty - y0) * S + (tx - x0)] : this.shoreDistance[ty * this.widthTiles + tx];
 
     const features: WaterFeature[] = [];
     const resources: SeaResourceNode[] = [];
@@ -291,7 +378,7 @@ export class WaterEngine {
 
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
-        const tile = this.tileAt(tx, ty);
+        const tile = this.tileAtWithShore(tx, ty, shoreAtLocal(tx, ty));
         if (!tile.isWater) continue;
 
         const r1 = hash2(tx, ty, this.seed + 701);
@@ -338,7 +425,7 @@ export class WaterEngine {
       for (let sx = x0; sx <= x1; sx += subSize) {
         const probeX = Math.min(x1, sx + 4);
         const probeY = Math.min(y1, sy + 4);
-        const tile = this.tileAt(probeX, probeY);
+        const tile = this.tileAtWithShore(probeX, probeY, shoreAtLocal(probeX, probeY));
         if (!tile.isWater) continue;
 
         const roll = hash2(sx, sy, this.seed + 1213);
@@ -367,7 +454,7 @@ export class WaterEngine {
       }
     }
 
-    return { cx, cy, features, resources, wildlife };
+    return { cx, cy, shoreDist: shoreDistGrid, features, resources, wildlife };
   }
 
   private pickFeatureKind(tile: WaterTile, r: number): WaterFeatureKind | null {

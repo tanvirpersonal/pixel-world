@@ -33,9 +33,20 @@ body.in-game.water-underwater #underwater-vignette { opacity: 1; }
 body.in-game.water-underwater.water-low-oxygen #underwater-vignette {
   background: radial-gradient(circle at 50% 50%, rgba(18, 94, 134, 0.12) 34%, rgba(168, 48, 62, 0.52) 100%);
 }
+#damage-vignette {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0;
+  transition: opacity 110ms ease;
+  background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(212, 42, 54, 0.48) 100%);
+}
+body.in-game.player-hurt #damage-vignette { opacity: 1; }
 #dive-toggle { display: none; border-color: #6fd3f7; color: #dff8ff; background: rgba(14, 48, 76, 0.92); }
 body.in-game.water-surface #dive-toggle,
 body.in-game.water-underwater #dive-toggle { display: inline-block; }
+#collect-toggle { display: none; border-color: #d6b45e; color: #fff4d7; background: rgba(112, 72, 37, 0.92); }
+#collect-toggle[hidden] { display: none !important; }
+@media (pointer: fine) and (min-width: 901px) {
+  body.in-game.can-harvest #collect-toggle { display: inline-block; }
+}
 #summit-toast {
   top: max(54px, calc(env(safe-area-inset-top) + 46px)); left: 50%;
   transform: translateX(-50%);
@@ -102,6 +113,43 @@ body.in-game.water-underwater #dive-toggle { display: inline-block; }
 .dialog-close { position: absolute; top: 8px; right: 12px; border: 0; color: #f5efd9; background: transparent; font-size: 28px; cursor: pointer; }
 .pause-layer { background: rgba(5,10,18,.78); backdrop-filter: blur(5px); }
 .pause-card h2 { margin: 0 0 24px; }
+.overlay-card { width: min(100%, 480px); padding: 26px 22px 20px; }
+.overlay-card h2 { margin: 0 0 12px; font-size: 24px; }
+.gear-row {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 12px;
+}
+.gear-badge {
+  padding: 4px 8px; border: 1px solid #635840; background: rgba(24, 34, 44, 0.85);
+  color: #9ba8a3; font: 700 10px/1.2 ui-monospace, monospace;
+}
+.gear-badge.owned {
+  border-color: #77d484; background: rgba(31, 68, 45, 0.92); color: #e2ffe8;
+}
+.craft-list {
+  display: grid; gap: 8px; max-height: min(56dvh, 360px); overflow-y: auto; text-align: left;
+  padding-right: 2px;
+}
+.craft-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 10px; border: 1px solid rgba(198, 163, 92, 0.45);
+  background: rgba(21, 32, 46, 0.85);
+}
+.craft-info { min-width: 0; }
+.craft-title { color: #f7eed6; font: 800 12px/1.25 ui-monospace, monospace; }
+.craft-desc { color: #b7c2ba; font: 10px/1.35 ui-monospace, monospace; margin-top: 2px; }
+.craft-cost { color: #d6b877; font: 700 10px/1.35 ui-monospace, monospace; margin-top: 3px; }
+.craft-btn {
+  flex-shrink: 0; min-width: 78px; padding: 8px 10px; border: 1px solid #b89a5c;
+  background: #d6b96f; color: #16211a; font: 800 11px/1.2 ui-monospace, monospace; cursor: pointer;
+}
+.craft-btn:disabled {
+  background: rgba(45, 56, 68, 0.7); color: #8c9699; border-color: rgba(140, 150, 153, 0.4); cursor: not-allowed;
+}
+.map-card { width: min(100%, 380px); }
+#world-map-canvas {
+  display: block; visibility: visible; width: 240px; height: 240px; margin: 0 auto 12px;
+  border: 2px solid #c6a35c; background: #0c1829; image-rendering: pixelated;
+}
 body.paused #touch-controls { display: none !important; }
 body.in-game #touch-controls { display: none; }
 @media (pointer: coarse), (max-width: 900px) {
@@ -123,7 +171,12 @@ body.in-game #touch-controls { display: none; }
   body.in-game.water-surface .dive-button,
   body.in-game.water-underwater .dive-button { display: grid; }
   .jump-button { width: 62px; height: 62px; margin-bottom: 4px; border-color: #93c9e8; background: rgba(34, 60, 88, 0.86); }
-  .harvest-button { width: 74px; height: 74px; border-color: #d6b45e; background: rgba(112,72,37,.88); }
+  .harvest-button {
+    width: 74px; height: 74px; border-color: #d6b45e; background: rgba(112,72,37,.92);
+    display: none; pointer-events: none;
+  }
+  .harvest-button[hidden] { display: none !important; }
+  body.in-game.can-harvest .harvest-button { display: grid; pointer-events: auto; }
   .zoom-controls { display: flex; flex-direction: column; gap: 7px; margin-right: 2px; }.zoom-button { width: 36px; height: 36px; font-size: 20px; }
 }
 @media (orientation: landscape) and (max-height: 540px) {

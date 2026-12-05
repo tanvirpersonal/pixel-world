@@ -79,6 +79,11 @@ export class InputManager {
       dive.addEventListener('pointerup', stop); dive.addEventListener('pointercancel', stop); dive.addEventListener('lostpointercapture', stop);
     }
 
+    const collectToggle = doc.getElementById('collect-toggle');
+    collectToggle?.addEventListener('click', () => {
+      this.pressed.add('KeyE');
+    });
+
     doc.getElementById('zoom-in')?.addEventListener('click', () => { this.wheel -= 1; });
     doc.getElementById('zoom-out')?.addEventListener('click', () => { this.wheel += 1; });
   }

@@ -13,7 +13,8 @@ import type { ClimbHazard } from '../player/Climbing';
 import { MountainOutcrops, type MineOutcome } from './MountainOutcrops';
 import { MountainWildlifeActors } from './MountainWildlifeActors';
 import { Terrain } from './Terrain';
-import type { TileMap } from './TileMap';
+import { CHUNK_TILES, type TileMap } from './TileMap';
+import { sampleRawTerrain } from './WorldGenerator';
 
 export interface MountainTileInfo {
   elevationMeters: number;
@@ -21,6 +22,12 @@ export interface MountainTileInfo {
   zoneName: string;
   hazard: ClimbHazard;
   mountain: Mountain | null;
+}
+
+interface ChunkFlags {
+  owned: Uint8Array;
+  wall: Uint8Array;
+  highForest: Uint8Array;
 }
 
 const ZONE_LABELS: Record<MountainZone, string> = {
@@ -42,21 +49,158 @@ export class MountainLayer {
   private readonly renderer: MountainRenderer;
   private readonly outcrops = new MountainOutcrops();
   private readonly wildlife = new MountainWildlifeActors();
-  private readonly owned: Uint8Array;
-  private readonly wall: Uint8Array;
-  private readonly highForest: Uint8Array;
+  private readonly infinite: boolean;
+  private readonly owned: Uint8Array | null;
+  private readonly wall: Uint8Array | null;
+  private readonly highForest: Uint8Array | null;
+  private readonly chunkFlags: Map<string, ChunkFlags> | null;
+  private hotFlagCx = Number.NaN;
+  private hotFlagCy = Number.NaN;
+  private hotFlags: ChunkFlags | null = null;
   private season: MountainSeason = 'summer';
 
-  constructor(private readonly map: TileMap, seed: number, tileSize: number, quality: MountainQuality = 'medium') {
-    this.engine = MountainEngine.create({ seed, widthTiles: map.width, heightTiles: map.height, tileSize, quality });
+  constructor(
+    private readonly map: TileMap,
+    private readonly seed: number,
+    tileSize: number,
+    quality: MountainQuality = 'medium',
+    bindPostProcess?: (fn: (cx: number, cy: number, tiles: Uint8Array) => void) => void,
+  ) {
+    this.infinite = map.infinite;
+    this.engine = MountainEngine.create({
+      seed,
+      widthTiles: this.infinite ? 256 : map.width,
+      heightTiles: this.infinite ? 256 : map.height,
+      tileSize,
+      quality,
+      infinite: this.infinite,
+    });
     this.renderer = new MountainRenderer(this.engine);
-    this.owned = new Uint8Array(map.width * map.height);
-    this.highForest = new Uint8Array(map.width * map.height);
-    this.wall = new Uint8Array(map.width * map.height);
-    this.apply();
+    if (this.infinite) {
+      this.owned = null;
+      this.wall = null;
+      this.highForest = null;
+      this.chunkFlags = new Map();
+      bindPostProcess?.(this.postProcessChunk);
+    } else {
+      this.owned = new Uint8Array(map.width * map.height);
+      this.highForest = new Uint8Array(map.width * map.height);
+      this.wall = new Uint8Array(map.width * map.height);
+      this.chunkFlags = null;
+      this.apply();
+    }
   }
 
-  /** Replace the old mountain tiles with the engine's zones and walkability. */
+  /** Chunk post-processor invoked by infinite TileMap right after generating a 16x16 terrain chunk. */
+  postProcessChunk = (cx: number, cy: number, tiles: Uint8Array): void => {
+    const mc = this.engine.getChunk(cx, cy);
+    const len = CHUNK_TILES * CHUNK_TILES;
+    for (let k = 0; k < len; k++) {
+      let t = tiles[k] as Terrain;
+      if (t === Terrain.DeepWater || t === Terrain.Water || t === Terrain.Sand) continue;
+      if (t === Terrain.Foothills || t === Terrain.Mountain || t === Terrain.Peak) t = Terrain.Grass;
+      const zone = mc.zone[k] as MountainZone;
+      if (zone === MountainZone.Foothills) {
+        t = t === Terrain.Forest ? t : Terrain.Grass;
+      } else if (zone === MountainZone.ForestMountain) {
+        t = Terrain.Forest;
+      } else if (zone !== MountainZone.Lowland) {
+        t = Terrain.Foothills;
+      }
+      tiles[k] = t;
+    }
+  };
+
+  /** Determine whether a neighbor tile is non-owned walkable soil without re-entering TileMap. */
+  private isNonOwnedSoil(tx: number, ty: number): boolean {
+    const raw = sampleRawTerrain(tx, ty, this.seed);
+    if (raw === Terrain.DeepWater || raw === Terrain.Water) return false;
+    if (raw === Terrain.Sand) return true;
+    const cx = Math.floor(tx / CHUNK_TILES);
+    const cy = Math.floor(ty / CHUNK_TILES);
+    const mc = this.engine.getChunk(cx, cy);
+    const zone = mc.zone[(ty - cy * CHUNK_TILES) * CHUNK_TILES + (tx - cx * CHUNK_TILES)] as MountainZone;
+    return zone === MountainZone.Lowland || zone === MountainZone.Foothills || zone === MountainZone.ForestMountain;
+  }
+
+  private getChunkFlags(cx: number, cy: number): ChunkFlags {
+    if (this.hotFlagCx === cx && this.hotFlagCy === cy && this.hotFlags) {
+      return this.hotFlags;
+    }
+    const key = `${cx},${cy}`;
+    let entry = this.chunkFlags!.get(key);
+    if (entry) {
+      this.chunkFlags!.delete(key);
+      this.chunkFlags!.set(key, entry);
+    } else {
+      const len = CHUNK_TILES * CHUNK_TILES;
+      const owned = new Uint8Array(len);
+      const wall = new Uint8Array(len);
+      const highForest = new Uint8Array(len);
+      const mc = this.engine.getChunk(cx, cy);
+      const ox = cx * CHUNK_TILES;
+      const oy = cy * CHUNK_TILES;
+
+      for (let ly = 0; ly < CHUNK_TILES; ly++) {
+        for (let lx = 0; lx < CHUNK_TILES; lx++) {
+          const k = ly * CHUNK_TILES + lx;
+          const raw = sampleRawTerrain(ox + lx, oy + ly, this.seed);
+          if (raw === Terrain.DeepWater || raw === Terrain.Water || raw === Terrain.Sand) continue;
+          const zone = mc.zone[k] as MountainZone;
+          if (zone === MountainZone.ForestMountain) {
+            highForest[k] = 1;
+          } else if (zone >= MountainZone.RockyHighlands) {
+            owned[k] = 1;
+            if (mc.walkable[k] !== 1) wall[k] = 1;
+          }
+        }
+      }
+
+      // Mark rim edges where rock meets walkable soil
+      for (let ly = 0; ly < CHUNK_TILES; ly++) {
+        for (let lx = 0; lx < CHUNK_TILES; lx++) {
+          const k = ly * CHUNK_TILES + lx;
+          if (owned[k] !== 1 || wall[k] === 1) continue;
+          let touchesSoil = false;
+          for (let dy = -1; dy <= 1 && !touchesSoil; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nlx = lx + dx;
+              const nly = ly + dy;
+              if (nlx >= 0 && nlx < CHUNK_TILES && nly >= 0 && nly < CHUNK_TILES) {
+                const nk = nly * CHUNK_TILES + nlx;
+                if (owned[nk] !== 1) {
+                  const nRaw = sampleRawTerrain(ox + nlx, oy + nly, this.seed);
+                  if (nRaw !== Terrain.DeepWater && nRaw !== Terrain.Water) {
+                    touchesSoil = true;
+                    break;
+                  }
+                }
+              } else if (this.isNonOwnedSoil(ox + nlx, oy + nly)) {
+                touchesSoil = true;
+                break;
+              }
+            }
+          }
+          if (touchesSoil) wall[k] = 1;
+        }
+      }
+
+      entry = { owned, wall, highForest };
+      this.chunkFlags!.set(key, entry);
+      if (this.chunkFlags!.size > 256) {
+        const oldest = this.chunkFlags!.keys().next().value;
+        if (oldest !== undefined) this.chunkFlags!.delete(oldest);
+      }
+    }
+
+    this.hotFlagCx = cx;
+    this.hotFlagCy = cy;
+    this.hotFlags = entry;
+    return entry;
+  }
+
+  /** Replace the old mountain tiles with the engine's zones and walkability (finite maps). */
   private apply(): void {
     const { map, engine } = this;
     for (let y = 0; y < map.height; y++) {
@@ -65,16 +209,13 @@ export class MountainLayer {
         if (t === Terrain.DeepWater || t === Terrain.Water || t === Terrain.Sand) continue;
         if (t === Terrain.Foothills || t === Terrain.Mountain || t === Terrain.Peak) t = Terrain.Grass;
         const tile = engine.tileAt(x, y);
-        // Lower slopes use the game's own soil and trees so they match the rest of the world.
         if (tile && tile.zone === MountainZone.Foothills) t = t === Terrain.Forest ? t : Terrain.Grass;
         else if (tile && tile.zone === MountainZone.ForestMountain) {
           t = Terrain.Forest;
-          this.highForest[y * map.width + x] = 1;
-        }
-        else if (tile && tile.zone !== MountainZone.Lowland) {
-          this.owned[y * map.width + x] = 1;
-          // Everything is reachable; steep ground is climbed instead of blocked.
-          if (!tile.walkable) this.wall[y * map.width + x] = 1;
+          this.highForest![y * map.width + x] = 1;
+        } else if (tile && tile.zone !== MountainZone.Lowland) {
+          this.owned![y * map.width + x] = 1;
+          if (!tile.walkable) this.wall![y * map.width + x] = 1;
           t = Terrain.Foothills;
         }
         map.set(x, y, t);
@@ -98,7 +239,7 @@ export class MountainLayer {
             }
           }
         }
-        if (touchesSoil) this.wall[y * map.width + x] = 1;
+        if (touchesSoil) this.wall![y * map.width + x] = 1;
       }
     }
   }
@@ -113,13 +254,27 @@ export class MountainLayer {
     this.renderer.setSeason(season);
   }
 
+  elevationAt(tx: number, ty: number): number {
+    return this.engine.elevationAt(tx, ty);
+  }
+
   /** Forest on the middle slopes, which should grow conifers. */
   isHighForest(x: number, y: number): boolean {
-    return this.map.inBounds(x, y) && this.highForest[y * this.map.width + x] === 1;
+    if (!this.map.inBounds(x, y)) return false;
+    if (!this.infinite) return this.highForest![y * this.map.width + x] === 1;
+    const cx = Math.floor(x / CHUNK_TILES);
+    const cy = Math.floor(y / CHUNK_TILES);
+    return this.getChunkFlags(cx, cy).highForest[(y - cy * CHUNK_TILES) * CHUNK_TILES + (x - cx * CHUNK_TILES)] === 1;
   }
 
   /** Steep engine slopes, plus every rim edge and corner where rock meets soil, must be climbed. */
-  isWall = (x: number, y: number): boolean => this.map.inBounds(x, y) && this.wall[y * this.map.width + x] === 1;
+  isWall = (x: number, y: number): boolean => {
+    if (!this.map.inBounds(x, y)) return false;
+    if (!this.infinite) return this.wall![y * this.map.width + x] === 1;
+    const cx = Math.floor(x / CHUNK_TILES);
+    const cy = Math.floor(y / CHUNK_TILES);
+    return this.getChunkFlags(cx, cy).wall[(y - cy * CHUNK_TILES) * CHUNK_TILES + (x - cx * CHUNK_TILES)] === 1;
+  };
 
   /** Normalized uphill vector pointing toward higher mountain elevation at (tx, ty). */
   slopeVector = (tx: number, ty: number): { x: number; y: number } | null => {
@@ -164,15 +319,15 @@ export class MountainLayer {
 
   /** Returns the mountain if the player is standing on or immediately beside its summit tile. */
   checkSummitDiscovery(tx: number, ty: number): Mountain | null {
-    for (const m of this.engine.mountains) {
+    for (const m of this.engine.mountainsNear(tx, ty)) {
       const dist = Math.hypot(tx - m.position.tx, ty - m.position.ty);
       if (dist <= 2.5) return m;
     }
     return null;
   }
 
-  getMountains(): readonly Mountain[] {
-    return this.engine.mountains;
+  getMountains(nearTx = 0, nearTy = 0): readonly Mountain[] {
+    return this.engine.mountainsNear(nearTx, nearTy);
   }
 
   /** A fall ends on the nearest downhill walkable ground, falling back to any walkable ground. */
@@ -206,7 +361,11 @@ export class MountainLayer {
   };
 
   owns(x: number, y: number): boolean {
-    return this.map.inBounds(x, y) && this.owned[y * this.map.width + x] === 1;
+    if (!this.map.inBounds(x, y)) return false;
+    if (!this.infinite) return this.owned![y * this.map.width + x] === 1;
+    const cx = Math.floor(x / CHUNK_TILES);
+    const cy = Math.floor(y / CHUNK_TILES);
+    return this.getChunkFlags(cx, cy).owned[(y - cy * CHUNK_TILES) * CHUNK_TILES + (x - cx * CHUNK_TILES)] === 1;
   }
 
   isReady(x: number, y: number): boolean {
@@ -216,11 +375,18 @@ export class MountainLayer {
 
   private viewRect(view: MountainView, padTiles = 2): TileRect {
     const T = this.engine.config.tileSize;
+    const minTx = Math.floor(view.x / T) - padTiles;
+    const minTy = Math.floor(view.y / T) - padTiles;
+    const maxTx = Math.ceil((view.x + view.width) / T) + padTiles;
+    const maxTy = Math.ceil((view.y + view.height) / T) + padTiles;
+    if (this.infinite) {
+      return { minTx, minTy, maxTx, maxTy };
+    }
     return {
-      minTx: Math.max(0, Math.floor(view.x / T) - padTiles),
-      minTy: Math.max(0, Math.floor(view.y / T) - padTiles),
-      maxTx: Math.min(this.map.width - 1, Math.ceil((view.x + view.width) / T) + padTiles),
-      maxTy: Math.min(this.map.height - 1, Math.ceil((view.y + view.height) / T) + padTiles),
+      minTx: Math.max(0, minTx),
+      minTy: Math.max(0, minTy),
+      maxTx: Math.min(this.map.width - 1, maxTx),
+      maxTy: Math.min(this.map.height - 1, maxTy),
     };
   }
 
@@ -250,17 +416,36 @@ export class MountainLayer {
     return out;
   }
 
+  /** Find the nearest extractable resource outcrop in front of the player without mining it. */
+  findNearestMineable(px: number, py: number, fx: number, fy: number, maxDist = 28): ResourceDeposit | null {
+    const T = this.engine.config.tileSize;
+    const tx = Math.floor(px / T);
+    const ty = Math.floor(py / T);
+    const rect: TileRect = this.infinite
+      ? { minTx: tx - 3, minTy: ty - 3, maxTx: tx + 3, maxTy: ty + 3 }
+      : {
+          minTx: Math.max(0, tx - 3),
+          minTy: Math.max(0, ty - 3),
+          maxTx: Math.min(this.map.width - 1, tx + 3),
+          maxTy: Math.min(this.map.height - 1, ty + 3),
+        };
+    const deposits = this.engine.resourcesIn(rect);
+    return this.outcrops.findNearestExtractable(deposits, px, py, fx, fy, maxDist);
+  }
+
   /** Mine the nearest visible resource outcrop in front of the player. */
   mineNearest(px: number, py: number, fx: number, fy: number, maxDist = 28): MineOutcome | null {
     const T = this.engine.config.tileSize;
     const tx = Math.floor(px / T);
     const ty = Math.floor(py / T);
-    const rect: TileRect = {
-      minTx: Math.max(0, tx - 3),
-      minTy: Math.max(0, ty - 3),
-      maxTx: Math.min(this.map.width - 1, tx + 3),
-      maxTy: Math.min(this.map.height - 1, ty + 3),
-    };
+    const rect: TileRect = this.infinite
+      ? { minTx: tx - 3, minTy: ty - 3, maxTx: tx + 3, maxTy: ty + 3 }
+      : {
+          minTx: Math.max(0, tx - 3),
+          minTy: Math.max(0, ty - 3),
+          maxTx: Math.min(this.map.width - 1, tx + 3),
+          maxTy: Math.min(this.map.height - 1, ty + 3),
+        };
     const deposits = this.engine.resourcesIn(rect);
     return this.outcrops.mineNearest(deposits, px, py, fx, fy, maxDist);
   }
@@ -281,7 +466,12 @@ export class MountainLayer {
   }
 
   /** Small plants, mineable outcrops, and animated wildlife sorted by base y. */
-  depthItems(ctx: CanvasRenderingContext2D, view: MountainView, time = 0): MountainDepthItem[] {
+  depthItems(
+    ctx: CanvasRenderingContext2D,
+    view: MountainView,
+    time = 0,
+    includeGroundWildlife = true,
+  ): MountainDepthItem[] {
     const T = this.engine.config.tileSize;
     const plants = this.renderer.getDepthItems(
       ctx,
@@ -290,7 +480,7 @@ export class MountainLayer {
     );
     const deposits = this.readyDepositsIn(this.viewRect(view, 2));
     const outcrops = this.outcrops.getDepthItems(ctx, deposits, this.season, time);
-    const animals = this.wildlife.getDepthItems(ctx, view, this.season, time);
+    const animals = this.wildlife.getDepthItems(ctx, view, this.season, time, !includeGroundWildlife);
     return [...plants, ...outcrops, ...animals];
   }
 }

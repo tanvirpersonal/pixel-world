@@ -262,7 +262,11 @@ export class TerrainTileRenderer {
   ): Surface {
     const key = `${terrain}|${season}|${terrain === Terrain.Forest ? biome : 'base'}|${soilMask}|${variant}`;
     const cached = this.cache.get(key);
-    if (cached) return cached;
+    if (cached) {
+      this.cache.delete(key);
+      this.cache.set(key, cached);
+      return cached;
+    }
 
     const p = getPalette(terrain, season, biome);
     const data = new Uint8ClampedArray(T * T * 4);
@@ -394,6 +398,10 @@ export class TerrainTileRenderer {
       img.data.set(data);
       sctx.putImageData(img, 0, 0);
     }
+    if (this.cache.size >= 512) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest !== undefined) this.cache.delete(oldest);
+    }
     this.cache.set(key, surface);
     return surface;
   }
@@ -401,7 +409,11 @@ export class TerrainTileRenderer {
   private getSandTileSprite(season: Season, wetMask: number, variant: number): Surface {
     const key = `sand|${season}|${wetMask}|${variant}`;
     const cached = this.cache.get(key);
-    if (cached) return cached;
+    if (cached) {
+      this.cache.delete(key);
+      this.cache.set(key, cached);
+      return cached;
+    }
 
     const data = new Uint8ClampedArray(T * T * 4);
     const sandLit: RGB = season === 'winter' ? [214, 206, 178] : [234, 214, 152];
@@ -454,6 +466,10 @@ export class TerrainTileRenderer {
       const img = sctx.createImageData(T, T);
       img.data.set(data);
       sctx.putImageData(img, 0, 0);
+    }
+    if (this.cache.size >= 512) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest !== undefined) this.cache.delete(oldest);
     }
     this.cache.set(key, surface);
     return surface;

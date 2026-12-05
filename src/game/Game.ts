@@ -1,19 +1,25 @@
 import { CameraController } from '../camera/CameraController';
-import { MountainZone, type Mountain, type ResourceType } from '../engines/mountain';
+import { DEFAULT_ZONE_THRESHOLDS, MountainZone, type Mountain, type ResourceType } from '../engines/mountain';
 import { UnderwaterBiome, type SeaResourceType } from '../engines/water';
+import { MobManager, type MobInteractionHint } from '../mobs';
 import { LOW_GRIP_THRESHOLD, MAX_GRIP } from '../player/Climbing';
 import { Player } from '../player/Player';
-import { LOW_OXYGEN_THRESHOLD } from '../player/Swimming';
+import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
+import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
+import { saveWorldState, type SavedGameState } from '../systems/SaveSystem';
 import { TreeAnimationController } from '../systems/TreeAnimationController';
 import { spillsFor } from '../world/EdgeBlend';
+import { LandChunkCache } from '../world/LandChunkCache';
 import { MountainLayer } from '../world/MountainLayer';
+import { StructureManager } from '../world/Structures';
 import { TERRAIN, Terrain } from '../world/Terrain';
 import { TerrainTileRenderer } from '../world/TerrainTileRenderer';
-import type { TileMap } from '../world/TileMap';
+import { CHUNK_TILES, type TileMap } from '../world/TileMap';
+import { TimeCycle } from '../world/TimeCycle';
 import { TreeParticles } from '../world/TreeParticles';
 import { WaterLayer } from '../world/WaterLayer';
-import { findSpawn, generateWorld, hash2 } from '../world/WorldGenerator';
+import { createInfiniteWorld, findSpawn, hash2, sampleRawTerrain } from '../world/WorldGenerator';
 import { createForest, createTreeCache, drawTrees } from '../../pixel-trees/src/index.js';
 import type { Biome, Forest, Season, TreeAnimationType, TreeInstance } from '../../pixel-trees/src/index.js';
 import { CONFIG } from './GameConfig';
@@ -68,7 +74,9 @@ export class Game {
   private readonly forests: Forest[];
   private readonly mountains: MountainLayer;
   private readonly water: WaterLayer;
+  private readonly mobs: MobManager;
   private readonly tileRenderer = new TerrainTileRenderer();
+  private readonly landChunks = new LandChunkCache(96);
   private readonly seed: number;
   private readonly treeCache = createTreeCache({ maxEntries: 640 });
   private readonly input = new InputManager(window);
@@ -76,8 +84,17 @@ export class Game {
   private readonly camera: CameraController;
   private readonly treeAnim = new TreeAnimationController();
   private readonly particles = new TreeParticles();
+  private readonly timeCycle = new TimeCycle();
+  private readonly structures = new StructureManager();
   private readonly discoveredSummits = new Set<string>();
   private readonly discoveredUnderwater = new Set<string>();
+  private readonly felledTreeIds = new Set<string>();
+  private readonly gear: Record<GearKey, boolean> = {
+    sturdyBlade: false,
+    snorkel: false,
+    woolCloak: false,
+    compass: false,
+  };
   private readonly minerals: Record<ResourceType, number> = {
     stone: 0,
     coal: 0,
@@ -92,7 +109,9 @@ export class Game {
     kelp: 0,
     sunken_relic: 0,
   };
+  private readonly wildLoot: Record<string, number> = {};
   private wood = 0;
+  private nearWarmth = false;
   private last = 0;
   private running = false;
   private lastPlayerX = 0;
@@ -102,7 +121,10 @@ export class Game {
   private summitTimer = 0;
   private diveToggleRequested = false;
   private lastUnderwaterState = false;
+  private currentHarvestPrompt: string | null = null;
   private readonly summitToast: HTMLElement | null;
+  private readonly harvestButton: HTMLButtonElement | null;
+  private readonly collectToggle: HTMLButtonElement | null;
   private onTreeHudChange?: (state: TreeHudState) => void;
 
   constructor(
@@ -110,17 +132,35 @@ export class Game {
     private readonly status: HTMLElement,
     seed: number = CONFIG.seed,
     onTreeHudChange?: (state: TreeHudState) => void,
+    savedState?: SavedGameState,
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not supported by this browser');
     this.ctx = ctx;
-    this.seed = seed;
+    this.seed = savedState?.seed ?? seed;
     this.onTreeHudChange = onTreeHudChange;
     this.summitToast = typeof document !== 'undefined' ? document.getElementById('summit-toast') : null;
-    this.map = generateWorld(CONFIG.mapWidth, CONFIG.mapHeight, this.seed);
-    this.mountains = new MountainLayer(this.map, this.seed, T);
+    this.harvestButton = typeof document !== 'undefined'
+      ? (document.getElementById('harvest-button') as HTMLButtonElement | null)
+      : null;
+    this.collectToggle = typeof document !== 'undefined'
+      ? (document.getElementById('collect-toggle') as HTMLButtonElement | null)
+      : null;
+
+    if (savedState) {
+      this.treeAnim.setSeason(savedState.season);
+      this.treeAnim.setAnimationType(savedState.animationType);
+      this.timeCycle.setElapsedSeconds(savedState.elapsedTimeSeconds);
+    }
+
+    let postProcessChunk: ((cx: number, cy: number, tiles: Uint8Array) => void) | undefined;
+    this.map = createInfiniteWorld(this.seed, (cx, cy, tiles) => postProcessChunk?.(cx, cy, tiles));
+    this.mountains = new MountainLayer(this.map, this.seed, T, 'medium', (fn) => {
+      postProcessChunk = fn;
+    });
     this.mountains.setSeason(this.treeAnim.currentSeason);
     this.water = new WaterLayer(this.map, this.seed, T);
+    this.mobs = new MobManager(this.map, this.seed, T, this.mountains.isWall);
 
     this.forests = FOREST_BIOMES.map((biome, index) =>
       createForest(
@@ -135,7 +175,28 @@ export class Game {
     );
 
     const spawn = findSpawn(this.map, (x, y) => !this.mountains.owns(x, y));
-    this.player = new Player((spawn.x + 0.5) * T, (spawn.y + 0.5) * T);
+    const startX = savedState ? savedState.playerX : (spawn.x + 0.5) * T;
+    const startY = savedState ? savedState.playerY : (spawn.y + 0.5) * T;
+    this.player = new Player(startX, startY);
+
+    if (savedState) {
+      this.player.hp = Math.max(10, Math.min(this.player.maxHp, savedState.hp ?? this.player.maxHp));
+      this.player.oxygen = Math.max(0, Math.min(MAX_OXYGEN, savedState.oxygen ?? MAX_OXYGEN));
+      this.wood = savedState.wood ?? 0;
+      Object.assign(this.minerals, savedState.minerals ?? {});
+      Object.assign(this.seaResources, savedState.seaResources ?? {});
+      Object.assign(this.wildLoot, savedState.wildLoot ?? {});
+      Object.assign(this.gear, savedState.gear ?? {});
+      this.structures.load(savedState.structures ?? []);
+      for (const s of savedState.discoveredSummits ?? []) this.discoveredSummits.add(s);
+      for (const u of savedState.discoveredUnderwater ?? []) this.discoveredUnderwater.add(u);
+      for (const treeId of savedState.felledTreeIds ?? []) {
+        this.felledTreeIds.add(treeId);
+        for (const f of this.forests) f.remove(treeId);
+      }
+      this.setFeedback(`Welcome back · Day ${this.timeCycle.snapshot().day}`, 2.4);
+    }
+
     this.lastPlayerX = this.player.box.x;
     this.lastPlayerY = this.player.box.y;
     this.camera = new CameraController(this.player.box.x, this.player.box.y);
@@ -167,6 +228,7 @@ export class Game {
   cycleSeason(): Season {
     const next = this.treeAnim.cycleSeason();
     this.mountains.setSeason(next);
+    this.landChunks.invalidate();
     this.notifyHud();
     return next;
   }
@@ -210,6 +272,8 @@ export class Game {
 
     const divePressed = this.input.consumePressed('KeyF') || this.diveToggleRequested;
     this.diveToggleRequested = false;
+    this.timeCycle.update(dt);
+    this.nearWarmth = !this.player.inWater && this.structures.isNearWarmth(this.player.box.x, this.player.box.y);
 
     this.player.update(
       this.map,
@@ -221,6 +285,11 @@ export class Game {
       this.input.consumePressed('Space'),
       this.water,
       divePressed,
+      {
+        oxygenDrainMult: this.gear.snorkel ? 0.55 : 1,
+        gripDrainMult: this.gear.woolCloak ? 0.5 : 1,
+        nearWarmth: this.nearWarmth,
+      },
     );
     if (this.player.autoSurfacedOutOfBreath) {
       this.setFeedback('Out of breath · Surfaced!', 2.0);
@@ -230,24 +299,62 @@ export class Game {
       this.notifyHud();
     }
     this.camera.zoomBy(this.input.takeWheel());
-    this.camera.update(this.player.box.x, this.player.box.y, this.canvas.width, this.canvas.height, this.map.width * T, this.map.height * T, dt);
+    const worldSpanW = this.map.infinite ? Infinity : this.map.width * T;
+    const worldSpanH = this.map.infinite ? Infinity : this.map.height * T;
+    this.camera.update(this.player.box.x, this.player.box.y, this.canvas.width, this.canvas.height, worldSpanW, worldSpanH, dt);
     this.treeAnim.update(dt);
     this.render(dt);
     requestAnimationFrame(this.frame);
   };
 
   /** Large deterministic regions give each forest a distinct ecological identity. */
-  private biomeAt(tileX: number, tileY: number): Biome {
-    if (this.mountains.isHighForest(tileX, tileY)) return 'conifer';
+  private biomeIndexAt(tileX: number, tileY: number): number {
     const gx = Math.floor(tileX / BIOME_REGION_TILES);
     const gy = Math.floor(tileY / BIOME_REGION_TILES);
     const roll = hash2(gx, gy, this.seed + 505);
-    const index = Math.min(FOREST_BIOMES.length - 1, Math.floor(roll * FOREST_BIOMES.length));
-    return FOREST_BIOMES[index];
+    return Math.min(FOREST_BIOMES.length - 1, Math.floor(roll * FOREST_BIOMES.length));
   }
 
+  private biomeAt = (tileX: number, tileY: number): Biome => {
+    if (this.mountains.isHighForest(tileX, tileY)) return 'conifer';
+    return FOREST_BIOMES[this.biomeIndexAt(tileX, tileY)];
+  };
+
   private visibleTrees(view: { x: number; y: number; width: number; height: number }): TreeInstance[] {
-    return this.forests.flatMap((forest) => forest.treesVisible(view));
+    const tx0 = Math.floor((view.x - 110) / T);
+    const ty0 = Math.floor((view.y - 16) / T);
+    const tx1 = Math.floor((view.x + view.width + 110) / T);
+    const ty1 = Math.floor((view.y + view.height + 164) / T);
+    const gx0 = Math.floor(tx0 / BIOME_REGION_TILES);
+    const gx1 = Math.floor(tx1 / BIOME_REGION_TILES);
+    const gy0 = Math.floor(ty0 / BIOME_REGION_TILES);
+    const gy1 = Math.floor(ty1 / BIOME_REGION_TILES);
+
+    const active = new Set<number>();
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const roll = hash2(gx, gy, this.seed + 505);
+        active.add(Math.min(FOREST_BIOMES.length - 1, Math.floor(roll * FOREST_BIOMES.length)));
+      }
+    }
+    // High mountain slopes always grow conifers, so include conifer (index 1) whenever elevation reaches hills
+    if (!active.has(1)) {
+      const forestThresh = DEFAULT_ZONE_THRESHOLDS.forest - 0.08;
+      outer: for (let ty = ty0; ty <= ty1; ty += 8) {
+        for (let tx = tx0; tx <= tx1; tx += 8) {
+          if (this.mountains.elevationAt(tx, ty) >= forestThresh) {
+            active.add(1);
+            break outer;
+          }
+        }
+      }
+    }
+
+    const out: TreeInstance[] = [];
+    for (const idx of active) {
+      out.push(...this.forests[idx].treesVisible(view));
+    }
+    return out;
   }
 
   private rustleNearbyTrees(trees: TreeInstance[]): void {
@@ -276,23 +383,56 @@ export class Game {
     this.feedbackTimer = duration;
   }
 
-  private harvestFacingTarget(trees: TreeInstance[]): void {
-    if (!this.input.consumePressed('KeyE') || this.player.climb || this.player.jumping) return;
-    this.player.triggerHarvest();
+  private formatMobTarget(mobHint: MobInteractionHint): { shortLabel: string; buttonLabel: string; hintText: string } {
+    const shortLabel = mobHint.verb === 'Strike' ? 'STRIKE' : mobHint.verb.toUpperCase();
+    return {
+      shortLabel,
+      buttonLabel: `${mobHint.actionLabel} [E]`,
+      hintText: `E: ${mobHint.actionLabel}`,
+    };
+  }
+
+  private findCollectableTarget(trees: TreeInstance[]): { shortLabel: string; buttonLabel: string; hintText: string } | null {
+    if (this.player.climb || this.player.jumping) return null;
 
     if (this.player.inWater) {
-      const seaOutcome = this.water.harvestNearest(this.player.box.x, this.player.box.y, this.player.underwater);
-      if (seaOutcome) {
-        this.seaResources[seaOutcome.node.type] += seaOutcome.gained;
-        this.setFeedback(`+${seaOutcome.gained} ${SEA_RESOURCE_LABELS[seaOutcome.node.type]}`);
-        return;
+      const seaNode = this.water.findNearestHarvestable(
+        this.player.box.x,
+        this.player.box.y,
+        this.player.underwater,
+      );
+      if (seaNode) {
+        const label = SEA_RESOURCE_LABELS[seaNode.type];
+        return {
+          shortLabel: label.toUpperCase(),
+          buttonLabel: `Collect ${label} [E]`,
+          hintText: `E: Collect ${label}`,
+        };
       }
       if (this.player.underwater) {
-        this.water.spawnBubble(this.player.box.x, this.player.box.y - 6);
-        this.setFeedback('No sea treasure nearby');
-        return;
+        const uwMobHint = this.mobs.findNearestInteractable(
+          this.player.box.x,
+          this.player.box.y,
+          28,
+          true,
+          true,
+        );
+        return uwMobHint ? this.formatMobTarget(uwMobHint) : null;
       }
-      this.water.spawnSplash(this.player.box.x, this.player.box.y, 6);
+    }
+
+    const mobHint = this.mobs.findNearestInteractable(
+      this.player.box.x,
+      this.player.box.y,
+      28,
+      false,
+      this.player.inWater,
+    );
+    const mobDist = mobHint
+      ? Math.hypot(mobHint.mob.x - this.player.box.x, mobHint.mob.y - this.player.box.y)
+      : Infinity;
+    if (mobHint && (mobHint.verb === 'Strike' || mobHint.mob.disposition === 'hostile')) {
+      return this.formatMobTarget(mobHint);
     }
 
     const facing = this.player.facing;
@@ -310,40 +450,207 @@ export class Game {
       treeTarget = tree;
     }
 
-    const mineOutcome = this.mountains.mineNearest(this.player.box.x, this.player.box.y, fx, fy, 28);
-    const mineDist = mineOutcome
-      ? Math.hypot(mineOutcome.deposit.x - this.player.box.x, mineOutcome.deposit.y - this.player.box.y)
+    const deposit = this.mountains.findNearestMineable(this.player.box.x, this.player.box.y, fx, fy, 28);
+    const mineDist = deposit
+      ? Math.hypot(deposit.x - this.player.box.x, deposit.y - this.player.box.y)
       : Infinity;
+
+    const bestResDist = Math.min(treeTarget ? bestTreeDist : Infinity, deposit ? mineDist : Infinity);
+    if (mobHint && mobDist <= bestResDist) {
+      return this.formatMobTarget(mobHint);
+    }
+
+    if (deposit && (!treeTarget || mineDist <= bestTreeDist)) {
+      const label = RESOURCE_LABELS[deposit.type];
+      return {
+        shortLabel: label.toUpperCase(),
+        buttonLabel: `Collect ${label} [E]`,
+        hintText: `E: Collect ${label}`,
+      };
+    }
+    if (treeTarget) {
+      return {
+        shortLabel: 'WOOD',
+        buttonLabel: 'Collect Wood [E]',
+        hintText: 'E: Collect Wood',
+      };
+    }
+
+    if (!this.player.inWater) {
+      const cabin = this.structures.findNearestRestable(this.player.box.x, this.player.box.y, 28);
+      if (cabin) {
+        return {
+          shortLabel: 'REST',
+          buttonLabel: 'Rest until Dawn [E]',
+          hintText: 'E: Rest at Cabin',
+        };
+      }
+    }
+    return null;
+  }
+
+  private updateHarvestAvailability(trees: TreeInstance[]): void {
+    const target = this.findCollectableTarget(trees);
+    this.currentHarvestPrompt = target ? target.hintText : null;
+    const active = target !== null;
+    if (typeof document !== 'undefined') {
+      document.body.classList.toggle('can-harvest', active);
+    }
+    if (this.harvestButton) {
+      this.harvestButton.hidden = !active;
+      this.harvestButton.disabled = !active;
+      if (target) {
+        this.harvestButton.innerHTML = `E<br/>${target.shortLabel}`;
+      }
+    }
+    if (this.collectToggle) {
+      this.collectToggle.hidden = !active;
+      this.collectToggle.disabled = !active;
+      if (target) {
+        this.collectToggle.textContent = target.buttonLabel;
+      }
+    }
+  }
+
+  private handleMobInteraction(): void {
+    const mobOutcome = this.mobs.interactNearest(
+      this.player.box.x,
+      this.player.box.y,
+      28,
+      this.player.underwater,
+      this.player.inWater,
+      this.gear.sturdyBlade ? 30 : 18,
+    );
+    if (!mobOutcome) return;
+    this.player.triggerHarvest();
+    const label = mobOutcome.mob.variantName;
+    if (mobOutcome.kind === 'pet') {
+      if (mobOutcome.rewardLabel && mobOutcome.rewardAmount > 0) {
+        this.wildLoot[mobOutcome.rewardLabel] = (this.wildLoot[mobOutcome.rewardLabel] ?? 0) + mobOutcome.rewardAmount;
+        this.setFeedback(`Petted ${label} ♥ +${mobOutcome.rewardAmount} ${mobOutcome.rewardLabel}`);
+      } else {
+        this.setFeedback(`Petted ${label} ♥`);
+      }
+    } else if (mobOutcome.kind === 'soothe') {
+      this.setFeedback(`Soothed ${label}`);
+    } else if (mobOutcome.defeated) {
+      if (mobOutcome.rewardLabel && mobOutcome.rewardAmount > 0) {
+        this.wildLoot[mobOutcome.rewardLabel] = (this.wildLoot[mobOutcome.rewardLabel] ?? 0) + mobOutcome.rewardAmount;
+        this.setFeedback(`Defeated ${label} +${mobOutcome.rewardAmount} ${mobOutcome.rewardLabel}`);
+      } else {
+        this.setFeedback(`Defeated ${label}`);
+      }
+    } else {
+      this.setFeedback(`Fended ${label} (${Math.ceil(mobOutcome.mob.hp)}/${mobOutcome.mob.maxHp} HP)`);
+    }
+  }
+
+  private harvestFacingTarget(trees: TreeInstance[]): void {
+    if (!this.input.consumePressed('KeyE') || this.player.climb || this.player.jumping) return;
+
+    if (this.player.inWater) {
+      const seaOutcome = this.water.harvestNearest(this.player.box.x, this.player.box.y, this.player.underwater);
+      if (seaOutcome) {
+        this.player.triggerHarvest();
+        this.seaResources[seaOutcome.node.type] += seaOutcome.gained;
+        this.setFeedback(`+${seaOutcome.gained} ${SEA_RESOURCE_LABELS[seaOutcome.node.type]}`);
+        return;
+      }
+      if (this.player.underwater) {
+        this.handleMobInteraction();
+        return;
+      }
+    }
+
+    const mobHint = this.mobs.findNearestInteractable(
+      this.player.box.x,
+      this.player.box.y,
+      28,
+      false,
+      this.player.inWater,
+    );
+    const mobDist = mobHint
+      ? Math.hypot(mobHint.mob.x - this.player.box.x, mobHint.mob.y - this.player.box.y)
+      : Infinity;
+    if (mobHint && (mobHint.verb === 'Strike' || mobHint.mob.disposition === 'hostile')) {
+      this.handleMobInteraction();
+      return;
+    }
+
+    const facing = this.player.facing;
+    const fx = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
+    const fy = facing === 'up' ? -1 : facing === 'down' ? 1 : 0;
+
+    let treeTarget: TreeInstance | undefined;
+    let bestTreeDist = 34;
+    for (const tree of trees) {
+      const dx = tree.x - this.player.box.x;
+      const dy = tree.y - this.player.box.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > bestTreeDist || dx * fx + dy * fy < 0) continue;
+      bestTreeDist = distance;
+      treeTarget = tree;
+    }
+
+    const minePreview = this.mountains.findNearestMineable(this.player.box.x, this.player.box.y, fx, fy, 28);
+    const mineDist = minePreview
+      ? Math.hypot(minePreview.x - this.player.box.x, minePreview.y - this.player.box.y)
+      : Infinity;
+
+    const bestResDist = Math.min(treeTarget ? bestTreeDist : Infinity, minePreview ? mineDist : Infinity);
+    if (mobHint && mobDist <= bestResDist) {
+      this.handleMobInteraction();
+      return;
+    }
+
+    const mineOutcome = this.mountains.mineNearest(this.player.box.x, this.player.box.y, fx, fy, 28);
 
     // Prefer an extractable mineral deposit if closer than any facing tree.
     if (mineOutcome && !mineOutcome.blockedReason && (!treeTarget || mineDist <= bestTreeDist)) {
-      this.minerals[mineOutcome.deposit.type] += mineOutcome.gained;
+      this.player.triggerHarvest();
+      const gained = mineOutcome.gained + (this.gear.sturdyBlade ? 1 : 0);
+      this.minerals[mineOutcome.deposit.type] += gained;
       this.particles.burstMineral(
         mineOutcome.deposit.x,
         mineOutcome.deposit.y,
         mineOutcome.deposit.type,
         mineOutcome.depleted ? 14 : 7,
       );
-      this.setFeedback(`+${mineOutcome.gained} ${RESOURCE_LABELS[mineOutcome.deposit.type]}`);
+      this.setFeedback(`+${gained} ${RESOURCE_LABELS[mineOutcome.deposit.type]}`);
       return;
     }
 
     if (treeTarget) {
+      this.player.triggerHarvest();
       const tx = Math.floor(treeTarget.x / T), ty = Math.floor(treeTarget.y / T);
       const forest = this.forests[FOREST_BIOMES.indexOf(this.biomeAt(tx, ty))];
       forest?.remove(treeTarget.id);
+      this.felledTreeIds.add(treeTarget.id);
       const awayDir = treeTarget.x - this.player.box.x || (fx || 1);
       this.treeAnim.startFelling(treeTarget, awayDir);
       this.particles.burst(treeTarget, treeTarget.season ?? this.treeAnim.currentSeason, 14, 16);
-      const gained = treeTarget.size === 'large' ? 4 : treeTarget.size === 'medium' ? 3 : 1;
+      const gained = (treeTarget.size === 'large' ? 4 : treeTarget.size === 'medium' ? 3 : 1) + (this.gear.sturdyBlade ? 1 : 0);
       this.wood += gained;
       this.setFeedback(`+${gained} Wood`);
       return;
     }
 
     if (mineOutcome?.blockedReason) {
+      this.player.triggerHarvest();
       this.particles.burstMineral(mineOutcome.deposit.x, mineOutcome.deposit.y, 'stone', 3);
       this.setFeedback(mineOutcome.blockedReason === 'too_steep' ? 'Too steep to mine' : 'Submerged deposit');
+      return;
+    }
+
+    if (!this.player.inWater) {
+      const cabin = this.structures.findNearestRestable(this.player.box.x, this.player.box.y, 28);
+      if (cabin) {
+        this.player.triggerHarvest();
+        this.timeCycle.advanceToDawn();
+        const healed = this.player.heal(60);
+        this.saveProgress();
+        this.setFeedback(healed > 0 ? `Rested until Dawn (+${healed} HP)` : 'Rested at Cabin until Dawn ♥', 2.2);
+      }
     }
   }
 
@@ -394,6 +701,7 @@ export class Game {
       'water-low-oxygen',
       this.player.waterMode === 'underwater' && this.player.oxygen < LOW_OXYGEN_THRESHOLD,
     );
+    document.body.classList.toggle('player-hurt', this.player.damageFlash > 0);
   }
 
   private formatInventory(): string {
@@ -404,14 +712,232 @@ export class Game {
     for (const key of ['pearl', 'coral_shard', 'sea_salt', 'kelp', 'sunken_relic'] as const) {
       if (this.seaResources[key] > 0) parts.push(`${SEA_RESOURCE_LABELS[key]} ${this.seaResources[key]}`);
     }
+    for (const [label, count] of Object.entries(this.wildLoot)) {
+      if (count > 0) parts.push(`${label} ${count}`);
+    }
     return parts.join(' · ');
   }
+
+  getInventoryState(): InventoryState {
+    return {
+      wood: this.wood,
+      minerals: { ...this.minerals },
+      seaResources: { ...this.seaResources },
+      wildLoot: { ...this.wildLoot },
+      gear: { ...this.gear },
+    };
+  }
+
+  getGearBadges(): { key: GearKey; label: string; owned: boolean }[] {
+    return [
+      { key: 'sturdyBlade', label: 'Iron Kit', owned: this.gear.sturdyBlade },
+      { key: 'snorkel', label: 'Snorkel', owned: this.gear.snorkel },
+      { key: 'woolCloak', label: 'Wool Cloak', owned: this.gear.woolCloak },
+      { key: 'compass', label: 'Compass', owned: this.gear.compass },
+    ];
+  }
+
+  craft(recipeId: string): { ok: boolean; message: string } {
+    const recipe = CRAFT_RECIPES.find((r) => r.id === recipeId);
+    if (!recipe) return { ok: false, message: 'Unknown recipe' };
+    if (recipe.structureKind && (this.player.inWater || this.player.climb)) {
+      return { ok: false, message: 'Move onto flat land to build' };
+    }
+    const inv = this.getInventoryState();
+    if (!canCraft(inv, recipe) || !spendRecipeCosts(inv, recipe)) {
+      return { ok: false, message: 'Not enough resources' };
+    }
+
+    this.wood = inv.wood;
+    Object.assign(this.minerals, inv.minerals);
+    Object.assign(this.seaResources, inv.seaResources);
+    Object.assign(this.wildLoot, inv.wildLoot);
+    Object.assign(this.gear, inv.gear);
+
+    let msg = `Crafted ${recipe.name}!`;
+    if (recipe.healAmount) {
+      const gainedHp = this.player.heal(recipe.healAmount);
+      if (recipe.id === 'ration_kelp') {
+        this.player.oxygen = Math.min(MAX_OXYGEN, this.player.oxygen + 35);
+      }
+      msg = gainedHp > 0 ? `${recipe.name}: +${gainedHp} HP` : `${recipe.name} used ♥`;
+    } else if (recipe.structureKind) {
+      const fx = this.player.facing === 'left' ? -1 : this.player.facing === 'right' ? 1 : 0;
+      const fy = this.player.facing === 'up' ? -1 : this.player.facing === 'down' ? 1 : 0;
+      const rawSx = this.player.box.x + fx * 18;
+      const rawSy = this.player.box.y + (fy === 0 ? -14 : fy * 18);
+      const sx = this.map.infinite ? rawSx : Math.max(T, Math.min(this.map.width * T - T, rawSx));
+      const sy = this.map.infinite ? rawSy : Math.max(T, Math.min(this.map.height * T - T, rawSy));
+      this.structures.place(recipe.structureKind, sx, sy);
+      msg = recipe.structureKind === 'campfire' ? 'Campfire lit! Warmth & glow nearby' : 'Cabin built! Press E near door to rest';
+    } else if (recipe.gearKey === 'compass') {
+      msg = 'Golden Compass equipped · Summits & Ruins charted!';
+    }
+
+    this.setFeedback(msg, 2.4);
+    this.saveProgress();
+    return { ok: true, message: msg };
+  }
+
+  saveProgress(): boolean {
+    return saveWorldState({
+      version: 1,
+      savedAt: Date.now(),
+      seed: this.seed,
+      playerX: this.player.box.x,
+      playerY: this.player.box.y,
+      hp: this.player.hp,
+      oxygen: this.player.oxygen,
+      elapsedTimeSeconds: this.timeCycle.getElapsedSeconds(),
+      season: this.treeAnim.currentSeason,
+      animationType: this.treeAnim.type,
+      wood: this.wood,
+      minerals: { ...this.minerals },
+      seaResources: { ...this.seaResources },
+      wildLoot: { ...this.wildLoot },
+      gear: { ...this.gear },
+      structures: [...this.structures.getAll()],
+      discoveredSummits: [...this.discoveredSummits],
+      discoveredUnderwater: [...this.discoveredUnderwater],
+      felledTreeIds: [...this.felledTreeIds],
+    });
+  }
+
+  drawWorldMap(mapCanvas: HTMLCanvasElement): void {
+    const mctx = mapCanvas.getContext('2d');
+    if (!mctx) return;
+    const w = mapCanvas.width;
+    const h = mapCanvas.height;
+    mctx.imageSmoothingEnabled = false;
+    mctx.clearRect(0, 0, w, h);
+
+    const centerTx = Math.floor(this.player.box.x / T);
+    const centerTy = Math.floor(this.player.box.y / T);
+    const minTx = centerTx - Math.floor(w / 2);
+    const minTy = centerTy - Math.floor(h / 2);
+    const season = this.treeAnim.currentSeason;
+    const zt = DEFAULT_ZONE_THRESHOLDS;
+
+    const img = mctx.createImageData(w, h);
+    const data = img.data;
+    const forestRGB: readonly [number, number, number] =
+      season === 'autumn'
+        ? [158, 83, 43]
+        : season === 'winter'
+          ? [140, 168, 186]
+          : season === 'spring'
+            ? [76, 163, 88]
+            : [47, 109, 60];
+    const grassRGB: readonly [number, number, number] =
+      season === 'winter' ? [184, 200, 214] : season === 'autumn' ? [126, 148, 66] : [91, 163, 67];
+
+    for (let py = 0; py < h; py++) {
+      const ty = minTy + py;
+      for (let px = 0; px < w; px++) {
+        const tx = minTx + px;
+        const raw = sampleRawTerrain(tx, ty, this.seed);
+        let r: number;
+        let g: number;
+        let b: number;
+
+        if (raw === Terrain.DeepWater) {
+          r = 29;
+          g = 78;
+          b = 137;
+          if (this.gear.compass && px % 5 === 0 && py % 5 === 0) {
+            const wi = this.water.tileInfoAt(tx, ty);
+            if (wi.underwaterBiome === UnderwaterBiome.SunkenRuins) {
+              r = 94;
+              g = 234;
+              b = 212;
+            }
+          }
+        } else if (raw === Terrain.Water) {
+          r = 47;
+          g = 127;
+          b = 193;
+        } else if (raw === Terrain.Sand) {
+          r = 220;
+          g = 199;
+          b = 133;
+        } else {
+          const e = this.mountains.elevationAt(tx, ty);
+          if (e >= zt.summit) {
+            r = 238;
+            g = 245;
+            b = 252;
+          } else if (e >= zt.snow) {
+            r = 199;
+            g = 217;
+            b = 235;
+          } else if (e >= zt.rocky) {
+            r = 118;
+            g = 130;
+            b = 150;
+          } else if (e >= zt.forest || raw === Terrain.Forest) {
+            [r, g, b] = forestRGB;
+          } else {
+            [r, g, b] = grassRGB;
+          }
+        }
+
+        const off = (py * w + px) * 4;
+        data[off] = r;
+        data[off + 1] = g;
+        data[off + 2] = b;
+        data[off + 3] = 255;
+      }
+    }
+    mctx.putImageData(img, 0, 0);
+
+    // Nearby summits (charted if discovered or Compass equipped)
+    for (const m of this.mountains.getMountains(centerTx, centerTy)) {
+      const known = this.gear.compass || this.discoveredSummits.has(m.id);
+      if (!known) continue;
+      const mx = m.position.tx - minTx;
+      const my = m.position.ty - minTy;
+      if (mx < -4 || my < -4 || mx > w + 4 || my > h + 4) continue;
+      mctx.fillStyle = '#0f172a';
+      mctx.fillRect(mx - 3, my - 3, 7, 7);
+      mctx.fillStyle = this.discoveredSummits.has(m.id) ? '#ffe066' : '#f59e0b';
+      mctx.fillRect(mx - 2, my - 2, 5, 5);
+    }
+
+    // Built campfires & cabins within view
+    for (const s of this.structures.getAll()) {
+      const px = Math.round(s.x / T - minTx);
+      const py = Math.round(s.y / T - minTy);
+      if (px < -4 || py < -4 || px > w + 4 || py > h + 4) continue;
+      mctx.fillStyle = '#0f172a';
+      mctx.fillRect(px - 3, py - 3, 6, 6);
+      mctx.fillStyle = s.kind === 'cabin' ? '#ff9f43' : '#ff5e3a';
+      mctx.fillRect(px - 2, py - 2, 4, 4);
+    }
+
+    // Player beacon at atlas center
+    const plx = Math.floor(w / 2);
+    const ply = Math.floor(h / 2);
+    mctx.fillStyle = '#0f172a';
+    mctx.fillRect(plx - 4, ply - 4, 9, 9);
+    mctx.fillStyle = '#ffffff';
+    mctx.fillRect(plx - 3, ply - 3, 7, 7);
+    mctx.fillStyle = '#38bdf8';
+    mctx.fillRect(plx - 2, ply - 2, 5, 5);
+
+    const legend = typeof document !== 'undefined' ? document.getElementById('map-legend') : null;
+    if (legend) {
+      legend.textContent = `X ${centerTx} · Y ${centerTy}  |  ● YOU · ▲ SUMMIT · ★ CAMP / CABIN`;
+    }
+  }
+
+  private ownsMountain = (tx: number, ty: number): boolean => this.mountains.owns(tx, ty);
 
   private render(dt: number): void {
     const { ctx, canvas, camera } = this;
     const z = camera.zoom;
     const time = this.treeAnim.time;
     const season = this.treeAnim.currentSeason;
+    const timeSnap = this.timeCycle.snapshot();
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.player.underwater ? '#071528' : '#0b1020';
@@ -422,32 +948,106 @@ export class Game {
     const view = { x: camera.x - hw, y: camera.y - hh, width: hw * 2, height: hh * 2 };
 
     this.water.update(view, dt, this.player.box.x, this.player.box.y, this.player.inWater, this.player.underwater, time);
+    const mobAttacks = this.mobs.update(view, dt, time, {
+      x: this.player.box.x,
+      y: this.player.box.y,
+      running: this.player.running,
+      inWater: this.player.inWater,
+      underwater: this.player.underwater,
+    });
+    for (const atk of mobAttacks) {
+      const dealt = this.player.takeDamage(atk.damage, atk.mob.x, atk.mob.y, this.map, this.water);
+      if (dealt > 0) {
+        const label = atk.mob.variantName;
+        this.setFeedback(
+          this.player.rescuedThisFrame
+            ? `Rescued from ${label}! HP restored`
+            : `${label} attacked (-${dealt} HP)`,
+          1.8,
+        );
+      }
+    }
 
     if (this.player.underwater) {
       this.water.drawUnderwaterGround(ctx, view, time);
       this.harvestFacingTarget([]);
+      this.updateHarvestAvailability([]);
       const items = [
         ...this.water.getDepthItems(ctx, view, true, time),
+        ...this.mobs.getDepthItems(ctx, view, season, time, true),
         { y: this.player.box.y, draw: () => this.player.draw(ctx) },
       ].sort((a, b) => a.y - b.y);
       for (const item of items) item.draw();
       this.water.drawParticles(ctx);
-    } else {
-      const x0 = Math.max(0, Math.floor(view.x / T) - 1), x1 = Math.min(this.map.width - 1, Math.ceil((view.x + view.width) / T) + 1);
-      const y0 = Math.max(0, Math.floor(view.y / T) - 1), y1 = Math.min(this.map.height - 1, Math.ceil((view.y + view.height) / T) + 1);
-
-      this.mountains.drawGround(ctx, view);
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) this.drawTile(x, y, time, season);
+      this.mobs.drawParticles(ctx);
+      if (timeSnap.nightFactor > 0.15) {
+        ctx.fillStyle = `rgba(4, 10, 26, ${(timeSnap.nightFactor * 0.24).toFixed(2)})`;
+        ctx.fillRect(view.x - 4, view.y - 4, view.width + 8, view.height + 8);
       }
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) this.blendEdges(x, y, time, season);
+    } else {
+      this.mountains.drawGround(ctx, view);
+      this.landChunks.prepare(
+        view,
+        {
+          map: this.map,
+          tileRenderer: this.tileRenderer,
+          tileSize: T,
+          seed: this.seed,
+          season,
+          biomeAt: this.biomeAt,
+          ownsMountain: this.ownsMountain,
+          groundRank: this.groundRank,
+        },
+        2.5,
+        2,
+      );
+
+      const span = CHUNK_TILES * T;
+      const minCx = Math.floor((view.x - T) / span);
+      const minCy = Math.floor((view.y - T) / span);
+      const maxCx = Math.floor((view.x + view.width + T) / span);
+      const maxCy = Math.floor((view.y + view.height + T) / span);
+
+      for (let cy = minCy; cy <= maxCy; cy++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const ox = cx * CHUNK_TILES;
+          const oy = cy * CHUNK_TILES;
+          const baked = this.landChunks.get(cx, cy);
+          if (baked) {
+            const wOffs = baked.waterOffsets;
+            for (let i = 0; i < wOffs.length; i++) {
+              const k = wOffs[i];
+              this.water.drawSurfaceTile(ctx, ox + (k & 15), oy + (k >> 4), time, season);
+            }
+            const mOffs = baked.mountainOffsets;
+            for (let i = 0; i < mOffs.length; i++) {
+              const k = mOffs[i];
+              const mx = ox + (k & 15);
+              const my = oy + (k >> 4);
+              if (!this.mountains.isReady(mx, my)) {
+                ctx.fillStyle = TERRAIN[this.map.get(mx, my)].color;
+                ctx.fillRect(mx * T, my * T, T, T);
+              }
+            }
+            if (baked.hasLand) {
+              ctx.drawImage(baked.surface as CanvasImageSource, ox * T, oy * T);
+            }
+          } else {
+            for (let ly = 0; ly < CHUNK_TILES; ly++) {
+              for (let lx = 0; lx < CHUNK_TILES; lx++) this.drawTile(ox + lx, oy + ly, time, season);
+            }
+            for (let ly = 0; ly < CHUNK_TILES; ly++) {
+              for (let lx = 0; lx < CHUNK_TILES; lx++) this.blendEdges(ox + lx, oy + ly, time, season);
+            }
+          }
+        }
       }
 
       const standingTrees = this.visibleTrees(view);
       this.rustleNearbyTrees(standingTrees);
-      this.harvestFacingTarget(standingTrees);
       this.mountains.updateWildlife(view, dt, this.player.box.x, this.player.box.y, time);
+      this.harvestFacingTarget(standingTrees);
+      this.updateHarvestAvailability(standingTrees);
 
       const fellingTrees = this.treeAnim.getFellingTrees();
       const renderTrees = fellingTrees.length > 0 ? [...standingTrees, ...fellingTrees] : standingTrees;
@@ -477,12 +1077,24 @@ export class Game {
         interactions: this.treeAnim.getInteractions(),
         entities: [
           { y: this.player.box.y, draw: () => this.player.draw(ctx) },
-          ...this.mountains.depthItems(ctx, view, time),
+          ...this.structures.getDepthItems(ctx, view, time),
+          ...this.mountains.depthItems(ctx, view, time, false),
           ...this.water.getDepthItems(ctx, view, false, time),
+          ...this.mobs.getDepthItems(ctx, view, season, time),
         ],
       });
       this.particles.draw(ctx);
       this.water.drawParticles(ctx);
+      this.mobs.drawParticles(ctx);
+
+      if (timeSnap.darknessAlpha > 0.01) {
+        ctx.fillStyle = `rgba(${timeSnap.overlayColor}, ${timeSnap.darknessAlpha.toFixed(2)})`;
+        ctx.fillRect(view.x - 4, view.y - 4, view.width + 8, view.height + 8);
+      }
+      this.structures.drawWarmthHalos(ctx, view, timeSnap.nightFactor, time);
+      if (timeSnap.nightFactor > 0.15) {
+        this.drawNightFireflies(ctx, view, time, timeSnap.nightFactor);
+      }
     }
 
     const tx = Math.floor(this.player.box.x / T), ty = Math.floor(this.player.box.y / T);
@@ -506,23 +1118,62 @@ export class Game {
       place = `${TERRAIN[terrain].name}${biomeLabel} · ${tileInfo.elevationMeters.toLocaleString()} m`;
     }
 
+    const dayTag = `${timeSnap.phaseLabel} · D${timeSnap.day}`;
     const oxygenTag = this.player.underwater ? `  |  O₂ ${Math.round(this.player.oxygen)}%` : '';
+    const hpTag = this.player.hp < this.player.maxHp || this.player.combatTimer > 0
+      ? `  |  HP ${Math.round(this.player.hp)}%`
+      : '';
+    const warmTag = this.nearWarmth && (timeSnap.nightFactor > 0.2 || this.player.hp < this.player.maxHp)
+      ? '  |  WARM ♥'
+      : '';
     const hazardTag = !this.player.underwater && this.player.hazard === 'extreme'
       ? '  |  EXTREME COLD'
       : !this.player.underwater && this.player.hazard === 'cold' ? '  |  COLD' : '';
     const hint = this.feedbackTimer > 0 ? this.feedbackText : this.climbHint();
-    const text = `${place}${oxygenTag}${hazardTag}  |  ${this.formatInventory()}  |  ${hint}`;
+    const text = `${dayTag}  |  ${place}${oxygenTag}${hpTag}${warmTag}${hazardTag}  |  ${this.formatInventory()}  |  ${hint}`;
     if (this.status.textContent !== text) this.status.textContent = text;
   }
 
+  private drawNightFireflies(
+    ctx: CanvasRenderingContext2D,
+    view: { x: number; y: number; width: number; height: number },
+    time: number,
+    nightFactor: number,
+  ): void {
+    const gx0 = Math.floor(view.x / (T * 4)) - 1;
+    const gx1 = Math.ceil((view.x + view.width) / (T * 4)) + 1;
+    const gy0 = Math.floor(view.y / (T * 4)) - 1;
+    const gy1 = Math.ceil((view.y + view.height) / (T * 4)) + 1;
+
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        if (hash2(gx, gy, this.seed + 909) > 0.34) continue;
+        const tx = gx * 4 + 2;
+        const ty = gy * 4 + 2;
+        if (!this.map.inBounds(tx, ty)) continue;
+        const ter = this.map.get(tx, ty);
+        if (ter === Terrain.Water || ter === Terrain.DeepWater || this.mountains.owns(tx, ty)) continue;
+
+        const phase = hash2(gx, gy, this.seed + 911) * Math.PI * 2;
+        const pulse = 0.45 + 0.55 * Math.sin(time * 2.6 + phase);
+        if (pulse < 0.25) continue;
+        const fx = tx * T + Math.sin(time * 0.9 + phase) * 8;
+        const fy = ty * T - 6 + Math.cos(time * 1.1 + phase * 1.3) * 5;
+        ctx.fillStyle = `rgba(218, 255, 130, ${(pulse * nightFactor * 0.78).toFixed(2)})`;
+        ctx.fillRect(Math.round(fx), Math.round(fy), 2, 2);
+      }
+    }
+  }
+
   private climbHint(): string {
+    const interactSuffix = this.currentHarvestPrompt ? ` · ${this.currentHarvestPrompt}` : '';
     if (this.player.waterMode === 'underwater') {
       return this.player.oxygen < LOW_OXYGEN_THRESHOLD
-        ? 'LOW O₂! F / Space: surface'
-        : 'F / Space: surface · E: gather treasure';
+        ? `LOW O₂! F / Space: surface${interactSuffix}`
+        : `F / Space: surface${interactSuffix}`;
     }
     if (this.player.waterMode === 'surface') {
-      return 'F: dive underwater · E: gather · Shift: fast swim';
+      return `F: dive underwater · Shift: fast swim${interactSuffix}`;
     }
     const phase = this.player.climb?.phase;
     if (phase === 'climb') {
@@ -532,7 +1183,7 @@ export class Game {
     if (phase) return 'You slipped and fell!';
     if (this.player.jumping) return 'Leaping…';
     if (this.player.grip < MAX_GRIP - 1) return `Grip ${Math.round(this.player.grip)}%`;
-    return 'Space: jump · E: chop / mine';
+    return this.currentHarvestPrompt ?? 'Space: jump';
   }
 
   /** Which ground creeps over which: grass over dirt, dirt over sand, any soil over mountain rock. */

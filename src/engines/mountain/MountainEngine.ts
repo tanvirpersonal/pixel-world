@@ -1,7 +1,8 @@
 import { resolveMountainConfig, type MountainConfigInput, type ResolvedMountainConfig } from './MountainConfig';
 import { generateChunk } from './MountainChunk';
-import type { MountainContext } from './MountainContext';
+import type { MountainContext, StreamSourceLike } from './MountainContext';
 import { buildMountainWorld } from './MountainGenerator';
+import { InfiniteMountainWorld } from './MountainInfinite';
 import { buildStreamNetwork, type StreamNetwork } from './MountainWater';
 import { createZoneModel } from './MountainZones';
 import {
@@ -29,21 +30,37 @@ export class MountainEngine {
   readonly config: ResolvedMountainConfig;
   readonly layout: MountainLayout;
   private readonly ctx: MountainContext;
-  private readonly cache = new Map<number, MountainChunkData>();
+  private readonly cache = new Map<string, MountainChunkData>();
   private readonly summaries = new Map<string, MountainSummary>();
+  private readonly infiniteWorld: InfiniteMountainWorld | null;
   private streamNetwork: StreamNetwork | null = null;
 
   constructor(input: MountainConfigInput) {
     this.config = resolveMountainConfig(input);
-    const { layout, field } = buildMountainWorld(this.config);
-    this.layout = layout;
-    this.ctx = {
-      cfg: this.config,
-      layout,
-      field,
-      zones: createZoneModel(this.config),
-      streams: () => this.getStreamNetwork(),
-    };
+    const zones = createZoneModel(this.config);
+    if (this.config.infinite) {
+      this.layout = { ranges: [], mountains: [] };
+      this.infiniteWorld = new InfiniteMountainWorld(this.config, zones);
+      this.ctx = {
+        cfg: this.config,
+        layout: this.layout,
+        field: this.infiniteWorld,
+        zones,
+        streams: () => this.getStreamNetwork(),
+        mountainAt: this.infiniteWorld.mountainAt,
+      };
+    } else {
+      const { layout, field } = buildMountainWorld(this.config);
+      this.layout = layout;
+      this.infiniteWorld = null;
+      this.ctx = {
+        cfg: this.config,
+        layout,
+        field,
+        zones,
+        streams: () => this.getStreamNetwork(),
+      };
+    }
   }
 
   static create(input: MountainConfigInput): MountainEngine {
@@ -67,11 +84,19 @@ export class MountainEngine {
   }
 
   getMountain(id: string): Mountain | undefined {
+    if (this.infiniteWorld) return this.infiniteWorld.getMountainById(id);
     return this.layout.mountains.find((m) => m.id === id);
   }
 
+  mountainsNear(tx: number, ty: number): readonly Mountain[] {
+    if (this.infiniteWorld) return this.infiniteWorld.mountainsNear(tx, ty);
+    return this.layout.mountains;
+  }
+
   inBounds(tx: number, ty: number): boolean {
-    return Number.isInteger(tx) && Number.isInteger(ty) && tx >= 0 && ty >= 0 && tx < this.config.widthTiles && ty < this.config.heightTiles;
+    if (!Number.isInteger(tx) || !Number.isInteger(ty)) return false;
+    if (this.config.infinite) return true;
+    return tx >= 0 && ty >= 0 && tx < this.config.widthTiles && ty < this.config.heightTiles;
   }
 
   /** Normalized elevation (0..1) at a tile center. */
@@ -84,7 +109,8 @@ export class MountainEngine {
     return this.ctx.field.sample(x, y);
   }
 
-  getStreamNetwork(): StreamNetwork {
+  getStreamNetwork(): StreamSourceLike {
+    if (this.infiniteWorld) return this.infiniteWorld;
     if (!this.streamNetwork) this.streamNetwork = buildStreamNetwork(this.config, this.ctx.field, this.ctx.zones);
     return this.streamNetwork;
   }
@@ -99,20 +125,30 @@ export class MountainEngine {
     return { minTx: cx * S, minTy: cy * S, maxTx: cx * S + S - 1, maxTy: cy * S + S - 1 };
   }
 
-  /** Chunk coordinates overlapping a tile rectangle, clipped to the world. */
+  /** Chunk coordinates overlapping a tile rectangle (clipped to finite world bounds when non-infinite). */
   chunksInRect(rect: TileRect): Array<{ cx: number; cy: number }> {
     const S = this.config.chunkTiles;
-    const x0 = Math.max(0, Math.floor(rect.minTx / S));
-    const y0 = Math.max(0, Math.floor(rect.minTy / S));
-    const x1 = Math.min(this.chunksWide - 1, Math.floor(rect.maxTx / S));
-    const y1 = Math.min(this.chunksHigh - 1, Math.floor(rect.maxTy / S));
+    let x0 = Math.floor(rect.minTx / S);
+    let y0 = Math.floor(rect.minTy / S);
+    let x1 = Math.floor(rect.maxTx / S);
+    let y1 = Math.floor(rect.maxTy / S);
+    if (!this.config.infinite) {
+      x0 = Math.max(0, x0);
+      y0 = Math.max(0, y0);
+      x1 = Math.min(this.chunksWide - 1, x1);
+      y1 = Math.min(this.chunksHigh - 1, y1);
+    }
     const out: Array<{ cx: number; cy: number }> = [];
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) out.push({ cx, cy });
     return out;
   }
 
+  private chunkKey(cx: number, cy: number): string {
+    return `${cx},${cy}`;
+  }
+
   hasChunk(cx: number, cy: number): boolean {
-    return this.cache.has(cy * this.chunksWide + cx);
+    return this.cache.has(this.chunkKey(cx, cy));
   }
 
   get cachedChunkCount(): number {
@@ -121,7 +157,7 @@ export class MountainEngine {
 
   /** Lazily generates and caches a chunk (LRU-bounded by config.maxCachedChunks). */
   getChunk(cx: number, cy: number): MountainChunkData {
-    const key = cy * this.chunksWide + cx;
+    const key = this.chunkKey(cx, cy);
     const hit = this.cache.get(key);
     if (hit) {
       this.cache.delete(key);
@@ -145,7 +181,7 @@ export class MountainEngine {
 
   /** Cache lookup that falls back to uncached generation, so bulk scans never evict the render working set. */
   private scanChunk(cx: number, cy: number): MountainChunkData {
-    return this.cache.get(cy * this.chunksWide + cx) ?? generateChunk(this.ctx, cx, cy);
+    return this.cache.get(this.chunkKey(cx, cy)) ?? generateChunk(this.ctx, cx, cy);
   }
 
   tileAt(tx: number, ty: number): MountainTile | null {
@@ -157,6 +193,9 @@ export class MountainEngine {
     const k = j * c.size + i;
     const e = c.elevationGrid[(j + c.apron) * c.stride + (i + c.apron)];
     const owner = c.owner[k];
+    const ownerMountain = owner >= 0
+      ? (this.ctx.mountainAt ? this.ctx.mountainAt(tx, ty) : this.layout.mountains[owner])
+      : null;
     return {
       tx,
       ty,
@@ -169,7 +208,7 @@ export class MountainEngine {
       snow: c.snow[k] / 255,
       walkable: c.walkable[k] === 1,
       streamFlow: c.streamFlow[k],
-      mountainId: owner >= 0 ? this.layout.mountains[owner].id : null,
+      mountainId: ownerMountain ? ownerMountain.id : null,
     };
   }
 

@@ -83,7 +83,7 @@ const RESOURCE_COLOR: Record<ResourceType, string> = {
  * - Pixel scale is consistent: terrain and sprites share one art-pixel size (tileSize / pixelsPerTile).
  */
 export class MountainRenderer {
-  private readonly entries = new Map<number, Entry>();
+  private readonly entries = new Map<string, Entry>();
   private readonly sprites = new Map<string, SpriteSurface>();
   private readonly zones: ZoneModel;
   private readonly factory: SurfaceFactory;
@@ -125,18 +125,25 @@ export class MountainRenderer {
     this.sprites.clear();
   }
 
-  private key(cx: number, cy: number): number {
-    return cy * this.engine.chunksWide + cx;
+  private key(cx: number, cy: number): string {
+    return `${cx},${cy}`;
   }
 
   private chunkRange(view: MountainView, margin: number) {
     const cfg = this.engine.config;
     const span = cfg.chunkTiles * cfg.tileSize;
+    const x0 = Math.floor(view.x / span) - margin;
+    const y0 = Math.floor(view.y / span) - margin;
+    const x1 = Math.floor((view.x + view.width) / span) + margin;
+    const y1 = Math.floor((view.y + view.height) / span) + margin;
+    if (cfg.infinite) {
+      return { x0, y0, x1, y1 };
+    }
     return {
-      x0: Math.max(0, Math.floor(view.x / span) - margin),
-      y0: Math.max(0, Math.floor(view.y / span) - margin),
-      x1: Math.min(this.engine.chunksWide - 1, Math.floor((view.x + view.width) / span) + margin),
-      y1: Math.min(this.engine.chunksHigh - 1, Math.floor((view.y + view.height) / span) + margin),
+      x0: Math.max(0, x0),
+      y0: Math.max(0, y0),
+      x1: Math.min(this.engine.chunksWide - 1, x1),
+      y1: Math.min(this.engine.chunksHigh - 1, y1),
     };
   }
 
@@ -189,7 +196,7 @@ export class MountainRenderer {
       chunk,
       cfg,
       this.zones,
-      (tx, ty) => (tx < 0 || ty < 0 || tx >= cfg.widthTiles || ty >= cfg.heightTiles ? 0 : net.flowAt(tx, ty)),
+      (tx, ty) => (!cfg.infinite && (tx < 0 || ty < 0 || tx >= cfg.widthTiles || ty >= cfg.heightTiles) ? 0 : net.flowAt(tx, ty)),
       this.season,
     );
     const n = cfg.chunkTiles * cfg.render.pixelsPerTile;
@@ -209,7 +216,7 @@ export class MountainRenderer {
   private makeRoom(): boolean {
     const cap = this.engine.config.maxCachedChunks;
     if (this.entries.size < cap) return true;
-    let oldestKey = -1;
+    let oldestKey: string | null = null;
     let oldestUsed = this.tick;
     for (const [k, e] of this.entries) {
       if (e.used < oldestUsed) {
@@ -217,7 +224,7 @@ export class MountainRenderer {
         oldestKey = k;
       }
     }
-    if (oldestKey < 0) return false;
+    if (oldestKey === null) return false;
     this.entries.delete(oldestKey);
     return true;
   }

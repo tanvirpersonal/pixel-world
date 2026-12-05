@@ -15,16 +15,20 @@
     <canvas id="game" aria-label="Pixel World game"></canvas>
     <div id="cold-vignette" aria-hidden="true"></div>
     <div id="underwater-vignette" aria-hidden="true"></div>
+    <div id="damage-vignette" aria-hidden="true"></div>
     <div id="status" class="panel"></div>
     <div id="summit-toast" class="panel" role="status" aria-live="polite" hidden></div>
     <div id="top-actions">
       <button id="music-toggle" type="button" aria-label="Toggle background music" aria-pressed="false">♫ Tap to start music</button>
+      <button id="collect-toggle" class="hud-action" type="button" aria-label="Collect nearby resource" hidden disabled>Collect [E]</button>
       <button id="dive-toggle" class="hud-action" type="button" aria-label="Dive or surface in water">Dive [F]</button>
+      <button id="craft-toggle" class="hud-action" type="button" aria-label="Open craft and build menu">Craft [C]</button>
+      <button id="map-toggle" class="hud-action" type="button" aria-label="Open world map">Map [M]</button>
       <button id="anim-toggle" class="hud-action" type="button" aria-label="Cycle tree animation type">Anim: Species [T]</button>
       <button id="season-toggle" class="hud-action" type="button" aria-label="Cycle season">Season: Summer [Q]</button>
       <button id="fullscreen-toggle" class="hud-action" type="button" aria-label="Toggle fullscreen">⛶ Fullscreen</button>
     </div>
-    <div id="help" class="panel">WASD / arrows: move · Space: jump / surface · F: dive · Shift: run / fast swim · E: chop / mine / gather · T: tree anim · Q: season · Wheel: zoom</div>
+    <div id="help" class="panel">WASD / arrows: move · Space: jump / surface · F: dive · Shift: run · E: interact / gather · C: craft · M: map · T: anim · Q: season</div>
     <div id="touch-controls" aria-label="Touch game controls">
       <div id="joystick" class="joystick" aria-label="Movement joystick"><div id="joystick-stick" class="joystick-stick"></div></div>
       <div class="touch-actions">
@@ -32,7 +36,7 @@
         <button id="run-button" class="touch-button run-button" aria-label="Run">RUN</button>
         <button id="dive-button" class="touch-button dive-button" aria-label="Dive or surface">DIVE</button>
         <button id="jump-button" class="touch-button jump-button" aria-label="Jump">JUMP</button>
-        <button id="harvest-button" class="touch-button harvest-button" aria-label="Harvest">E<br/>HARVEST</button>
+        <button id="harvest-button" class="touch-button harvest-button" aria-label="Harvest" hidden disabled>E<br/>HARVEST</button>
       </div>
     </div>
 
@@ -69,10 +73,31 @@
         <p class="eyebrow">TAKE A BREATHER</p><h2>GAME PAUSED</h2>
         <div class="menu-actions">
           <button id="resume-game" class="menu-primary">RESUME <span>▶</span></button>
+          <button id="save-game" class="menu-secondary">SAVE PROGRESS</button>
           <button id="pause-settings" class="menu-secondary">MUSIC SETTINGS</button>
           <button id="return-title" class="menu-secondary">MAIN MENU</button>
         </div>
-        <p class="menu-footnote">PROGRESS SAVING IS NOT AVAILABLE YET</p>
+        <p id="save-status" class="menu-footnote">PROGRESS SAVED AUTOMATICALLY ON PAUSE &amp; CRAFT</p>
+      </section>
+    </div>
+
+    <div id="craft-screen" class="screen-layer pause-layer" hidden>
+      <section class="menu-card overlay-card" aria-label="Craft and build">
+        <button id="close-craft" class="dialog-close" aria-label="Close crafting">×</button>
+        <p class="eyebrow">WORKBENCH &amp; GEAR</p>
+        <h2>CRAFT &amp; BUILD</h2>
+        <div id="gear-badges" class="gear-row"></div>
+        <div id="craft-list" class="craft-list"></div>
+      </section>
+    </div>
+
+    <div id="map-screen" class="screen-layer pause-layer" hidden>
+      <section class="menu-card overlay-card map-card" aria-label="World map">
+        <button id="close-map" class="dialog-close" aria-label="Close world map">×</button>
+        <p class="eyebrow">ATLAS OVERVIEW</p>
+        <h2>WORLD MAP</h2>
+        <canvas id="world-map-canvas" width="240" height="240" aria-label="Pixel world map"></canvas>
+        <p id="map-legend" class="menu-footnote">● YOU · ▲ SUMMIT · ★ CAMP / CABIN</p>
       </section>
     </div>
     <script type="module" src="/src/main.ts"></script>

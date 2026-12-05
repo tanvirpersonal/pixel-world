@@ -53,6 +53,30 @@ export class MountainOutcrops {
     return this.hitsLeft.get(deposit.id) ?? MAX_HITS[deposit.rarity];
   }
 
+  /** Find the nearest extractable, non-depleted outcrop in front of the player without mining it. */
+  findNearestExtractable(
+    deposits: readonly ResourceDeposit[],
+    px: number,
+    py: number,
+    fx: number,
+    fy: number,
+    maxDist = 28,
+  ): ResourceDeposit | null {
+    let target: ResourceDeposit | undefined;
+    let best = maxDist;
+    for (const d of deposits) {
+      if (this.depleted.has(d.id) || !d.extractable) continue;
+      const dx = d.x - px;
+      const dy = d.y - py;
+      const dist = Math.hypot(dx, dy);
+      if (dist > best) continue;
+      if (dist > 10 && dx * fx + dy * fy < -2) continue;
+      best = dist;
+      target = d;
+    }
+    return target ?? null;
+  }
+
   /**
    * Attempt to mine the nearest resource outcrop in front of the player.
    * Returns null if no deposit is within range/cone.

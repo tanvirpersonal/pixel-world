@@ -115,8 +115,12 @@ export function generateResources(ctx: MountainContext, grid: TerrainGrid, cx: n
         const idx = lj * S + li;
         if (occupied.has(idx)) continue;
         const zone = grid.zone[idx] as MountainZone;
+        const tx = ox + li;
+        const ty = oy + lj;
         const ownerIdx = grid.owner[idx];
-        const owner = ownerIdx >= 0 ? layout.mountains[ownerIdx] : null;
+        const owner = ownerIdx >= 0
+          ? (ctx.mountainAt ? ctx.mountainAt(tx, ty) : layout.mountains[ownerIdx])
+          : null;
         const mult = owner ? owner.resourceProfile[rule.type] : 0.3;
         let p = rule.prob[zone] * mult * cfg.resourceDensity;
         if (rule.type === 'gold' && grid.flags[idx] & (TileFlag.Ridge | TileFlag.Cliff)) p *= 2;
@@ -124,8 +128,6 @@ export function generateResources(ctx: MountainContext, grid: TerrainGrid, cx: n
         if (p <= 0 || hash01(cellX, cellY, sd + rule.salt) >= p) continue;
         if (!rule.accept(grid, idx)) continue;
 
-        const tx = ox + li;
-        const ty = oy + lj;
         const qRoll = hash01(tx, ty, sd + rule.salt + 3);
         const quantity = Math.round((rule.min + (rule.max - rule.min) * Math.pow(qRoll, 1.5)) * (0.8 + 0.1 * zone));
         let blocked: ExtractionBlock | null = null;

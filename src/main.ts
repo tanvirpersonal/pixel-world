@@ -1,40 +1,73 @@
 import './styles/main.css';
 import { Game } from './game/Game';
 import { MusicController } from './audio/MusicController';
+import { CRAFT_RECIPES, canCraft, countCostOwned } from './systems/Crafting';
 import {
   enterFullscreenLandscape,
   isFullscreen,
   isTouchDevice,
   toggleFullscreenLandscape,
 } from './systems/DisplayMode';
+import { loadWorldState, type SavedGameState } from './systems/SaveSystem';
 
 const status = document.getElementById('status')!;
 const musicButton = document.getElementById('music-toggle') as HTMLButtonElement;
 const diveButton = document.getElementById('dive-toggle') as HTMLButtonElement | null;
+const craftButton = document.getElementById('craft-toggle') as HTMLButtonElement | null;
+const mapButton = document.getElementById('map-toggle') as HTMLButtonElement | null;
 const animButton = document.getElementById('anim-toggle') as HTMLButtonElement | null;
 const seasonButton = document.getElementById('season-toggle') as HTMLButtonElement | null;
 const fullscreenButton = document.getElementById('fullscreen-toggle') as HTMLButtonElement | null;
+const continueButton = document.getElementById('continue-world') as HTMLButtonElement | null;
 const titleScreen = document.getElementById('title-screen')!;
 const pauseScreen = document.getElementById('pause-screen')!;
+const craftScreen = document.getElementById('craft-screen')!;
+const mapScreen = document.getElementById('map-screen')!;
+const gearBadgesEl = document.getElementById('gear-badges')!;
+const craftListEl = document.getElementById('craft-list')!;
+const worldMapCanvas = document.getElementById('world-map-canvas') as HTMLCanvasElement;
+const saveStatusEl = document.getElementById('save-status');
 const settingsPanel = document.getElementById('settings-panel')!;
 const creditsPanel = document.getElementById('credits-panel')!;
 const gameCanvas = document.getElementById('game')!;
 
 try {
-  const worldSeed = Math.floor(Math.random() * 2_147_483_647);
-  const game = new Game(
-    gameCanvas as HTMLCanvasElement,
-    status,
-    worldSeed,
-    (hud) => {
-      if (animButton) animButton.textContent = `Anim: ${hud.animationLabel} [T]`;
-      if (seasonButton) seasonButton.textContent = `Season: ${hud.seasonLabel} [Q]`;
-      if (diveButton) diveButton.textContent = hud.underwater ? 'Surface [F]' : 'Dive [F]';
-    },
-  );
-  diveButton?.addEventListener('click', () => game.requestDiveToggle());
-  animButton?.addEventListener('click', () => game.cycleAnimationType());
-  seasonButton?.addEventListener('click', () => game.cycleSeason());
+  let game: Game | null = null;
+
+  const existingSave = loadWorldState();
+  if (existingSave && continueButton) {
+    continueButton.disabled = false;
+    continueButton.innerHTML = 'CONTINUE <span>▶</span>';
+  }
+
+  const hideTitleDialogs = () => {
+    settingsPanel.hidden = true;
+    creditsPanel.hidden = true;
+  };
+
+  const launchWorld = (saved?: SavedGameState) => {
+    game = new Game(
+      gameCanvas as HTMLCanvasElement,
+      status,
+      Math.floor(Math.random() * 2_147_483_647),
+      (hud) => {
+        if (animButton) animButton.textContent = `Anim: ${hud.animationLabel} [T]`;
+        if (seasonButton) seasonButton.textContent = `Season: ${hud.seasonLabel} [Q]`;
+        if (diveButton) diveButton.textContent = hud.underwater ? 'Surface [F]' : 'Dive [F]';
+      },
+      saved,
+    );
+    hideTitleDialogs();
+    titleScreen.hidden = true;
+    gameCanvas.classList.add('playing');
+    document.body.classList.add('in-game');
+    if (isTouchDevice()) void enterFullscreenLandscape();
+    game.start();
+  };
+
+  diveButton?.addEventListener('click', () => game?.requestDiveToggle());
+  animButton?.addEventListener('click', () => game?.cycleAnimationType());
+  seasonButton?.addEventListener('click', () => game?.cycleSeason());
 
   const syncFullscreenLabel = () => {
     if (!fullscreenButton) return;
@@ -51,22 +84,13 @@ try {
   const music = new MusicController(musicButton);
   void music.start();
 
-  const hideTitleDialogs = () => {
-    settingsPanel.hidden = true;
-    creditsPanel.hidden = true;
-  };
-
   document.getElementById('new-world')?.addEventListener('click', () => {
-    hideTitleDialogs();
-    titleScreen.hidden = true;
-    gameCanvas.classList.add('playing');
-    document.body.classList.add('in-game');
-    if (isTouchDevice()) void enterFullscreenLandscape();
-    game.start();
+    launchWorld();
   });
 
-  document.getElementById('continue-world')?.addEventListener('click', () => {
-    // Intentionally disabled until a real SaveSystem exists.
+  continueButton?.addEventListener('click', () => {
+    const saved = loadWorldState();
+    if (saved) launchWorld(saved);
   });
 
   document.getElementById('open-settings')?.addEventListener('click', () => {
@@ -81,27 +105,164 @@ try {
   document.getElementById('pause-settings')?.addEventListener('click', () => musicButton.click());
 
   document.querySelectorAll<HTMLElement>('[data-close]').forEach((button) => {
-    button.addEventListener('click', () => { settingsPanel.hidden = true; creditsPanel.hidden = true; });
+    button.addEventListener('click', () => {
+      settingsPanel.hidden = true;
+      creditsPanel.hidden = true;
+    });
   });
 
-  const pause = () => {
+  const renderCraftModal = () => {
+    if (!game) return;
+    const activeGame = game;
+    const inv = activeGame.getInventoryState();
+
+    gearBadgesEl.replaceChildren();
+    for (const badge of activeGame.getGearBadges()) {
+      const span = document.createElement('span');
+      span.className = `gear-badge${badge.owned ? ' owned' : ''}`;
+      span.textContent = badge.owned ? `✓ ${badge.label}` : badge.label;
+      gearBadgesEl.appendChild(span);
+    }
+
+    craftListEl.replaceChildren();
+    for (const recipe of CRAFT_RECIPES) {
+      const ownedGear = Boolean(recipe.gearKey && inv.gear[recipe.gearKey]);
+      const craftable = canCraft(inv, recipe);
+
+      const row = document.createElement('div');
+      row.className = 'craft-row';
+
+      const info = document.createElement('div');
+      info.className = 'craft-info';
+
+      const title = document.createElement('div');
+      title.className = 'craft-title';
+      title.textContent = recipe.name;
+
+      const desc = document.createElement('div');
+      desc.className = 'craft-desc';
+      desc.textContent = recipe.summary;
+
+      const cost = document.createElement('div');
+      cost.className = 'craft-cost';
+      cost.textContent = recipe.costs
+        .map((c) => `${countCostOwned(inv, c)}/${c.amount} ${c.label}`)
+        .join(' · ');
+
+      info.append(title, desc, cost);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'craft-btn';
+      btn.disabled = !craftable;
+      btn.textContent = ownedGear
+        ? 'EQUIPPED'
+        : recipe.category === 'build'
+          ? 'BUILD'
+          : recipe.category === 'consume'
+            ? 'USE'
+            : 'CRAFT';
+      btn.addEventListener('click', () => {
+        const outcome = activeGame.craft(recipe.id);
+        if (outcome.ok && recipe.structureKind) {
+          closeOverlays();
+          return;
+        }
+        renderCraftModal();
+      });
+
+      row.append(info, btn);
+      craftListEl.appendChild(row);
+    }
+  };
+
+  const closeOverlays = () => {
+    craftScreen.hidden = true;
+    mapScreen.hidden = true;
+    document.body.classList.remove('paused');
+    game?.resume();
+  };
+
+  const openCraft = () => {
+    if (!game || !pauseScreen.hidden || !titleScreen.hidden) return;
+    mapScreen.hidden = true;
     game.pause();
+    renderCraftModal();
+    craftScreen.hidden = false;
+    document.body.classList.add('paused');
+  };
+
+  const openMap = () => {
+    if (!game || !pauseScreen.hidden || !titleScreen.hidden) return;
+    craftScreen.hidden = true;
+    game.pause();
+    game.drawWorldMap(worldMapCanvas);
+    mapScreen.hidden = false;
+    document.body.classList.add('paused');
+  };
+
+  craftButton?.addEventListener('click', () => {
+    if (craftScreen.hidden) openCraft();
+    else closeOverlays();
+  });
+  mapButton?.addEventListener('click', () => {
+    if (mapScreen.hidden) openMap();
+    else closeOverlays();
+  });
+  document.getElementById('close-craft')?.addEventListener('click', closeOverlays);
+  document.getElementById('close-map')?.addEventListener('click', closeOverlays);
+
+  const pause = () => {
+    if (!game) return;
+    craftScreen.hidden = true;
+    mapScreen.hidden = true;
+    game.pause();
+    const ok = game.saveProgress();
+    if (saveStatusEl) {
+      saveStatusEl.textContent = ok
+        ? 'WORLD PROGRESS SAVED AUTOMATICALLY'
+        : 'SAVED IN MEMORY (STORAGE UNAVAILABLE)';
+    }
     pauseScreen.hidden = false;
     document.body.classList.add('paused');
   };
   const resume = () => {
     pauseScreen.hidden = true;
     document.body.classList.remove('paused');
-    game.resume();
+    game?.resume();
   };
+
+  document.getElementById('save-game')?.addEventListener('click', () => {
+    if (!game) return;
+    const ok = game.saveProgress();
+    if (saveStatusEl) {
+      saveStatusEl.textContent = ok
+        ? 'WORLD PROGRESS SAVED ✓'
+        : 'COULD NOT SAVE TO BROWSER STORAGE';
+    }
+  });
 
   document.getElementById('resume-game')?.addEventListener('click', resume);
   document.getElementById('return-title')?.addEventListener('click', () => window.location.reload());
   window.addEventListener('keydown', (event) => {
-    if (event.code !== 'Escape' || titleScreen.hidden === false) return;
-    event.preventDefault();
-    if (pauseScreen.hidden) pause();
-    else resume();
+    if (!game || titleScreen.hidden === false) return;
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      if (!craftScreen.hidden || !mapScreen.hidden) closeOverlays();
+      else if (pauseScreen.hidden) pause();
+      else resume();
+      return;
+    }
+    if (!pauseScreen.hidden) return;
+    if (event.code === 'KeyC') {
+      event.preventDefault();
+      if (craftScreen.hidden) openCraft();
+      else closeOverlays();
+    } else if (event.code === 'KeyM') {
+      event.preventDefault();
+      if (mapScreen.hidden) openMap();
+      else closeOverlays();
+    }
   });
 } catch (error) {
   console.error(error);

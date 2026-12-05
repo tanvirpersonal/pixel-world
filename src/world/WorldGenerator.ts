@@ -1,5 +1,5 @@
 import { Terrain } from './Terrain';
-import { TileMap } from './TileMap';
+import { CHUNK_TILES, TileMap } from './TileMap';
 
 /** Deterministic value in [0, 1) for a lattice point. */
 export function hash2(x: number, y: number, seed: number): number {
@@ -39,23 +39,77 @@ export function sampleAlpineElevation(x: number, y: number, seed: number): numbe
   return fbm(x, y, seed) * 0.58 + ridgeNoise(x, y, seed + 200) * 0.42;
 }
 
+/** Evaluates raw terrain class at any infinite integer tile coordinate (tx, ty). */
+export function sampleRawTerrain(x: number, y: number, seed: number): Terrain {
+  const e = fbm(x, y, seed);
+  const moisture = fbm(x, y, seed + 100);
+  const alpine = sampleAlpineElevation(x, y, seed);
+
+  if (e < 0.28) return Terrain.DeepWater;
+  if (e < 0.36) return Terrain.Water;
+  if (e < 0.40) return Terrain.Sand;
+  if (alpine > 0.755 && e > 0.52) return Terrain.Peak;
+  if (alpine > 0.665 && e > 0.48) return Terrain.Mountain;
+  if (alpine > 0.575 && e > 0.43) return Terrain.Foothills;
+  if (moisture > 0.56) return Terrain.Forest;
+  return Terrain.Grass;
+}
+
+// Reusable scratch buffer so infinite chunk generation produces zero per-chunk heap churn.
+const CHUNK_APRON_SIZE = CHUNK_TILES + 2;
+const apronScratch = new Uint8Array(CHUNK_APRON_SIZE * CHUNK_APRON_SIZE);
+
+/**
+ * Generates one 16x16 terrain chunk at signed chunk coordinates (cx, cy)
+ * using a 1-tile apron so mountain spike smoothing matches seamlessly across borders.
+ */
+export function generateWorldChunk(cx: number, cy: number, seed: number, out: Uint8Array): void {
+  const ox = cx * CHUNK_TILES;
+  const oy = cy * CHUNK_TILES;
+
+  for (let ay = 0; ay < CHUNK_APRON_SIZE; ay++) {
+    const ty = oy + ay - 1;
+    for (let ax = 0; ax < CHUNK_APRON_SIZE; ax++) {
+      apronScratch[ay * CHUNK_APRON_SIZE + ax] = sampleRawTerrain(ox + ax - 1, ty, seed);
+    }
+  }
+
+  for (let ly = 0; ly < CHUNK_TILES; ly++) {
+    const ay = ly + 1;
+    for (let lx = 0; lx < CHUNK_TILES; lx++) {
+      const ax = lx + 1;
+      const idx = ay * CHUNK_APRON_SIZE + ax;
+      const curr = apronScratch[idx] as Terrain;
+      let t = curr;
+      if (isMountainTerrain(curr)) {
+        let mountNeighbors = 0;
+        if (isMountainTerrain(apronScratch[idx - 1])) mountNeighbors++;
+        if (isMountainTerrain(apronScratch[idx + 1])) mountNeighbors++;
+        if (isMountainTerrain(apronScratch[idx - CHUNK_APRON_SIZE])) mountNeighbors++;
+        if (isMountainTerrain(apronScratch[idx + CHUNK_APRON_SIZE])) mountNeighbors++;
+        if (mountNeighbors === 0) t = Terrain.Foothills;
+        else if (curr === Terrain.Peak && mountNeighbors < 3) t = Terrain.Mountain;
+      }
+      out[ly * CHUNK_TILES + lx] = t;
+    }
+  }
+}
+
+export function createInfiniteWorld(
+  seed: number,
+  postProcessChunk?: (cx: number, cy: number, tiles: Uint8Array) => void,
+): TileMap {
+  return TileMap.createInfinite((cx, cy, out) => {
+    generateWorldChunk(cx, cy, seed, out);
+    postProcessChunk?.(cx, cy, out);
+  }, 256);
+}
+
 export function generateWorld(width: number, height: number, seed: number): TileMap {
   const map = new TileMap(width, height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const e = fbm(x, y, seed);
-      const moisture = fbm(x, y, seed + 100);
-      const alpine = sampleAlpineElevation(x, y, seed);
-
-      let t = Terrain.Grass;
-      if (e < 0.28) t = Terrain.DeepWater;
-      else if (e < 0.36) t = Terrain.Water;
-      else if (e < 0.40) t = Terrain.Sand;
-      else if (alpine > 0.755 && e > 0.52) t = Terrain.Peak;
-      else if (alpine > 0.665 && e > 0.48) t = Terrain.Mountain;
-      else if (alpine > 0.575 && e > 0.43) t = Terrain.Foothills;
-      else if (moisture > 0.56) t = Terrain.Forest;
-      map.set(x, y, t);
+      map.set(x, y, sampleRawTerrain(x, y, seed));
     }
   }
 
@@ -88,10 +142,11 @@ export function generateWorld(width: number, height: number, seed: number): Tile
   return map;
 }
 
-/** Walkable tile nearest to the map centre, searching outward in square rings. */
+/** Walkable tile nearest to the origin (infinite) or map centre (finite), searching outward in square rings. */
 export function findSpawn(map: TileMap, accept: (x: number, y: number) => boolean = () => true): { x: number; y: number } {
-  const cx = Math.floor(map.width / 2), cy = Math.floor(map.height / 2);
-  const max = Math.max(map.width, map.height);
+  const cx = map.infinite ? 0 : Math.floor(map.width / 2);
+  const cy = map.infinite ? 0 : Math.floor(map.height / 2);
+  const max = map.infinite ? 160 : Math.max(map.width, map.height);
   for (let r = 0; r <= max; r++) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {

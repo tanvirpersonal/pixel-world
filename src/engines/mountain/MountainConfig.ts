@@ -55,6 +55,7 @@ export interface MountainConfigInput {
   wildlifeDensity?: number;
   vegetationDensity?: number;
   maxCachedChunks?: number;
+  infinite?: boolean;
 }
 
 export interface ResolvedMountainConfig {
@@ -76,6 +77,7 @@ export interface ResolvedMountainConfig {
   readonly wildlifeDensity: number;
   readonly vegetationDensity: number;
   readonly maxCachedChunks: number;
+  readonly infinite: boolean;
 }
 
 export const DEFAULT_ZONE_THRESHOLDS: Readonly<ZoneThresholds> = {
@@ -205,6 +207,7 @@ export function resolveMountainConfig(input: MountainConfigInput | null | undefi
   const wildlifeDensity = numIn('wildlifeDensity', input.wildlifeDensity, 1, 0, 5);
   const vegetationDensity = numIn('vegetationDensity', input.vegetationDensity, 1, 0, 3);
   const maxCachedChunks = intIn('maxCachedChunks', input.maxCachedChunks, 96, 4, 4096);
+  const infinite = Boolean(input.infinite);
 
   if (issues.length > 0) throw new MountainConfigError(issues);
 
@@ -227,5 +230,6 @@ export function resolveMountainConfig(input: MountainConfigInput | null | undefi
     wildlifeDensity,
     vegetationDensity,
     maxCachedChunks,
+    infinite,
   });
 }

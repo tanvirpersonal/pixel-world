@@ -32,11 +32,18 @@ export class WaterRenderer {
 
   viewToTileRect(view: WaterView, padTiles = 2): WaterRect {
     const T = this.engine.tileSize;
+    const minTx = Math.floor(view.x / T) - padTiles;
+    const minTy = Math.floor(view.y / T) - padTiles;
+    const maxTx = Math.ceil((view.x + view.width) / T) + padTiles;
+    const maxTy = Math.ceil((view.y + view.height) / T) + padTiles;
+    if (this.engine.infinite) {
+      return { minTx, minTy, maxTx, maxTy };
+    }
     return {
-      minTx: Math.max(0, Math.floor(view.x / T) - padTiles),
-      minTy: Math.max(0, Math.floor(view.y / T) - padTiles),
-      maxTx: Math.min(this.engine.widthTiles - 1, Math.ceil((view.x + view.width) / T) + padTiles),
-      maxTy: Math.min(this.engine.heightTiles - 1, Math.ceil((view.y + view.height) / T) + padTiles),
+      minTx: Math.max(0, minTx),
+      minTy: Math.max(0, minTy),
+      maxTx: Math.min(this.engine.widthTiles - 1, maxTx),
+      maxTy: Math.min(this.engine.heightTiles - 1, maxTy),
     };
   }
 

@@ -88,17 +88,22 @@ export class WaterLayer implements SwimWorld {
     };
   }
 
+  private tileSearchRect(tx: number, ty: number, r = 2): WaterRect {
+    if (this.map.infinite) {
+      return { minTx: tx - r, minTy: ty - r, maxTx: tx + r, maxTy: ty + r };
+    }
+    return {
+      minTx: Math.max(0, tx - r),
+      minTy: Math.max(0, ty - r),
+      maxTx: Math.min(this.map.width - 1, tx + r),
+      maxTy: Math.min(this.map.height - 1, ty + r),
+    };
+  }
+
   /** Returns true if player is near an underwater thermal vent or kelp oxygen pocket. */
   isNearOxygenSource(px: number, py: number): boolean {
     const T = this.tileSize;
-    const tx = Math.floor(px / T);
-    const ty = Math.floor(py / T);
-    const rect: WaterRect = {
-      minTx: Math.max(0, tx - 2),
-      minTy: Math.max(0, ty - 2),
-      maxTx: Math.min(this.map.width - 1, tx + 2),
-      maxTy: Math.min(this.map.height - 1, ty + 2),
-    };
+    const rect = this.tileSearchRect(Math.floor(px / T), Math.floor(py / T), 2);
     const features = this.engine.featuresIn(rect);
     for (const f of features) {
       if (f.kind === 'thermal_vent' || f.kind === 'kelp_stalk') {
@@ -211,16 +216,16 @@ export class WaterLayer implements SwimWorld {
     }
   }
 
+  findNearestHarvestable(px: number, py: number, underwater: boolean, maxDist = 26): SeaResourceNode | null {
+    const T = this.tileSize;
+    const rect = this.tileSearchRect(Math.floor(px / T), Math.floor(py / T), 2);
+    const nodes: SeaResourceNode[] = this.engine.resourcesIn(rect);
+    return this.resources.findNearest(nodes, px, py, underwater, maxDist);
+  }
+
   harvestNearest(px: number, py: number, underwater: boolean, maxDist = 26): SeaHarvestOutcome | null {
     const T = this.tileSize;
-    const tx = Math.floor(px / T);
-    const ty = Math.floor(py / T);
-    const rect: WaterRect = {
-      minTx: Math.max(0, tx - 2),
-      minTy: Math.max(0, ty - 2),
-      maxTx: Math.min(this.map.width - 1, tx + 2),
-      maxTy: Math.min(this.map.height - 1, ty + 2),
-    };
+    const rect = this.tileSearchRect(Math.floor(px / T), Math.floor(py / T), 2);
     const nodes: SeaResourceNode[] = this.engine.resourcesIn(rect);
     const outcome = this.resources.harvestNearest(nodes, px, py, underwater, maxDist);
     if (outcome) {
