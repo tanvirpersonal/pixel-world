@@ -1,6 +1,6 @@
-import { hash2 } from '../world/WorldGenerator';
-import { Terrain } from '../world/Terrain';
-import type { TileMap } from '../world/TileMap';
+import { hash2 } from '../../world/WorldGenerator';
+import { Terrain } from '../../world/Terrain';
+import type { TileMap } from '../../world/TileMap';
 
 export type VillageDoorSide = 'north' | 'south' | 'east' | 'west';
 export interface VillageHouseSite {

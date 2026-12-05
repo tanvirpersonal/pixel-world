@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { NpcManager } from '../../src/npc';
-import { Terrain } from '../../src/world/Terrain';
-import { TileMap } from '../../src/world/TileMap';
+import { NpcManager } from '../../../src/engines/village';
+import { Terrain } from '../../../src/world/Terrain';
+import { TileMap } from '../../../src/world/TileMap';
 
 function grassWorld(): TileMap {
   const map = new TileMap(128, 128);

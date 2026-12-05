@@ -5,7 +5,7 @@ import type { RoadTile } from '../roads/RoadManager';
 import type { Goods } from '../engines/interior';
 import type { WorldStructure } from '../world/Structures';
 import type { GearKey } from './Crafting';
-import type { NpcWorldState } from '../npc';
+import type { NpcWorldState } from '../engines/village';
 
 export const SAVE_STORAGE_KEY = 'pixel-world-save-v1';
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { generateVillageLayout } from '../../src/npc/VillageGenerator';
-import { hash2 } from '../../src/world/WorldGenerator';
-import { Terrain } from '../../src/world/Terrain';
-import { TileMap } from '../../src/world/TileMap';
+import { generateVillageLayout } from '../../../src/engines/village/VillageGenerator';
+import { hash2 } from '../../../src/world/WorldGenerator';
+import { Terrain } from '../../../src/world/Terrain';
+import { TileMap } from '../../../src/world/TileMap';
 
 function flatWorld(): TileMap {
   const map = new TileMap(128, 128);

@@ -1,6 +1,6 @@
-import { facingOf } from '../engines/building/Facing';
-import type { BuildingSite } from '../engines/building/BuildingEngine';
-import type { Player } from '../player/Player';
+import { facingOf } from '../building/Facing';
+import type { BuildingSite } from '../building/BuildingEngine';
+import type { Player } from '../../player/Player';
 import type { NpcCitizen, NpcDepthItem, NpcHouse, NpcResourceNode, NpcSettlement } from './NpcTypes';
 
 function pixel(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {

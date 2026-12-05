@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { offersFor, trade } from '../../src/npc/Trade';
-import type { NpcCitizen, NpcSettlement } from '../../src/npc/NpcTypes';
+import { offersFor, trade } from '../../../src/engines/village/Trade';
+import type { NpcCitizen, NpcSettlement } from '../../../src/engines/village/NpcTypes';
 
 const village = () => ({ food: 10, wood: 2, tradeCount: 0 }) as NpcSettlement;
 const adult = (job: NpcCitizen['job']) => ({ job, age: 30 }) as NpcCitizen;

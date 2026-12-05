@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { doorOf, facingOf, FACING_NAMES } from '../../../src/engines/building';
-import { doorToward } from '../../../src/npc/NpcManager';
+import { doorToward } from '../../../src/engines/village/NpcManager';
 import { StructureManager } from '../../../src/world/Structures';
 
 describe('cabin facing', () => {

@@ -55,9 +55,9 @@ Small steps; verify, commit and push each; never force-push.
 
 
 ## NPC system handover
-- New module: `src/npc/`. Read `PROJECT_PROGRESS.md` and the NPC section in `DEVELOPMENT_LOG.md` first.
+- New module: `src/engines/village/`. Read `PROJECT_PROGRESS.md` and the NPC section in `DEVELOPMENT_LOG.md` first.
 - Current implemented slice: six seed-generated citizens, two initial married households plus two unpaired adults, distinct pixel-art clothing/hair/accessories, six job roles, needs, daily resource stock changes, family links, marriage, births, profession-themed homes, market stall at six houses with automated resource barter, guard/brave combat and civilian flee response.
 - NPC state is saved under optional `npcs` in save version 1; older saves should still load.
-- Tests: `tests/npc/NpcManager.test.ts`.
+- Tests: `tests/engines/village/NpcManager.test.ts`.
 - Not complete: proper pathfinding, real per-task harvesting/animations, adult lifecycle from child, multiple villages, market inventory/player-facing transactions, combat balance and NPC HUD/social interactions.
 - Validation currently passed at commit `888d870`: tests, typecheck, build and Pages deploy succeeded (Actions run `47525316863`). Continue with advanced NPC pathfinding and gameplay depth. Do not claim browser/Android visual validation until actually performed.

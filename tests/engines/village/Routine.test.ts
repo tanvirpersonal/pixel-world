@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { findPath, houseFootprint } from '../../src/npc/Pathfinding';
-import { chooseActivity, dayPart } from '../../src/npc/Routine';
-import { NpcManager } from '../../src/npc';
-import { Terrain } from '../../src/world/Terrain';
-import { TileMap } from '../../src/world/TileMap';
+import { findPath, houseFootprint } from '../../../src/engines/village/Pathfinding';
+import { chooseActivity, dayPart } from '../../../src/engines/village/Routine';
+import { NpcManager } from '../../../src/engines/village';
+import { Terrain } from '../../../src/world/Terrain';
+import { TileMap } from '../../../src/world/TileMap';
 
 function grass(): TileMap {
   const map = new TileMap(96, 96);

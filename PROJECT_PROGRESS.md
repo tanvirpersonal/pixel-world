@@ -58,7 +58,7 @@ Implement proper tile pathfinding and child-to-adult life stages, then add multi
 
 
 ## Starter village generation update (2026-12-05)
-Added `src/npc/VillageGenerator.ts` and integrated it into NPC initialization. The layout is deterministic by world seed. The spawn-point roll is 1%; on the other 99%, the village is offset from the player and searched onto nearby dry, walkable ground. Four profession-themed house sites are placed first with six-tile center spacing. A continuous central road and short branches are then generated to each road-facing entrance; some doors face north and others south. The generated road tiles are loaded into the normal RoadManager, and building/road clearance tiles are reserved before forest creation so trees do not spawn over the village.
+Added `src/engines/village/VillageGenerator.ts` and integrated it into NPC initialization. The layout is deterministic by world seed. The spawn-point roll is 1%; on the other 99%, the village is offset from the player and searched onto nearby dry, walkable ground. Four profession-themed house sites are placed first with six-tile center spacing. A continuous central road and short branches are then generated to each road-facing entrance; some doors face north and others south. The generated road tiles are loaded into the normal RoadManager, and building/road clearance tiles are reserved before forest creation so trees do not spawn over the village.
 
 Tests cover the 1% spawn rule, house spacing, door-to-road adjacency, non-overlap, and deterministic output. GitHub Actions run [47527297419](https://github.com/tanvirpersonal/pixel-world/actions/runs/47527297419) passed `npm test`, `npm run typecheck`, and `npm run build`. No browser screenshot, gameplay, or real-device visual test has been performed for this village update.
 
@@ -86,6 +86,6 @@ Each living NPC now has a runtime `Player` controller. The AI selects a destinat
 - Re-run validation after commit `2e3fa55`; build/deploy remains unverified until Actions completes.
 
 ### TypeScript unused-variable correction
-- GitHub Actions reported TS6199 at `src/npc/VillageGenerator.ts`: the road-branch loop declared `hx` and `hy` but never used them.
+- GitHub Actions reported TS6199 at `src/engines/village/VillageGenerator.ts`: the road-branch loop declared `hx` and `hy` but never used them.
 - Removed only that unused declaration; the corridor endpoints and generated road layout are unchanged. Fix committed as `ae5c7d4`.
 - Validation for this commit is pending; do not treat the fix as build-verified until the corresponding Actions run completes.

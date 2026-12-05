@@ -70,11 +70,11 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [ ] Vehicles, weather and extended UI
 
 ## NPC village-life prototype
-- [x] src/npc/NpcTypes.ts
-- [x] src/npc/NpcManager.ts
-- [x] src/npc/NpcRenderer.ts
-- [x] src/npc/index.ts
-- [x] tests/npc/NpcManager.test.ts
+- [x] src/engines/village/NpcTypes.ts
+- [x] src/engines/village/NpcManager.ts
+- [x] src/engines/village/NpcRenderer.ts
+- [x] src/engines/village/index.ts
+- [x] tests/engines/village/NpcManager.test.ts
 - [x] Game.ts integration and optional SaveSystem NPC state
 - [ ] Latest CI validation and browser/Android visual test
 
@@ -142,8 +142,8 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] tests/engines/interior/Interior.test.ts
 - [x] src/engines/building/Facing.ts
 - [x] tests/engines/building/Facing.test.ts
-- [x] src/npc/Pathfinding.ts
-- [x] src/npc/Routine.ts
-- [x] src/npc/Trade.ts
-- [x] tests/npc/Routine.test.ts
-- [x] tests/npc/Trade.test.ts
+- [x] src/engines/village/Pathfinding.ts
+- [x] src/engines/village/Routine.ts
+- [x] src/engines/village/Trade.ts
+- [x] tests/engines/village/Routine.test.ts
+- [x] tests/engines/village/Trade.test.ts
