@@ -3,7 +3,7 @@ import { Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
 import type { MobEntity } from '../mobs/MobTypes';
 import { npcDepthItems } from './NpcRenderer';
-import type { NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState } from './NpcTypes';
+import type { NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState, NpcResourceNode } from './NpcTypes';
 
 const MALE_NAMES = ['Aren','Bram','Cai','Darin','Eren','Finn','Galen','Hale','Ilan','Jory','Kellan','Lio'];
 const FEMALE_NAMES = ['Ayla','Bryn','Cora','Dara','Elin','Faye','Gwen','Hana','Iris','Juna','Kira','Lumi'];
@@ -47,6 +47,7 @@ export class NpcManager {
     if (saved && Array.isArray(saved.citizens) && Array.isArray(saved.houses) && Array.isArray(saved.settlements)) {
       this.state = structuredClone(saved);
       for (const settlement of this.state.settlements) { settlement.coins ??= 0; settlement.tradeCount ??= 0; }
+      this.state.resources ??= this.createResourceNodes(centerX, centerY);
       return;
     }
     const cx = centerX, cy = centerY;
@@ -62,7 +63,7 @@ export class NpcManager {
       citizens.push(citizen);
     }
     this.state = {
-      citizens, houses: [], settlements: [{
+      citizens, houses: [], resources: this.createResourceNodes(cx, cy), settlements: [{
         id: 'settlement-1', name: 'Greenhaven', centerX: cx, centerY: cy,
         houseIds: [], food: 48, wood: 36, stone: 8, coins: 12, tradeCount: 0, hasMarket: false, marketX: cx + 54, marketY: cy + 34,
       }], nextId: 7, lastSimulatedDay: 0,
@@ -86,6 +87,7 @@ export class NpcManager {
       this.updateNeeds(npc, step);
       this.moveCitizen(npc, step);
       this.reactToThreats(npc, mobs);
+      if (npc.action !== 'fighting' && npc.action !== 'fleeing') this.performWork(npc, step);
     }
     if (day > this.state.lastSimulatedDay) {
       for (let d = this.state.lastSimulatedDay + 1; d <= day; d++) this.simulateDay(d);
@@ -117,6 +119,47 @@ export class NpcManager {
     this.state.houses.push(house);
     this.state.settlements[0].houseIds.push(house.id);
     return house;
+  }
+
+  private createResourceNodes(cx: number, cy: number): NpcResourceNode[] {
+    const nodes: NpcResourceNode[] = [];
+    const centerTileX = Math.floor(cx / this.tileSize), centerTileY = Math.floor(cy / this.tileSize);
+    for (let y = centerTileY - 18; y <= centerTileY + 18; y += 2) {
+      for (let x = centerTileX - 18; x <= centerTileX + 18; x += 2) {
+        const terrain = this.map.get(x, y);
+        const roll = hash2(this.seed + x, y, 231);
+        let kind: NpcResourceNode['kind'] | null = null;
+        if (terrain === Terrain.Forest && roll > .52) kind = 'wood';
+        else if (terrain === Terrain.Foothills && roll > .62) kind = 'stone';
+        else if ((terrain === Terrain.Grass || terrain === Terrain.Forest) && roll < .09) kind = 'food';
+        if (kind) nodes.push({ id: `resource-${x}-${y}`, kind, x: (x + .5) * this.tileSize, y: (y + .5) * this.tileSize, stock: kind === 'food' ? 3 : 5, maxStock: kind === 'food' ? 3 : 5 });
+      }
+    }
+    return nodes;
+  }
+
+  private performWork(npc: NpcCitizen, dt: number): void {
+    if (npc.age < 10 || npc.energy < 18 || npc.hunger > 82) return;
+    const kind: NpcResourceNode['kind'] | null = npc.job === 'woodcutter' ? 'wood' : npc.job === 'builder' ? 'stone' : npc.job === 'farmer' || npc.job === 'hunter' ? 'food' : null;
+    if (!kind) return;
+    const resources = this.state.resources ?? [];
+    let node = resources.find(r => r.id === `resource-${Math.floor(npc.targetX / this.tileSize)}-${Math.floor(npc.targetY / this.tileSize)}` && r.kind === kind && r.stock > 0);
+    if (!node || Math.hypot(node.x - npc.targetX, node.y - npc.targetY) > this.tileSize) {
+      node = resources.filter(r => r.kind === kind && r.stock > 0).sort((a,b) => Math.hypot(a.x-npc.x,a.y-npc.y)-Math.hypot(b.x-npc.x,b.y-npc.y))[0];
+      if (node) { npc.targetX = node.x; npc.targetY = node.y; }
+    }
+    if (!node) return;
+    const distance = Math.hypot(node.x - npc.x, node.y - npc.y);
+    if (distance > 7) { npc.action = 'gathering'; return; }
+    npc.action = 'working';
+    if (npc.workTimer <= 0) {
+      node.stock--;
+      const settlement = this.state.settlements[0];
+      if (kind === 'wood') settlement.wood++;
+      else if (kind === 'stone') settlement.stone++;
+      else settlement.food++;
+      npc.workTimer = 2.4;
+    }
   }
 
   private updateNeeds(npc: NpcCitizen, dt: number): void {
@@ -171,13 +214,13 @@ export class NpcManager {
     for (const npc of living) {
       npc.age += 1;
       npc.hunger = Math.min(100, npc.hunger + 14);
-      if (npc.job === 'farmer' || npc.job === 'hunter') settlement.food += 3 + (npc.traits.includes('hardworking') ? 2 : 0);
-      if (npc.job === 'woodcutter') settlement.wood += 4;
-      if (npc.job === 'builder') settlement.stone += 1;
       if (npc.job === 'trader') { settlement.food += 1; settlement.wood += 1; }
+      for (const node of this.state.resources ?? []) if (node.stock < node.maxStock) node.stock = Math.min(node.maxStock, node.stock + (node.kind === 'food' ? 1 : 0.5));
       const workOffset = (hash2(this.seed + day, Number(npc.id.replace(/\D/g, '')) || 0, 77) - .5) * 90;
-      npc.targetX = settlement.centerX + workOffset + (npc.job === 'woodcutter' ? -48 : npc.job === 'farmer' ? 48 : 0);
-      npc.targetY = settlement.centerY + (npc.job === 'builder' ? 70 : npc.job === 'hunter' ? -54 : 18);
+      const resourceKind = npc.job === 'woodcutter' ? 'wood' : npc.job === 'builder' ? 'stone' : npc.job === 'farmer' || npc.job === 'hunter' ? 'food' : null;
+      const resource = resourceKind ? (this.state.resources ?? []).filter(r => r.kind === resourceKind && r.stock > 0).sort((a,b) => Math.hypot(a.x-npc.x,a.y-npc.y)-Math.hypot(b.x-npc.x,b.y-npc.y))[0] : undefined;
+      npc.targetX = resource?.x ?? settlement.centerX + workOffset + (npc.job === 'woodcutter' ? -48 : npc.job === 'farmer' ? 48 : 0);
+      npc.targetY = resource?.y ?? settlement.centerY + (npc.job === 'builder' ? 70 : npc.job === 'hunter' ? -54 : 18);
       npc.action = npc.job === 'builder' ? 'building' : npc.job === 'farmer' || npc.job === 'hunter' ? 'gathering' : 'working';
       if (npc.age >= 18 && !npc.spouseId) this.tryMarriage(npc, day);
       if (npc.age >= 18 && npc.spouseId && npc.gender === 'female' && day - npc.lastBirthDay >= 3 && settlement.food >= 12 && this.state.citizens.filter(c => c.alive).length < 40) {
