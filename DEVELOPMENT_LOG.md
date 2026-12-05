@@ -77,3 +77,4 @@
 - Validation/browser status: GitHub Actions must be checked for the latest commit; no NPC browser screenshot or real-device playtest has been performed.
 
 - 2026-12-05: NPC milestone validation passed at `888d870`: root Vitest suite (including NPC tests), pixel-trees tests, strict TypeScript typecheck and production build all passed; GitHub Pages deploy succeeded in Actions run `47525316863`. Visual gameplay and real-device behaviour remain unverified.
+- 2026-12-05: Replaced rotated cabin sprites with painted directional views; village houses get ground blending and season dressing; redrew village resource nodes; new houses face the centre. Directional cabins: typecheck, 140/140 Vitest tests, 15/15 pixel-trees tests, build, and headless desktop Chromium screenshots (four facings, village) passed with no page errors. Not tested on a real phone.

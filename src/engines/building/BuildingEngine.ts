@@ -1,8 +1,9 @@
-import { CABIN_AX, CABIN_AY, CABIN_H, CABIN_VARIANTS, CABIN_W, paintCabin } from './CabinPainter';
+import { CABIN_AX, CABIN_AY, CABIN_VARIANTS, cabinSprite, chimneyOffset } from './CabinPainter';
+import { doorOf, type Facing } from './Facing';
 import { drawApron, SOIL, tuft, type GroundAt, type Season } from './Ground';
 import { hash, noise } from './Noise';
 
-export interface BuildingSite { readonly kind: 'cabin' | 'campfire'; readonly x: number; readonly y: number; readonly rotation?: 0 | 1 | 2 | 3; }
+export interface BuildingSite { readonly kind: 'cabin' | 'campfire'; readonly x: number; readonly y: number; readonly rotation?: Facing; readonly variant?: number; }
 export interface BuildingView { x: number; y: number; width: number; height: number; }
 export interface RoadLookup { has(tileX: number, tileY: number): boolean; }
 
@@ -11,8 +12,6 @@ export const cabinVariant = (x: number, y: number): number => Math.floor(hash(x,
 
 /** Draws buildings in two passes: ground (blends into terrain) and depth-sorted bodies. */
 export class BuildingEngine {
-  private readonly sprites = new Map<string, HTMLCanvasElement>();
-
   constructor(private readonly tileSize: number, private readonly groundAt: GroundAt) {}
 
   private visible<S extends BuildingSite>(sites: readonly S[], v: BuildingView): S[] {
@@ -35,35 +34,27 @@ export class BuildingEngine {
     }
   }
 
-  /** Trodden path from the doorstep down to a road within five tiles. */
+  /** Trodden path from the doorstep, straight out to a road within five tiles. */
   private drawFootpath(ctx: CanvasRenderingContext2D, s: BuildingSite, season: Season, roads: RoadLookup): void {
     const t = this.tileSize;
-    const tx = Math.floor(s.x / t), ty = Math.floor(s.y / t);
-    const rotation = s.rotation ?? 0;
-    const roadDx = rotation === 1 ? -1 : rotation === 3 ? 1 : 0;
-    const roadDy = rotation === 0 ? 1 : rotation === 2 ? -1 : 0;
-    let end = 0;
-    for (let i = 0; i <= 5 && !end; i++) if (roads.has(tx + roadDx * i, ty + roadDy * i)) end = i * t + t / 2;
-    if (!end) return;
-    ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.rotate((s.rotation ?? 0) * Math.PI / 2);
-    ctx.translate(-s.x, -s.y);
-    const pathEnd = s.y + end;
-    for (let y = Math.round(s.y); y < pathEnd; y++) {
-      const mid = s.x + (noise(y / 9, s.x / 9, 51) - 0.5) * 6;
-      for (let x = Math.floor(mid - 6); x <= mid + 6; x++) {
-        const d = Math.abs(x - mid) / 5 + (noise(x / 3, y / 3, 53) - 0.5) * 0.7;
+    const door = doorOf(s);
+    let length = 0;
+    for (let i = 0; i <= 5 && !length; i++) {
+      const tx = Math.floor((door.x + door.dx * i * t) / t), ty = Math.floor((door.y + door.dy * i * t) / t);
+      if (roads.has(tx, ty)) length = Math.max(4, door.dx ? Math.abs((tx + 0.5) * t - door.x) : Math.abs((ty + 0.5) * t - door.y));
+    }
+    for (let along = 0; along < length; along++) {
+      const wobble = (noise(along / 9, (s.x + s.y) / 9, 51) - 0.5) * 6;
+      for (let side = -7; side <= 7; side++) {
+        const x = Math.round(door.x + door.dx * along + (door.dy ? side + wobble : 0));
+        const y = Math.round(door.y + door.dy * along + (door.dx ? side + wobble : 0));
+        const d = Math.abs(side) / 5 + (noise(x / 3, y / 3, 53) - 0.5) * 0.7;
         if (d > 1 || (d > 0.55 && hash(x, y, 57) < d - 0.4)) continue;
         ctx.fillStyle = SOIL[hash(x, y, 59) > 0.82 ? 0 : 1];
         ctx.fillRect(x, y, 1, 1);
-      }
-      if (hash(y, Math.round(s.x), 61) > 0.87) {
-        const x = Math.round(mid + (y % 2 ? 6 : -6));
-        tuft(ctx, x, y, this.groundAt(Math.floor(x / t), Math.floor(y / t)), season, hash(x, y, 63));
+        if (Math.abs(side) === 5 && hash(x, y, 61) > 0.85) tuft(ctx, x, y, this.groundAt(Math.floor(x / t), Math.floor(y / t)), season, hash(x, y, 63));
       }
     }
-    ctx.restore();
   }
 
   getDepthItems(ctx: CanvasRenderingContext2D, sites: readonly BuildingSite[], view: BuildingView, season: Season, time: number): { y: number; draw: () => void }[] {
@@ -73,35 +64,21 @@ export class BuildingEngine {
     }));
   }
 
-  private sprite(variant: number, season: Season): HTMLCanvasElement {
-    const key = `${variant}:${season}`;
-    let canvas = this.sprites.get(key);
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      canvas.width = CABIN_W; canvas.height = CABIN_H;
-      paintCabin(canvas.getContext('2d')!, variant, season);
-      this.sprites.set(key, canvas);
-    }
-    return canvas;
-  }
-
   private drawCabin(ctx: CanvasRenderingContext2D, s: BuildingSite, season: Season, time: number): void {
     const x = Math.round(s.x), y = Math.round(s.y);
     const left = x - CABIN_AX, top = y - CABIN_AY;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate((s.rotation ?? 0) * Math.PI / 2);
-    ctx.drawImage(this.sprite(cabinVariant(s.x, s.y), season), -CABIN_AX, -CABIN_AY);
-    ctx.restore();
+    const facing = s.rotation ?? 0;
+    ctx.drawImage(cabinSprite(s.variant ?? cabinVariant(s.x, s.y), season, facing), left, top);
     for (let i = 0; i < 4; i++) {
       const p = (time * 0.35 + i / 4) % 1;
       const size = 2 + Math.floor(p * 4);
       ctx.fillStyle = `rgba(226, 230, 240, ${(0.55 * (1 - p)).toFixed(2)})`;
-      ctx.fillRect(Math.round(left + 40 + Math.sin(p * 5 + s.x) * 3 + p * 6), Math.round(top + 2 - p * 20), size, size);
+      ctx.fillRect(Math.round(left + chimneyOffset(facing) + Math.sin(p * 5 + s.x) * 3 + p * 6), Math.round(top + 2 - p * 20), size, size);
     }
     // Plants in front of the footing tie the walls to the ground
     for (let i = 0; i < 12; i++) {
       const dx = i < 6 ? -23 + i * 3 : 10 + (i - 6) * 3;
+      if (facing !== 0 && Math.abs(dx - (facing === 3 ? 20 : facing === 1 ? -20 : 99)) < 8) continue; // keep the side step clear
       const r = hash(x + i, y, 71);
       if (r > 0.3) tuft(ctx, x + dx, y + 1 + Math.floor(r * 3), this.groundAt(Math.floor((x + dx) / this.tileSize), Math.floor(y / this.tileSize)), season, r);
     }

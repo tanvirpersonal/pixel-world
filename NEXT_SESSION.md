@@ -1,5 +1,8 @@
 # NEXT SESSION HANDOVER
 
+## Latest (2026-12-05)
+Directional cabins: typecheck, 140/140 Vitest tests, 15/15 pixel-trees tests, build, and headless desktop Chromium screenshots (four facings, village) passed with no page errors. Not tested on a real phone. Cabin art lives in `src/engines/building/CabinPainter.ts`; never rotate sprites, paint a view per facing. Village houses are not enterable yet.
+
 ## Current Phase
 Exploration/survival prototype complete enough to start city-building systems.
 

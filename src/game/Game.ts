@@ -4,13 +4,14 @@ import { DEFAULT_ZONE_THRESHOLDS, type Mountain, type ResourceType } from '../en
 import { UnderwaterBiome, type SeaResourceType } from '../engines/water';
 import { MobManager, type MobInteractionHint } from '../mobs';
 import { NpcManager } from '../npc';
+import { drawNpcHouseSign } from '../npc/NpcRenderer';
 import { Player } from '../player/Player';
 import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
 import { RoadManager, type RoadTile } from '../roads/RoadManager';
 import { applyRoadStroke, tileLine } from '../roads/RoadPlacement';
 import { RoadRenderer } from '../roads/RoadRenderer';
 import { emptyGoods, InteriorScene, moveGoods, type Goods } from '../engines/interior';
-import { BuildingEngine, type GroundAt } from '../engines/building';
+import { BuildingEngine, FACING_NAMES, type GroundAt } from '../engines/building';
 import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
 import { saveWorldState, type SavedGameState } from '../systems/SaveSystem';
@@ -202,7 +203,7 @@ export class Game {
     for (const road of villageState.villageRoads ?? []) reservedVillageTiles.add(`${road.x},${road.y}`);
     for (const house of villageState.houses) {
       const hx = Math.floor(house.x / T), hy = Math.floor(house.y / T);
-      for (let ty = hy - 2; ty <= hy + 1; ty++) for (let tx = hx - 2; tx <= hx + 2; tx++) reservedVillageTiles.add(`${tx},${ty}`);
+      for (let ty = hy - 3; ty <= hy + 4; ty++) for (let tx = hx - 3; tx <= hx + 3; tx++) reservedVillageTiles.add(`${tx},${ty}`);
     }
     this.forests = FOREST_BIOMES.map((biome, index) =>
       createForest(
@@ -355,6 +356,12 @@ export class Game {
     return this.buildMode;
   }
 
+  /** Turns the next cabin's door a quarter turn. */
+  rotateCabin(): void {
+    this.buildRotation = ((this.buildRotation + 1) % 4) as 0 | 1 | 2 | 3;
+    this.setFeedback(`Door faces ${FACING_NAMES[this.buildRotation]}`, 1.6);
+  }
+
   setBuildTool(tool: BuildTool): void {
     this.buildTool = tool;
     this.notifyHud();
@@ -377,7 +384,7 @@ export class Game {
     const onTile = (p: { x: number; y: number }) => Math.floor(p.x / T) === x && Math.floor(p.y / T) === y;
     const underCabin = (s: { kind: string; x: number; y: number }) => s.kind === 'cabin'
       && (x + 1) * T > s.x - 24 && x * T < s.x + 28 && (y + 1) * T > s.y - 16 && y * T < s.y + 2;
-    if (this.structures.getAll().some((s) => onTile(s) || underCabin(s))) return false;
+    if ([...this.structures.getAll(), ...this.npcs.getHouseSites()].some((s) => onTile(s) || underCabin(s))) return false;
     return !this.visibleTrees({ x: x * T, y: y * T, width: T, height: T }).some(onTile);
   }
 
@@ -396,7 +403,7 @@ export class Game {
         if (!this.isClearGround(cx, cy) || this.roads.has(cx, cy)) return false;
       }
     }
-    if (this.structures.getAll().some((s) => Math.hypot(s.x - x, s.y - y) < STRUCTURE_SPACING)) return false;
+    if ([...this.structures.getAll(), ...this.npcs.getHouseSites()].some((s) => Math.hypot(s.x - x, s.y - y) < STRUCTURE_SPACING)) return false;
     this.structures.place(kind, x, y, kind === 'cabin' ? this.buildRotation : 0);
     return true;
   }
@@ -515,10 +522,7 @@ export class Game {
     }
 
     if (this.buildMode) {
-      if (this.buildTool === 'cabin' && this.input.consumePressed('KeyR')) {
-        this.buildRotation = ((this.buildRotation + 1) % 4) as 0 | 1 | 2 | 3;
-        this.setFeedback(['Door faces south', 'Door faces west', 'Door faces north', 'Door faces east'][this.buildRotation], 1.2);
-      }
+      if (this.buildTool === 'cabin' && this.input.consumePressed('KeyR')) this.rotateCabin();
       this.updateEditor(dt);
     } else {
       const divePressed = this.input.consumePressed('KeyF') || this.diveToggleRequested;
@@ -1277,7 +1281,8 @@ export class Game {
         }
       }
 
-      this.buildings.drawGround(ctx, this.structures.getAll(), view, season, this.roads);
+      const villageHomes = this.npcs.getHouseSites();
+      this.buildings.drawGround(ctx, [...this.structures.getAll(), ...villageHomes], view, season, this.roads);
       this.roadRenderer.draw(ctx, this.roads, view, season);
 
       const standingTrees = this.visibleTrees(view);
@@ -1316,7 +1321,8 @@ export class Game {
         interactions: this.treeAnim.getInteractions(),
         entities: [
           ...(this.buildMode ? [] : [{ y: this.player.box.y, draw: () => this.player.draw(ctx) }]),
-          ...this.buildings.getDepthItems(ctx, this.structures.getAll(), view, season, time),
+          ...this.buildings.getDepthItems(ctx, [...this.structures.getAll(), ...villageHomes], view, season, time),
+          ...this.npcs.getHouses().map((house) => ({ y: house.y + 0.1, draw: () => drawNpcHouseSign(ctx, house) })),
           ...this.mountains.depthItems(ctx, view, time, false),
           ...this.water.getDepthItems(ctx, view, false, time),
           ...this.mobs.getDepthItems(ctx, view, season, time),

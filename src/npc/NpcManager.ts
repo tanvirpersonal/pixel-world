@@ -6,7 +6,7 @@ import { generateVillageLayout } from './VillageGenerator';
 import { Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
 import type { MobEntity } from '../mobs/MobTypes';
-import { npcDepthItems } from './NpcRenderer';
+import { npcDepthItems, npcHouseSite } from './NpcRenderer';
 import type { NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState, NpcResourceNode } from './NpcTypes';
 
 const MALE_NAMES = ['Aren','Bram','Cai','Darin','Eren','Finn','Galen','Hale','Ilan','Jory','Kellan','Lio'];
@@ -43,6 +43,10 @@ function makeCitizen(id: string, seed: number, x: number, y: number, gender: Npc
     targetX: x, targetY: y, workTimer: 0, lastBirthDay: -99, alive: true,
   };
 }
+
+/** Door side that faces a point (dx, dy) away from the house. */
+export const doorToward = (dx: number, dy: number): 'north' | 'south' | 'east' | 'west' =>
+  Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north');
 
 export class NpcManager {
   private state: NpcWorldState;
@@ -105,13 +109,20 @@ export class NpcManager {
     }
   }
 
+  getHouses() {
+    return this.state.houses;
+  }
+
+  getHouseSites() {
+    return this.state.houses.map(npcHouseSite);
+  }
+
   getDepthItems(ctx: CanvasRenderingContext2D, view: {x:number;y:number;width:number;height:number}, time: number): NpcDepthItem[] {
     const pad = 50;
     const citizens = this.state.citizens.filter(n => n.alive && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
-    const houses = this.state.houses.filter(h => h.x >= view.x-pad && h.x <= view.x+view.width+pad && h.y >= view.y-pad && h.y <= view.y+view.height+pad);
     const settlements = this.state.settlements.filter(s => s.centerX >= view.x-300 && s.centerX <= view.x+view.width+300 && s.centerY >= view.y-300 && s.centerY <= view.y+view.height+300);
     const resources = (this.state.resources ?? []).filter(n => n.stock > 0 && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
-    return npcDepthItems(ctx, citizens, houses, settlements, time, resources, this.actors);
+    return npcDepthItems(ctx, citizens, settlements, time, resources, this.actors);
   }
 
   private assignInitialHomes(): void {
@@ -138,7 +149,7 @@ export class NpcManager {
         px = (tx + 0.5) * this.tileSize; py = (ty + 1) * this.tileSize; break;
       }
     }
-    const house: NpcHouse = { id: `house-${this.state.nextId++}`, x: px, y: py, ownerIds: [], level: 1, specialty, doorSide: py < center.centerY ? 'south' : 'north' };
+    const house: NpcHouse = { id: `house-${this.state.nextId++}`, x: px, y: py, ownerIds: [], level: 1, specialty, doorSide: doorToward(center.centerX - px, center.centerY - py) };
     this.state.houses.push(house);
     this.state.settlements[0].houseIds.push(house.id);
     return house;

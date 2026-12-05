@@ -19,6 +19,7 @@ const diveButton = document.getElementById('dive-toggle') as HTMLButtonElement |
 const craftButton = document.getElementById('craft-toggle') as HTMLButtonElement | null;
 const buildButton = document.getElementById('build-toggle') as HTMLButtonElement | null;
 const buildBar = document.getElementById('build-bar') as HTMLDivElement;
+const rotateButton = document.getElementById('rotate-cabin') as HTMLButtonElement;
 const toolButtons = [...buildBar.querySelectorAll<HTMLButtonElement>('[data-tool]')];
 const mapButton = document.getElementById('map-toggle') as HTMLButtonElement | null;
 const animButton = document.getElementById('anim-toggle') as HTMLButtonElement | null;
@@ -64,6 +65,7 @@ try {
           buildButton.setAttribute('aria-pressed', String(hud.buildMode));
         }
         buildBar.hidden = !hud.buildMode;
+        rotateButton.hidden = hud.buildTool !== 'cabin';
         for (const b of toolButtons) b.setAttribute('aria-pressed', String(b.dataset.tool === hud.buildTool));
         if (diveButton) diveButton.textContent = hud.underwater ? 'Surface [F]' : 'Dive [F]';
       },
@@ -88,6 +90,7 @@ try {
     menuToggle.setAttribute('aria-expanded', String(!gameMenu.hidden));
   });
   buildButton?.addEventListener('click', () => { closeGameMenu(); buildButton.blur(); game?.toggleBuildMode(); });
+  rotateButton.addEventListener('click', () => { rotateButton.blur(); game?.rotateCabin(); });
   for (const b of toolButtons) {
     b.addEventListener('click', () => {
       b.blur();

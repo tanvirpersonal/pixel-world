@@ -1,5 +1,8 @@
 # Project Progress
 
+## Directional cabins (2026-12-05)
+Real front, back, west and east cabin views (no sprite rotation), TURN button in build mode, village homes share the building engine. Directional cabins: typecheck, 140/140 Vitest tests, 15/15 pixel-trees tests, build, and headless desktop Chromium screenshots (four facings, village) passed with no page errors. Not tested on a real phone.
+
 Synced with the source code on 2026-12-05.
 
 ## Current phase

@@ -1,4 +1,5 @@
-import { paintCabin } from '../engines/building/CabinPainter';
+import { facingOf } from '../engines/building/Facing';
+import type { BuildingSite } from '../engines/building/BuildingEngine';
 import type { Player } from '../player/Player';
 import type { NpcCitizen, NpcDepthItem, NpcHouse, NpcResourceNode, NpcSettlement } from './NpcTypes';
 
@@ -58,41 +59,53 @@ export function npcHouseCabinVariant(house: NpcHouse): number {
   return (base + (idNoise % 2)) % 4;
 }
 
-export function drawNpcHouse(ctx: CanvasRenderingContext2D, house: NpcHouse): void {
-  const x = Math.round(house.x), y = Math.round(house.y);
-  ctx.save();
-  ctx.translate(x, y);
-  const rotation = house.doorSide === 'north' ? Math.PI
-    : house.doorSide === 'east' ? -Math.PI / 2
-    : house.doorSide === 'west' ? Math.PI / 2 : 0;
-  ctx.rotate(rotation);
-  ctx.translate(-28, -46);
-  paintCabin(ctx, npcHouseCabinVariant(house), 'summer');
-  ctx.restore();
+/** Village house as a building-engine site, so it shares views, ground blending and smoke. */
+export function npcHouseSite(house: NpcHouse): BuildingSite {
+  return { kind: 'cabin', x: house.x, y: house.y, rotation: facingOf(house.doorSide), variant: npcHouseCabinVariant(house) };
+}
 
-  // Profession sign: small, readable accents without introducing a second house art style.
+/** Profession sign above the eaves. */
+export function drawNpcHouseSign(ctx: CanvasRenderingContext2D, house: NpcHouse): void {
+  const x = Math.round(house.x), y = Math.round(house.y);
   const signColors: Record<string, string> = {
     farmer: '#83a94d', woodcutter: '#98613a', hunter: '#5d7950',
     builder: '#a7a39a', guard: '#6684ad', trader: '#c36a52',
   };
   ctx.fillStyle = signColors[house.specialty ?? 'farmer'] ?? '#83a94d';
-  ctx.fillRect(x - 2, y - 22, 5, 3);
+  ctx.fillRect(x - 2, y - 20, 5, 3);
   if (house.level === 2) {
     ctx.fillStyle = '#f1d18a';
-    ctx.fillRect(x - 1, y - 26, 3, 2);
+    ctx.fillRect(x - 1, y - 24, 3, 2);
   }
 }
 
 export function drawResourceNode(ctx: CanvasRenderingContext2D, node: NpcResourceNode): void {
   if (node.stock <= 0) return;
   const x = Math.round(node.x), y = Math.round(node.y);
+  pixel(ctx, 'rgba(15, 20, 17, .25)', x - 8, y + 3, 17, 4);
+  // Rows of a rounded mound: [dy, half width]
+  const mound = (outline: string, base: string, lit: string, rows: readonly (readonly [number, number])[]) => {
+    for (const [dy, half] of rows) pixel(ctx, outline, x - half - 1, y + dy, half * 2 + 2, 2);
+    for (const [dy, half] of rows) pixel(ctx, base, x - half, y + dy, half * 2, 1);
+    for (const [dy, half] of rows.slice(0, 3)) pixel(ctx, lit, x - half + 1, y + dy, half, 1);
+  };
   if (node.kind === 'wood') {
-    pixel(ctx, '#244d2a', x - 5, y - 8, 10, 9); pixel(ctx, '#376d35', x - 7, y - 5, 14, 7);
-    pixel(ctx, '#765034', x - 2, y + 1, 4, 6);
+    // Stacked cut logs with ringed ends
+    for (const [dx, dy] of [[-7, 0], [1, 0], [-3, -5]] as const) {
+      pixel(ctx, '#2f1e15', x + dx - 1, y + dy - 1, 8, 7);
+      pixel(ctx, '#7d5233', x + dx, y + dy, 6, 5);
+      pixel(ctx, '#d3a56c', x + dx + 1, y + dy + 1, 4, 3);
+      pixel(ctx, '#8f6238', x + dx + 2, y + dy + 2, 2, 1);
+    }
   } else if (node.kind === 'stone') {
-    pixel(ctx, '#777b80', x - 5, y - 3, 10, 7); pixel(ctx, '#a6a9a7', x - 2, y - 6, 5, 4);
+    mound('#3f4249', '#848990', '#b6bbbd', [[-5, 2], [-4, 3], [-3, 4], [-2, 5], [-1, 6], [0, 6], [1, 7], [2, 7], [3, 7], [4, 5]]);
+    pixel(ctx, '#5e636b', x + 1, y - 2, 1, 5);
   } else {
-    pixel(ctx, '#477b3c', x - 5, y - 3, 10, 7); pixel(ctx, '#c94f55', x - 3, y - 5, 2, 2); pixel(ctx, '#e1b65c', x + 2, y - 4, 2, 2);
+    mound('#23401f', '#47803b', '#6fae50', [[-7, 3], [-6, 4], [-5, 5], [-4, 6], [-3, 7], [-2, 7], [-1, 8], [0, 8], [1, 7], [2, 7], [3, 6], [4, 4]]);
+    for (const [dx, dy] of [[-4, -3], [2, -5], [4, 0], [-2, 1]] as const) {
+      pixel(ctx, '#c94f55', x + dx, y + dy, 2, 2);
+      pixel(ctx, '#f29a8f', x + dx, y + dy, 1, 1);
+    }
   }
 }
 
@@ -107,10 +120,9 @@ export function drawSettlement(ctx: CanvasRenderingContext2D, settlement: NpcSet
   if (Math.sin(time * 2 + settlement.centerX) > 0.6) pixel(ctx, '#fff0ad', x + 11, y - 17, 2, 2);
 }
 
-export function npcDepthItems(ctx: CanvasRenderingContext2D, citizens: NpcCitizen[], houses: NpcHouse[], settlements: NpcSettlement[], time: number, resources: NpcResourceNode[] = [], actors?: ReadonlyMap<string, Player>): NpcDepthItem[] {
+export function npcDepthItems(ctx: CanvasRenderingContext2D, citizens: NpcCitizen[], settlements: NpcSettlement[], time: number, resources: NpcResourceNode[] = [], actors?: ReadonlyMap<string, Player>): NpcDepthItem[] {
   const items: NpcDepthItem[] = [];
   for (const node of resources) if (node.stock > 0) items.push({ y: node.y + 5, draw: () => drawResourceNode(ctx, node) });
-  for (const house of houses) items.push({ y: house.y + 12, draw: () => drawNpcHouse(ctx, house) });
   for (const settlement of settlements) if (settlement.hasMarket) items.push({ y: settlement.marketY + 7, draw: () => drawSettlement(ctx, settlement, time) });
   for (const npc of citizens) if (npc.alive) items.push({ y: npc.y + 7, draw: () => { const actor = actors?.get(npc.id); if (actor) actor.draw(ctx); else drawNpc(ctx, npc, time); } });
   return items;

@@ -262,3 +262,4 @@ body.build-mode #cold-vignette, body.build-mode #damage-vignette { display: none
 /* Cabin interior */
 body.indoors #build-toggle, body.indoors #run-button, body.indoors #jump-button, body.indoors #dive-button,
 body.indoors .zoom-controls, body.indoors #cold-vignette { display: none !important; }
+#rotate-cabin[hidden] { display: none; }

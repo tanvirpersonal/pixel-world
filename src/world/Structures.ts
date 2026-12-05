@@ -1,3 +1,4 @@
+import { doorOf } from '../engines/building/Facing';
 import type { Box } from '../systems/CollisionSystem';
 
 export type StructureKind = 'campfire' | 'cabin';
@@ -70,7 +71,8 @@ export class StructureManager {
     let bestD = maxDist;
     for (const s of this.items) {
       if (s.kind !== 'cabin') continue;
-      const d = Math.hypot(s.x - px, s.y - py);
+      const door = doorOf(s);
+      const d = Math.hypot(door.x - px, door.y - py);
       if (d < bestD) {
         bestD = d;
         best = s;
