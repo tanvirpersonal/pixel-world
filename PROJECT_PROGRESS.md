@@ -35,5 +35,8 @@ Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, build, and
 ## Building engine
 `src/engines/building/` draws cabins, campfires and roads with ground blending. Building engine: typecheck, 125/125 Vitest tests, build, and a headless desktop-size Chromium screenshot (cabins, campfire, road, doorstep path) passed. Not tested on a real phone.
 
+## Cabin interiors
+Enter a cabin with E at its door. Bed, chest storage, workbench, table, fireplace, atlas shelf, exit. Cabin interiors: typecheck, 128/128 Vitest tests, build, and a headless phone-size Chromium check (enter, walk, open workbench, exit) passed. Bed, chest, table and a real phone were not exercised in the browser.
+
 ## Exact next task
 Terrain painting in build mode (grass/sand/water) with saved tile overrides.

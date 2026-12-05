@@ -799,6 +799,22 @@ export class Player {
   }
 
   /** (box.x, box.y) is the centre of the feet. */
+  /** Draws a walking or idle pose at an arbitrary spot (cabin interiors) without moving the player. */
+  drawAt(ctx: CanvasRenderingContext2D, x: number, y: number, ax: number, ay: number, dt: number): void {
+    const moving = Math.hypot(ax, ay) > 0.15;
+    if (moving) this.facing = Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 'right' : 'left') : (ay > 0 ? 'down' : 'up');
+    this.walkTime = moving ? this.walkTime + dt : 0;
+    this.idleTime = moving ? 0 : this.idleTime + dt;
+    const { x: wx, y: wy } = this.box;
+    const dust = this.dust.splice(0);
+    this.box.x = x;
+    this.box.y = y;
+    this.draw(ctx);
+    this.box.x = wx;
+    this.box.y = wy;
+    this.dust.push(...dust);
+  }
+
   draw(ctx: CanvasRenderingContext2D): void {
     // Draw footstep dust puffs and cold breath puffs beneath/near the explorer.
     for (const p of this.dust) {

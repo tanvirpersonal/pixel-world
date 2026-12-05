@@ -202,6 +202,10 @@ World progress is stored in the browser's local storage using a versioned save f
 
 Tap **BUILD MODE** (or press **B**) to open the editor: the player is hidden, and the tools are Move, Road, Cabin, Fire and Erase (structures, roads, trees). The HUD shows only tile coordinates. Roads can be laid on clear grass, sand and forest floor, and are saved with the world. Roads are currently free.
 
+## Cabin interiors
+
+Stand at a cabin door and press **E** to go inside: sleep in the bed, store items in the chest, craft at the workbench, eat at the table, warm up by the fire, read the atlas shelf, and press E at the door to leave. All cabins share one chest.
+
 ## Technology
 
 - **Language:** TypeScript

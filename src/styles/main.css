@@ -258,3 +258,7 @@ body.build-mode #craft-toggle, body.build-mode #dive-toggle, body.build-mode #su
 body.build-mode #cold-vignette, body.build-mode #damage-vignette { display: none !important; }
 #feedback-toast { position: fixed; z-index: 4; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 4px 10px; font-size: 11px; max-width: 46vw; text-align: center; pointer-events: none; }
 #feedback-toast[hidden] { display: none; }
+
+/* Cabin interior */
+body.indoors #build-toggle, body.indoors #run-button, body.indoors #jump-button, body.indoors #dive-button,
+body.indoors .zoom-controls, body.indoors #cold-vignette { display: none !important; }

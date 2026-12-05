@@ -2,6 +2,7 @@ import type { Season, TreeAnimationType } from '../../pixel-trees/src/index.js';
 import type { ResourceType } from '../engines/mountain';
 import type { SeaResourceType } from '../engines/water';
 import type { RoadTile } from '../roads/RoadManager';
+import type { Goods } from '../engines/interior';
 import type { WorldStructure } from '../world/Structures';
 import type { GearKey } from './Crafting';
 
@@ -26,6 +27,8 @@ export interface SavedGameState {
   readonly structures: WorldStructure[];
   /** Optional so saves made before roads still load. */
   readonly roads?: RoadTile[];
+  /** Items kept in the cabin chest. */
+  readonly stash?: Goods;
   readonly discoveredSummits: string[];
   readonly discoveredUnderwater: string[];
   readonly felledTreeIds: string[];

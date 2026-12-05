@@ -8,6 +8,7 @@ import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
 import { RoadManager, type RoadTile } from '../roads/RoadManager';
 import { applyRoadStroke, tileLine } from '../roads/RoadPlacement';
 import { RoadRenderer } from '../roads/RoadRenderer';
+import { emptyGoods, InteriorScene, moveGoods, type Goods } from '../engines/interior';
 import { BuildingEngine, type GroundAt } from '../engines/building';
 import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
@@ -99,6 +100,11 @@ export class Game {
   };
   private readonly buildings = new BuildingEngine(T, this.groundKind);
   private readonly roadRenderer = new RoadRenderer(T, this.groundKind);
+  private interior: InteriorScene | null = null;
+  private readonly stash: Goods = emptyGoods();
+  private mealCooldown = 0;
+  /** Lets the page open overlays requested from inside a cabin. */
+  onPanelRequest?: (panel: 'craft' | 'map') => void;
   private buildMode = false;
   private buildTool: BuildTool = 'road';
   private editX = 0;
@@ -207,6 +213,7 @@ export class Game {
       Object.assign(this.gear, savedState.gear ?? {});
       this.structures.load(savedState.structures ?? []);
       this.roads.load(savedState.roads);
+      if (savedState.stash) Object.assign(this.stash, structuredClone(savedState.stash));
       for (const s of savedState.discoveredSummits ?? []) this.discoveredSummits.add(s);
       for (const u of savedState.discoveredUnderwater ?? []) this.discoveredUnderwater.add(u);
       for (const treeId of savedState.felledTreeIds ?? []) {
@@ -251,6 +258,67 @@ export class Game {
     this.landChunks.invalidate();
     this.notifyHud();
     return next;
+  }
+
+  private cabinAtDoor() {
+    if (this.player.inWater || this.player.climb || this.player.jumping) return null;
+    return this.structures.findNearestRestable(this.player.box.x, this.player.box.y, 28);
+  }
+
+  private setIndoors(scene: InteriorScene | null): void {
+    this.interior = scene;
+    if (typeof document !== 'undefined') document.body.classList.toggle('indoors', scene !== null);
+    this.player.facing = scene ? 'up' : 'down';
+    this.saveProgress();
+  }
+
+  private interiorFrame(dt: number): void {
+    const scene = this.interior!;
+    for (const code of ['KeyT', 'KeyQ', 'KeyB', 'KeyF', 'Space']) this.input.consumePressed(code);
+    this.diveToggleRequested = false;
+    this.input.takeWheel();
+    this.timeCycle.update(dt);
+    this.treeAnim.update(dt);
+    this.mealCooldown = Math.max(0, this.mealCooldown - dt);
+    this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
+    const [ax, ay] = this.input.axis();
+    scene.move(ax, ay, dt);
+    scene.render(this.ctx, this.canvas.width, this.canvas.height, this.treeAnim.time, this.timeCycle.snapshot().nightFactor,
+      (x, y) => this.player.drawAt(this.ctx, Math.round(x), Math.round(y), ax, ay, dt));
+
+    const near = scene.target();
+    this.showPrompt(near ? { shortLabel: near.label, buttonLabel: near.action } : null);
+    this.showFeedbackToast();
+    if (this.input.consumePressed('KeyE') && near) this.useFurniture(near.kind);
+  }
+
+  private useFurniture(kind: string): void {
+    if (kind === 'door') {
+      this.setIndoors(null);
+    } else if (kind === 'bed') {
+      this.timeCycle.advanceToDawn();
+      const healed = this.player.heal(this.player.maxHp);
+      this.saveProgress();
+      this.setFeedback(healed > 0 ? `You slept until Dawn (+${healed} HP)` : 'You slept until Dawn', 2.4);
+    } else if (kind === 'fireplace') {
+      this.setFeedback('The fire is warm and cozy ♥', 2.0);
+    } else if (kind === 'table') {
+      if (this.mealCooldown > 0) {
+        this.setFeedback('You are still full', 2.0);
+      } else {
+        this.mealCooldown = 60;
+        this.setFeedback(`A warm meal (+${this.player.heal(25)} HP)`, 2.0);
+      }
+    } else if (kind === 'chest') {
+      const bag: Goods = { wood: this.wood, minerals: this.minerals, seaResources: this.seaResources, wildLoot: this.wildLoot };
+      const stored = moveGoods(bag, this.stash);
+      const taken = stored ? 0 : moveGoods(this.stash, bag);
+      this.wood = bag.wood;
+      this.saveProgress();
+      this.setFeedback(stored ? `Stored ${stored} items in the chest` : taken ? `Took ${taken} items from the chest` : 'The chest is empty', 2.4);
+    } else {
+      this.onPanelRequest?.(kind === 'workbench' ? 'craft' : 'map');
+    }
   }
 
   get isBuilding(): boolean {
@@ -416,6 +484,12 @@ export class Game {
       this.canvas.height = viewH;
     }
 
+    if (this.interior) {
+      this.interiorFrame(dt);
+      if (this.running) requestAnimationFrame(this.frame);
+      return;
+    }
+
     if (this.input.consumePressed('KeyT')) this.cycleAnimationType();
     if (this.input.consumePressed('KeyQ')) this.cycleSeason();
     if (this.input.consumePressed('KeyB')) this.toggleBuildMode();
@@ -553,6 +627,7 @@ export class Game {
 
   private findCollectableTarget(trees: TreeInstance[]): { shortLabel: string; buttonLabel: string; hintText: string } | null {
     if (this.player.climb || this.player.jumping) return null;
+    if (this.cabinAtDoor()) return { shortLabel: 'ENTER', buttonLabel: 'Enter Cabin [E]', hintText: 'E: Enter Cabin' };
 
     if (this.player.inWater) {
       const seaNode = this.water.findNearestHarvestable(
@@ -636,20 +711,15 @@ export class Game {
     }
 
     if (!this.player.inWater) {
-      const cabin = this.structures.findNearestRestable(this.player.box.x, this.player.box.y, 28);
-      if (cabin) {
-        return {
-          shortLabel: 'REST',
-          buttonLabel: 'Rest until Dawn [E]',
-          hintText: 'E: Rest at Cabin',
-        };
-      }
     }
     return null;
   }
 
   private updateHarvestAvailability(trees: TreeInstance[]): void {
-    const target = this.findCollectableTarget(trees);
+    this.showPrompt(this.findCollectableTarget(trees));
+  }
+
+  private showPrompt(target: { shortLabel: string; buttonLabel: string } | null): void {
     const active = target !== null;
     if (typeof document !== 'undefined') {
       document.body.classList.toggle('can-harvest', active);
@@ -705,6 +775,10 @@ export class Game {
 
   private harvestFacingTarget(trees: TreeInstance[]): void {
     if (!this.input.consumePressed('KeyE') || this.player.climb || this.player.jumping) return;
+    if (this.cabinAtDoor()) {
+      this.setIndoors(new InteriorScene());
+      return;
+    }
 
     if (this.player.inWater) {
       const seaOutcome = this.water.harvestNearest(this.player.box.x, this.player.box.y, this.player.underwater);
@@ -800,16 +874,6 @@ export class Game {
       return;
     }
 
-    if (!this.player.inWater) {
-      const cabin = this.structures.findNearestRestable(this.player.box.x, this.player.box.y, 28);
-      if (cabin) {
-        this.player.triggerHarvest();
-        this.timeCycle.advanceToDawn();
-        const healed = this.player.heal(60);
-        this.saveProgress();
-        this.setFeedback(healed > 0 ? `Rested until Dawn (+${healed} HP)` : 'Rested at Cabin until Dawn ♥', 2.2);
-      }
-    }
   }
 
   private checkSummitReached(tx: number, ty: number): void {
@@ -887,6 +951,7 @@ export class Game {
     if (recipe.structureKind && (this.player.inWater || this.player.climb)) {
       return { ok: false, message: 'Move onto flat land to build' };
     }
+    if (recipe.structureKind && this.interior) return { ok: false, message: 'Go outside to build' };
     const inv = this.getInventoryState();
     if (!canCraft(inv, recipe) || !spendRecipeCosts(inv, recipe)) {
       return { ok: false, message: 'Not enough resources' };
@@ -942,6 +1007,7 @@ export class Game {
       gear: { ...this.gear },
       structures: [...this.structures.getAll()],
       roads: this.roads.serialize(),
+      stash: structuredClone(this.stash),
       discoveredSummits: [...this.discoveredSummits],
       discoveredUnderwater: [...this.discoveredUnderwater],
       felledTreeIds: [...this.felledTreeIds],
@@ -1257,6 +1323,10 @@ export class Game {
     const shown = this.buildMode ? focus : this.player.box;
     const text = `X ${Math.floor(shown.x / T)} · Y ${Math.floor(shown.y / T)}`;
     if (this.status.textContent !== text) this.status.textContent = text;
+    this.showFeedbackToast();
+  }
+
+  private showFeedbackToast(): void {
     if (this.feedbackToast) {
       const message = this.feedbackTimer > 0 ? this.feedbackText : '';
       if (this.feedbackToast.textContent !== message) this.feedbackToast.textContent = message;

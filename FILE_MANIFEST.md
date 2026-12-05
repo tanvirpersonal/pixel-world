@@ -124,3 +124,9 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/engines/building/index.ts
 - [x] src/engines/building/README.md
 - [x] tests/engines/building/BuildingEngine.test.ts
+- [x] src/engines/interior/InteriorScene.ts
+- [x] src/engines/interior/Layout.ts
+- [x] src/engines/interior/Painter.ts
+- [x] src/engines/interior/Stash.ts
+- [x] src/engines/interior/index.ts
+- [x] tests/engines/interior/Interior.test.ts

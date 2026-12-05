@@ -69,6 +69,7 @@ try {
       },
       saved,
     );
+    game.onPanelRequest = (panel) => (panel === 'craft' ? openCraft() : openMap());
     hideTitleDialogs();
     titleScreen.hidden = true;
     gameCanvas.classList.add('playing');
