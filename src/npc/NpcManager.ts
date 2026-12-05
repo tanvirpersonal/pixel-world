@@ -1,4 +1,7 @@
 import { hash2 } from '../world/WorldGenerator';
+import { Player } from '../player/Player';
+import type { ClimbWorld } from '../player/Climbing';
+import type { SwimWorld } from '../player/Swimming';
 import { generateVillageLayout } from './VillageGenerator';
 import { Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
@@ -43,6 +46,8 @@ function makeCitizen(id: string, seed: number, x: number, y: number, gender: Npc
 
 export class NpcManager {
   private state: NpcWorldState;
+  /** Runtime Player controllers are deliberately not serialized; they are rebuilt from citizen positions. */
+  private readonly actors = new Map<string, Player>();
 
   constructor(private readonly map: TileMap, private readonly seed: number, private readonly tileSize: number, centerX: number, centerY: number, saved?: NpcWorldState) {
     if (saved && Array.isArray(saved.citizens) && Array.isArray(saved.houses) && Array.isArray(saved.settlements)) {
@@ -80,7 +85,7 @@ export class NpcManager {
   getCitizens(): readonly NpcCitizen[] { return this.state.citizens; }
   getPopulation(): number { return this.state.citizens.filter(n => n.alive).length; }
 
-  update(view: {x:number;y:number;width:number;height:number}, dt: number, day: number, mobs: readonly MobEntity[] = []): void {
+  update(view: {x:number;y:number;width:number;height:number}, dt: number, day: number, mobs: readonly MobEntity[] = [], mountain?: ClimbWorld, water?: SwimWorld): void {
     const step = Math.min(.05, Math.max(0, dt));
     const visiblePad = 160;
     const minX = view.x - visiblePad, maxX = view.x + view.width + visiblePad;
@@ -90,7 +95,7 @@ export class NpcManager {
       const near = npc.x >= minX && npc.x <= maxX && npc.y >= minY && npc.y <= maxY;
       if (!near) continue;
       this.updateNeeds(npc, step);
-      this.moveCitizen(npc, step);
+      this.moveCitizen(npc, step, mountain, water);
       this.reactToThreats(npc, mobs);
       if (npc.action !== 'fighting' && npc.action !== 'fleeing') this.performWork(npc);
     }
@@ -106,7 +111,7 @@ export class NpcManager {
     const houses = this.state.houses.filter(h => h.x >= view.x-pad && h.x <= view.x+view.width+pad && h.y >= view.y-pad && h.y <= view.y+view.height+pad);
     const settlements = this.state.settlements.filter(s => s.centerX >= view.x-300 && s.centerX <= view.x+view.width+300 && s.centerY >= view.y-300 && s.centerY <= view.y+view.height+300);
     const resources = (this.state.resources ?? []).filter(n => n.stock > 0 && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
-    return npcDepthItems(ctx, citizens, houses, settlements, time, resources);
+    return npcDepthItems(ctx, citizens, houses, settlements, time, resources, this.actors);
   }
 
   private assignInitialHomes(): void {
@@ -189,29 +194,48 @@ export class NpcManager {
     else if (npc.hunger > 72) npc.action = 'eating';
   }
 
-  private moveCitizen(npc: NpcCitizen, dt: number): void {
+  private moveCitizen(npc: NpcCitizen, dt: number, mountain?: ClimbWorld, water?: SwimWorld): void {
     const home = this.state.houses.find(h => h.id === npc.homeId);
     let tx = npc.targetX, ty = npc.targetY;
-    if (npc.action === 'sleeping' || npc.action === 'eating') { tx = home?.x ?? npc.x; ty = home?.y ?? npc.y; }
-    const dx = tx - npc.x, dy = ty - npc.y, d = Math.hypot(dx, dy);
-    if (d < 3) {
-      npc.x = tx; npc.y = ty;
-      if (npc.action === 'sleeping') npc.energy = Math.min(100, npc.energy + dt * .4);
-      if (npc.action === 'eating' && this.state.settlements[0].food > 0) { npc.hunger = Math.max(10, npc.hunger - dt * .18); this.state.settlements[0].food = Math.max(0, this.state.settlements[0].food - dt * .02); }
-      return;
+    if (npc.action === 'sleeping' || npc.action === 'eating') {
+      tx = home?.x ?? npc.x;
+      ty = home?.y ?? npc.y;
     }
-    const speed = npc.age < 3 ? 7 : npc.age < 18 ? 13 : 20;
-    const nx = npc.x + dx / d * speed * dt, ny = npc.y + dy / d * speed * dt;
-    const txTile = Math.floor(nx / this.tileSize), tyTile = Math.floor(ny / this.tileSize);
-    if (this.map.isWalkable(txTile, tyTile) && this.map.get(txTile, tyTile) !== Terrain.DeepWater) {
-      npc.x = nx; npc.y = ny; npc.facing = dx >= 0 ? 1 : -1;
-    } else {
-      const candidates = [[0,-1],[1,0],[0,1],[-1,0],[1,-1],[1,1],[-1,1],[-1,-1]]
-        .map(([ox,oy]) => ({ x: (Math.floor(npc.x / this.tileSize) + ox + .5) * this.tileSize, y: (Math.floor(npc.y / this.tileSize) + oy + .5) * this.tileSize }))
-        .filter(p => this.map.isWalkable(Math.floor(p.x / this.tileSize), Math.floor(p.y / this.tileSize)) && this.map.get(Math.floor(p.x / this.tileSize), Math.floor(p.y / this.tileSize)) !== Terrain.DeepWater)
-        .sort((a,b) => Math.hypot(a.x-tx,a.y-ty)-Math.hypot(b.x-tx,b.y-ty));
-      const next = candidates[0];
-      if (next) { const nd = Math.hypot(next.x-npc.x,next.y-npc.y) || 1; npc.x += (next.x-npc.x)/nd*speed*dt; npc.y += (next.y-npc.y)/nd*speed*dt; npc.facing = next.x >= npc.x ? 1 : -1; }
+
+    // Every citizen owns a real Player controller. AI chooses a direction; Player.update
+    // performs the actual movement, collision, climbing, swimming, diving and oxygen logic.
+    let actor = this.actors.get(npc.id);
+    if (!actor) {
+      actor = new Player(npc.x, npc.y);
+      actor.facing = npc.facing < 0 ? 'left' : 'right';
+      this.actors.set(npc.id, actor);
+    }
+    actor.box.x = npc.x;
+    actor.box.y = npc.y;
+
+    const dx = tx - npc.x;
+    const dy = ty - npc.y;
+    const distance = Math.hypot(dx, dy);
+    const axis: [number, number] = distance > 3 ? [dx / distance, dy / distance] : [0, 0];
+    const tileX = Math.floor(npc.x / this.tileSize);
+    const tileY = Math.floor(npc.y / this.tileSize);
+    // Citizens dive into deep water when crossing it, then use the same oxygen limit
+    // and automatic surfacing behaviour as the player.
+    const divePressed = actor.waterMode === 'surface'
+      && (water?.isDeepWater?.(tileX, tileY) ?? false)
+      && actor.oxygen > 35;
+
+    actor.update(this.map, axis, false, dt, mountain, Math.random, false, water, divePressed);
+    npc.x = actor.box.x;
+    npc.y = actor.box.y;
+    npc.facing = actor.facing === 'left' ? -1 : actor.facing === 'right' ? 1 : npc.facing;
+
+    if (distance <= 3) {
+      if (npc.action === 'sleeping') npc.energy = Math.min(100, npc.energy + dt * .4);
+      if (npc.action === 'eating' && this.state.settlements[0].food > 0) {
+        npc.hunger = Math.max(10, npc.hunger - dt * .18);
+        this.state.settlements[0].food = Math.max(0, this.state.settlements[0].food - dt * .02);
+      }
     }
   }
 
