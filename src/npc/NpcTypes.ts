@@ -45,7 +45,7 @@ export interface NpcHouse {
   ownerIds: string[];
   level: 1 | 2;
   specialty?: NpcJob;
-  doorSide?: 'north' | 'south';
+  doorSide?: 'north' | 'south' | 'east' | 'west';
 }
 
 export interface NpcSettlement {
