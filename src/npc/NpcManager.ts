@@ -15,6 +15,15 @@ const JOBS: NpcJob[] = ['farmer','woodcutter','hunter','builder','guard','trader
 const TRAITS: NpcTrait[] = ['brave','kind','curious','hardworking','social','cautious','strong','clever'];
 
 function pick<T>(items: readonly T[], n: number): T { return items[Math.abs(n) % items.length]; }
+function uniqueName(gender: NpcGender, seed: number, existing: readonly NpcCitizen[]): string {
+  const names = gender === 'male' ? MALE_NAMES : FEMALE_NAMES;
+  const base = pick(names, Math.floor(hash2(seed, 3, 11) * 100000));
+  const used = new Set(existing.map(n => n.name));
+  let name = base, suffix = 2;
+  while (used.has(name)) name = `${base} ${suffix++}`;
+  return name;
+}
+
 function makeCitizen(id: string, seed: number, x: number, y: number, gender: NpcGender, age: number, job: NpcJob): NpcCitizen {
   const a = Math.floor(hash2(seed, 3, 11) * 100000);
   return {
@@ -48,7 +57,9 @@ export class NpcManager {
       const x = cx + Math.cos(angle) * (26 + (i % 2) * 10);
       const y = cy + Math.sin(angle) * (20 + (i % 2) * 8);
       const gender: NpcGender = i % 2 === 0 ? 'male' : 'female';
-      citizens.push(makeCitizen(`npc-${i + 1}`, seed + i * 173, x, y, gender, 22 + (i * 7) % 18, jobs[i]));
+      const citizen = makeCitizen(`npc-${i + 1}`, seed + i * 173, x, y, gender, 22 + (i * 7) % 18, jobs[i]);
+      citizen.name = uniqueName(gender, seed + i * 173, citizens);
+      citizens.push(citizen);
     }
     this.state = {
       citizens, houses: [], settlements: [{
@@ -184,10 +195,12 @@ export class NpcManager {
 
   private tryMarriage(npc: NpcCitizen, day: number): void {
     if (npc.age < 18 || npc.spouseId) return;
-    const match = this.state.citizens.find(other => other.alive && other.id !== npc.id && other.age >= 18 && other.gender !== npc.gender && !other.spouseId && Math.abs(other.age - npc.age) < 22);
+    const match = this.state.citizens.find(other => other.alive && other.id !== npc.id && other.age >= 18 && other.gender !== npc.gender && !other.spouseId && Math.abs(other.age - npc.age) < 22 && !this.areRelated(npc, other));
     if (!match) return;
     npc.spouseId = match.id; match.spouseId = npc.id;
-    const house = this.state.houses.find(h => h.id === npc.homeId) ?? this.state.houses.find(h => h.id === match.homeId) ?? this.assignHome(npc);
+    const settlement = this.state.settlements[0];
+    const familyIndex = this.state.houses.length;
+    const house = this.createHouse(settlement.centerX + ((familyIndex % 5) - 2) * 34, settlement.centerY + 58 + Math.floor(familyIndex / 5) * 34);
     npc.homeId = house.id; match.homeId = house.id;
     if (!house.ownerIds.includes(npc.id)) house.ownerIds.push(npc.id);
     if (!house.ownerIds.includes(match.id)) house.ownerIds.push(match.id);
@@ -200,7 +213,8 @@ export class NpcManager {
     if (!father) return;
     const id = `npc-${this.state.nextId++}`;
     const gender: NpcGender = hash2(this.seed, day + this.state.nextId, 91) > .5 ? 'male' : 'female';
-    const baby = makeCitizen(id, this.seed + day * 13 + this.state.nextId, mother.x, mother.y, gender, 0, 'farmer');
+    const baby = makeCitizen(id, this.seed + day * 13 + this.state.nextId, mother.x, mother.y, gender, 0, mother.job);
+    baby.name = uniqueName(gender, this.seed + day * 13 + this.state.nextId, this.state.citizens);
     baby.parentIds = [mother.id, father.id]; baby.homeId = mother.homeId;
     baby.action = 'idle'; baby.targetX = mother.x; baby.targetY = mother.y;
     mother.childIds.push(id); father.childIds.push(id); mother.lastBirthDay = day;
@@ -217,10 +231,16 @@ export class NpcManager {
     return house;
   }
 
+  private areRelated(a: NpcCitizen, b: NpcCitizen): boolean {
+    return a.parentIds.includes(b.id) || b.parentIds.includes(a.id) || a.parentIds.some(id => b.parentIds.includes(id));
+  }
+
   private growSettlement(): void {
     const settlement = this.state.settlements[0];
     const adults = this.state.citizens.filter(n => n.alive && n.age >= 18);
-    const homesNeeded = Math.ceil(adults.length / 2);
+    const housed = new Set(adults.map(n => n.homeId).filter((id): id is string => id !== null));
+    const unhoused = adults.filter(n => !n.homeId).length;
+    const homesNeeded = housed.size + Math.ceil(unhoused / 2);
     while (settlement.houseIds.length < homesNeeded) {
       const i = settlement.houseIds.length;
       this.createHouse(settlement.centerX + ((i % 4) - 1.5) * 38, settlement.centerY + 54 + Math.floor(i / 4) * 32);
