@@ -61,7 +61,12 @@ export function npcHouseCabinVariant(house: NpcHouse): number {
 export function drawNpcHouse(ctx: CanvasRenderingContext2D, house: NpcHouse): void {
   const x = Math.round(house.x), y = Math.round(house.y);
   ctx.save();
-  ctx.translate(x - 28, y - 46);
+  ctx.translate(x, y);
+  const rotation = house.doorSide === 'north' ? Math.PI
+    : house.doorSide === 'east' ? -Math.PI / 2
+    : house.doorSide === 'west' ? Math.PI / 2 : 0;
+  ctx.rotate(rotation);
+  ctx.translate(-28, -46);
   paintCabin(ctx, npcHouseCabinVariant(house), 'summer');
   ctx.restore();
 
