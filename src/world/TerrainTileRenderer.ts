@@ -1,13 +1,21 @@
 import type { Biome, Season } from '../../pixel-trees/src/index.js';
 import { CONFIG } from '../game/GameConfig';
+import { getPalette, type GroundPalette, type RGB } from './GroundPalette';
 import { Terrain } from './Terrain';
 import type { TileMap } from './TileMap';
 import { hash2, isMountainTerrain } from './WorldGenerator';
 
 const T = CONFIG.tileSize;
+/** A tile plus a one-pixel apron, so edge shading can look across tile borders. */
+const GRID = T + 2;
+/** How many pixels deep neighbouring forest biomes dither into each other. */
+const BLEND_DEPTH = 3;
+const CACHE_LIMIT = 1536;
 
-type RGB = readonly [number, number, number];
 type Surface = HTMLCanvasElement | OffscreenCanvas;
+/** Biomes of the west, east, north and south neighbours when they differ from this tile (else null). */
+type BlendSides = readonly [Biome | null, Biome | null, Biome | null, Biome | null];
+export type BiomeAt = (tx: number, ty: number) => Biome;
 
 function defaultSurface(width: number, height: number): Surface {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
@@ -31,183 +39,6 @@ function smoothNoise(x: number, y: number, seed: number): number {
   return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
 }
 
-interface GroundPalette {
-  turfLit: RGB;
-  turfBase: RGB;
-  turfMid: RGB;
-  turfShadow: RGB;
-  turfRim: RGB;
-  soilLit: RGB;
-  soilBase: RGB;
-  soilMid: RGB;
-  soilDark: RGB;
-  pebbleLit: RGB;
-  pebbleDark: RGB;
-  accentA: RGB;
-  accentB: RGB;
-}
-
-function getPalette(terrain: Terrain, season: Season, biome: Biome): GroundPalette {
-  const isForest = terrain === Terrain.Forest;
-
-  if (season === 'winter') {
-    if (isForest) {
-      return {
-        turfLit: [194, 210, 218],
-        turfBase: [160, 179, 190],
-        turfMid: [132, 152, 166],
-        turfShadow: [102, 122, 138],
-        turfRim: [78, 94, 108],
-        soilLit: [128, 114, 104],
-        soilBase: [101, 88, 79],
-        soilMid: [79, 68, 61],
-        soilDark: [56, 48, 43],
-        pebbleLit: [176, 184, 190],
-        pebbleDark: [108, 116, 124],
-        accentA: [232, 240, 246],
-        accentB: [136, 156, 172],
-      };
-    }
-    return {
-      turfLit: [224, 234, 240],
-      turfBase: [198, 213, 222],
-      turfMid: [168, 188, 200],
-      turfShadow: [136, 158, 173],
-      turfRim: [98, 118, 134],
-      soilLit: [138, 122, 110],
-      soilBase: [110, 95, 84],
-      soilMid: [86, 73, 64],
-      soilDark: [62, 52, 46],
-      pebbleLit: [182, 188, 194],
-      pebbleDark: [114, 122, 130],
-      accentA: [244, 248, 252],
-      accentB: [152, 172, 186],
-    };
-  }
-
-  if (season === 'autumn') {
-    if (isForest) {
-      return {
-        turfLit: [114, 134, 62],
-        turfBase: [86, 108, 48],
-        turfMid: [68, 88, 38],
-        turfShadow: [50, 68, 28],
-        turfRim: [38, 50, 21],
-        soilLit: [148, 102, 62],
-        soilBase: [116, 77, 46],
-        soilMid: [89, 57, 34],
-        soilDark: [61, 38, 23],
-        pebbleLit: [168, 152, 134],
-        pebbleDark: [108, 94, 80],
-        accentA: [216, 122, 46],
-        accentB: [232, 176, 62],
-      };
-    }
-    return {
-      turfLit: [142, 168, 78],
-      turfBase: [110, 142, 64],
-      turfMid: [88, 118, 50],
-      turfShadow: [68, 94, 38],
-      turfRim: [48, 68, 28],
-      soilLit: [164, 116, 74],
-      soilBase: [132, 90, 56],
-      soilMid: [104, 69, 42],
-      soilDark: [72, 47, 29],
-      pebbleLit: [176, 164, 146],
-      pebbleDark: [116, 104, 90],
-      accentA: [222, 142, 54],
-      accentB: [236, 192, 82],
-    };
-  }
-
-  // Spring & Summer lush natural soil and turf palettes
-  if (isForest) {
-    if (biome === 'conifer') {
-      return {
-        turfLit: [78, 134, 58],
-        turfBase: [58, 110, 46],
-        turfMid: [44, 88, 36],
-        turfShadow: [32, 68, 27],
-        turfRim: [24, 48, 20],
-        soilLit: [132, 90, 56],
-        soilBase: [104, 68, 41],
-        soilMid: [80, 51, 30],
-        soilDark: [56, 35, 21],
-        pebbleLit: [158, 146, 132],
-        pebbleDark: [102, 92, 82],
-        accentA: [148, 102, 58],
-        accentB: [96, 124, 54],
-      };
-    }
-    if (biome === 'autumnwood') {
-      return {
-        turfLit: [108, 138, 60],
-        turfBase: [82, 112, 46],
-        turfMid: [64, 90, 36],
-        turfShadow: [46, 68, 26],
-        turfRim: [34, 50, 20],
-        soilLit: [146, 99, 60],
-        soilBase: [114, 74, 44],
-        soilMid: [88, 55, 32],
-        soilDark: [60, 37, 22],
-        pebbleLit: [164, 152, 134],
-        pebbleDark: [106, 94, 82],
-        accentA: [212, 116, 42],
-        accentB: [232, 174, 58],
-      };
-    }
-    if (biome === 'riverside' || biome === 'tropical') {
-      return {
-        turfLit: [84, 154, 68],
-        turfBase: [60, 126, 52],
-        turfMid: [45, 102, 41],
-        turfShadow: [33, 78, 31],
-        turfRim: [23, 56, 22],
-        soilLit: [118, 86, 58],
-        soilBase: [90, 64, 43],
-        soilMid: [68, 48, 32],
-        soilDark: [46, 32, 22],
-        pebbleLit: [146, 144, 132],
-        pebbleDark: [94, 92, 82],
-        accentA: [72, 168, 76],
-        accentB: [134, 188, 82],
-      };
-    }
-    return {
-      turfLit: [92, 148, 62],
-      turfBase: [66, 122, 50],
-      turfMid: [50, 98, 40],
-      turfShadow: [36, 76, 30],
-      turfRim: [26, 54, 22],
-      soilLit: [138, 96, 60],
-      soilBase: [108, 73, 44],
-      soilMid: [84, 55, 33],
-      soilDark: [58, 37, 22],
-      pebbleLit: [162, 150, 136],
-      pebbleDark: [106, 96, 86],
-      accentA: biome === 'blossom' && season === 'spring' ? [242, 182, 200] : [132, 178, 74],
-      accentB: biome === 'blossom' && season === 'spring' ? [224, 142, 168] : [172, 126, 76],
-    };
-  }
-
-  // Meadow grass & warm earthy soil
-  return {
-    turfLit: season === 'spring' ? [126, 198, 84] : [118, 188, 78],
-    turfBase: [92, 163, 66],
-    turfMid: [76, 142, 54],
-    turfShadow: [60, 118, 44],
-    turfRim: [42, 88, 32],
-    soilLit: [172, 126, 82],
-    soilBase: [140, 99, 63],
-    soilMid: [112, 77, 48],
-    soilDark: [78, 52, 32],
-    pebbleLit: [184, 172, 154],
-    pebbleDark: [122, 110, 96],
-    accentA: season === 'spring' ? [246, 232, 126] : [240, 240, 222],
-    accentB: season === 'spring' ? [146, 198, 246] : [234, 202, 92],
-  };
-}
-
 function writePx(data: Uint8ClampedArray, x: number, y: number, c: RGB): void {
   const o = (y * T + x) * 4;
   data[o] = c[0];
@@ -221,21 +52,64 @@ function sameColor(data: Uint8ClampedArray, x: number, y: number, c: RGB): boole
   return data[o] === c[0] && data[o + 1] === c[1] && data[o + 2] === c[2];
 }
 
+/**
+ * Paints ground tiles. Every pixel decision is driven by WORLD pixel coordinates (never by the
+ * position inside the tile), so neighbouring tiles continue each other's texture without seams or
+ * repeated stamps, and edge shading reads a one-pixel apron from the neighbouring tiles.
+ */
 export class TerrainTileRenderer {
   private readonly cache = new Map<string, Surface>();
+  /** Soil-corner flags are pure per (map, seed, corner), and every tile reads 16 of them. */
+  private readonly cornerCache = new WeakMap<TileMap, Map<number, boolean>>();
   private readonly createSurface: (w: number, h: number) => Surface;
 
   constructor(createSurface: (w: number, h: number) => Surface = defaultSurface) {
     this.createSurface = createSurface;
   }
 
-  /** Smooth multi-tile field deciding where exposed soil patches appear at tile corner (cx, cy). */
+  private recall(key: string): Surface | undefined {
+    const hit = this.cache.get(key);
+    if (hit) {
+      this.cache.delete(key);
+      this.cache.set(key, hit);
+    }
+    return hit;
+  }
+
+  private remember(key: string, data: Uint8ClampedArray): Surface {
+    const surface = this.createSurface(T, T);
+    const sctx = surface.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    if (sctx && typeof sctx.createImageData === 'function') {
+      const img = sctx.createImageData(T, T);
+      img.data.set(data);
+      sctx.putImageData(img, 0, 0);
+    }
+    if (this.cache.size >= CACHE_LIMIT) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest !== undefined) this.cache.delete(oldest);
+    }
+    this.cache.set(key, surface);
+    return surface;
+  }
+
   private soilCorner(map: TileMap, cx: number, cy: number, seed: number): boolean {
-    const t0 = map.get(cx - 1, cy - 1);
-    const t1 = map.get(cx, cy - 1);
-    const t2 = map.get(cx - 1, cy);
-    const t3 = map.get(cx, cy);
-    const tiles = [t0, t1, t2, t3];
+    let perMap = this.cornerCache.get(map);
+    if (!perMap) {
+      perMap = new Map();
+      this.cornerCache.set(map, perMap);
+    }
+    const key = (cx + 524288) * 1048576 + (cy + 524288) + seed * 1099511627776;
+    const hit = perMap.get(key);
+    if (hit !== undefined) return hit;
+    if (perMap.size > 200_000) perMap.clear();
+    const value = this.computeSoilCorner(map, cx, cy, seed);
+    perMap.set(key, value);
+    return value;
+  }
+
+  /** Smooth multi-tile field deciding where exposed soil patches appear at tile corner (cx, cy). */
+  private computeSoilCorner(map: TileMap, cx: number, cy: number, seed: number): boolean {
+    const tiles = [map.get(cx - 1, cy - 1), map.get(cx, cy - 1), map.get(cx - 1, cy), map.get(cx, cy)];
 
     if (tiles.some((t) => t === Terrain.Water || t === Terrain.DeepWater)) return false;
 
@@ -253,226 +127,254 @@ export class TerrainTileRenderer {
     return field > 0.61;
   }
 
-  private getSoilTileSprite(
-    terrain: Terrain,
-    season: Season,
-    biome: Biome,
-    soilMask: number,
-    variant: number,
-  ): Surface {
-    const key = `${terrain}|${season}|${terrain === Terrain.Forest ? biome : 'base'}|${soilMask}|${variant}`;
-    const cached = this.cache.get(key);
-    if (cached) {
-      this.cache.delete(key);
-      this.cache.set(key, cached);
-      return cached;
-    }
-
-    const p = getPalette(terrain, season, biome);
-    const data = new Uint8ClampedArray(T * T * 4);
-    const nw = soilMask & 1 ? 1 : 0;
-    const ne = soilMask & 2 ? 1 : 0;
-    const sw = soilMask & 4 ? 1 : 0;
-    const se = soilMask & 8 ? 1 : 0;
-
-    const isSoil = new Uint8Array(T * T);
-    const seedSalt = variant * 131 + soilMask * 19 + (terrain === Terrain.Forest ? 500 : 100);
-
-    // 1. Determine crisp pixel-level turf vs exposed soil mask using bilinear corner blend + organic dither
-    for (let y = 0; y < T; y++) {
-      const fy = (y + 0.5) / T;
-      for (let x = 0; x < T; x++) {
-        const fx = (x + 0.5) / T;
-        const cornerVal =
-          nw * (1 - fx) * (1 - fy) +
-          ne * fx * (1 - fy) +
-          sw * (1 - fx) * fy +
-          se * fx * fy;
-        const jitter = (hash2(x, y, seedSalt) - 0.5) * 0.24;
-        const bayer = (((x + y * 2) & 3) - 1.5) * 0.04;
-        const idx = y * T + x;
-        if (soilMask === 15) {
-          isSoil[idx] = 1;
-        } else if (soilMask === 0) {
-          isSoil[idx] = 0;
-        } else {
-          isSoil[idx] = cornerVal + jitter + bayer > 0.46 ? 1 : 0;
-        }
-      }
-    }
-
-    // 2. Paint textured soil clods & multi-tone grassy turf
-    for (let y = 0; y < T; y++) {
-      for (let x = 0; x < T; x++) {
-        const idx = y * T + x;
-        const r = hash2(x, y, seedSalt + 17);
-        const clod = hash2(Math.floor(x / 2), Math.floor(y / 2), seedSalt + 53);
-
-        if (isSoil[idx]) {
-          // Multi-tone loamy soil with structured clods & recessed crevices
-          if (clod > 0.72 && r > 0.45) {
-            writePx(data, x, y, p.soilLit);
-          } else if (clod < 0.24 || r < 0.14) {
-            writePx(data, x, y, p.soilDark);
-          } else if (r < 0.48) {
-            writePx(data, x, y, p.soilMid);
-          } else {
-            writePx(data, x, y, p.soilBase);
-          }
-        } else {
-          // Layered pixel turf with natural clumping
-          if (clod > 0.74 && r > 0.52) {
-            writePx(data, x, y, p.turfLit);
-          } else if (clod < 0.25 && r < 0.42) {
-            writePx(data, x, y, p.turfShadow);
-          } else if (r < 0.38) {
-            writePx(data, x, y, p.turfMid);
-          } else {
-            writePx(data, x, y, p.turfBase);
-          }
-        }
-      }
-    }
-
-    // 3. Crisp pixel-art borders where turf meets exposed soil (grass lip shadow + sunlit soil rim)
-    for (let y = 0; y < T; y++) {
-      for (let x = 0; x < T; x++) {
-        const idx = y * T + x;
-        if (!isSoil[idx]) {
-          // Turf pixel right above or left of soil casts a dark grass-root lip
-          const belowSoil = y < T - 1 && isSoil[(y + 1) * T + x];
-          const rightSoil = x < T - 1 && isSoil[y * T + x + 1];
-          if (belowSoil) writePx(data, x, y, p.turfRim);
-          else if (rightSoil && hash2(x, y, seedSalt + 71) > 0.35) writePx(data, x, y, p.turfShadow);
-        } else {
-          // Soil directly beneath turf gets recessed shadow; soil above turf gets warm rim
-          const aboveTurf = y > 0 && !isSoil[(y - 1) * T + x];
-          const leftTurf = x > 0 && !isSoil[y * T + x - 1];
-          const belowTurf = y < T - 1 && !isSoil[(y + 1) * T + x];
-          if (aboveTurf) writePx(data, x, y, p.soilDark);
-          else if (leftTurf) writePx(data, x, y, p.soilMid);
-          else if (belowTurf && hash2(x, y, seedSalt + 89) > 0.3) writePx(data, x, y, p.soilLit);
-        }
-      }
-    }
-
-    // 4. Add tiny shaded pebbles, root twigs, leaf litter, and grass tufts
-    const pebbleCount = soilMask > 0 ? 2 : 1;
-    for (let i = 0; i < pebbleCount; i++) {
-      const px = 1 + Math.floor(hash2(variant, i, 901 + soilMask) * (T - 4));
-      const py = 1 + Math.floor(hash2(variant, i, 902 + soilMask) * (T - 3));
-      if (isSoil[py * T + px] && isSoil[py * T + px + 1]) {
-        writePx(data, px, py, p.pebbleLit);
-        writePx(data, px + 1, py, p.pebbleDark);
-        if (py + 1 < T && isSoil[(py + 1) * T + px]) writePx(data, px, py + 1, p.soilDark);
-      }
-    }
-
-    // Grass tuft blades & forest litter / meadow clover accents
-    const accentCount = terrain === Terrain.Forest ? 4 : 3;
-    for (let i = 0; i < accentCount; i++) {
-      const ax = 1 + Math.floor(hash2(variant, i, 941 + soilMask) * (T - 3));
-      const ay = 1 + Math.floor(hash2(variant, i, 942 + soilMask) * (T - 3));
-      const idx = ay * T + ax;
-      if (isSoil[idx]) {
-        // Pine needles, fallen leaves, or tiny twig specks in soil
-        if (terrain === Terrain.Forest || season === 'autumn' || season === 'winter') {
-          writePx(data, ax, ay, i % 2 === 0 ? p.accentA : p.accentB);
-          if (terrain === Terrain.Forest && ax + 1 < T && hash2(ax, ay, 77) > 0.5) {
-            writePx(data, ax + 1, ay, p.soilDark);
-          }
-        }
-      } else if (!sameColor(data, ax, ay, p.turfRim)) {
-        // Vertical 2px grass blade or wildflower speck
-        writePx(data, ax, ay, i === 0 && hash2(variant, soilMask, 333) > 0.45 ? p.accentA : p.turfLit);
-        if (ay + 1 < T && !isSoil[(ay + 1) * T + ax]) {
-          writePx(data, ax, ay + 1, p.turfShadow);
-        }
-      }
-    }
-
-    const surface = this.createSurface(T, T);
-    const sctx = surface.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-    if (sctx && typeof sctx.createImageData === 'function') {
-      const img = sctx.createImageData(T, T);
-      img.data.set(data);
-      sctx.putImageData(img, 0, 0);
-    }
-    if (this.cache.size >= 512) {
-      const oldest = this.cache.keys().next().value;
-      if (oldest !== undefined) this.cache.delete(oldest);
-    }
-    this.cache.set(key, surface);
-    return surface;
+  /** Neighbouring forest tiles of a different biome, whose ground colours should dither into this tile. */
+  private blendSides(map: TileMap, terrain: Terrain, x: number, y: number, biome: Biome, biomeAt?: BiomeAt): BlendSides {
+    if (!biomeAt || terrain !== Terrain.Forest) return [null, null, null, null];
+    const side = (nx: number, ny: number): Biome | null => {
+      if (map.get(nx, ny) !== Terrain.Forest) return null;
+      const other = biomeAt(nx, ny);
+      return other === biome ? null : other;
+    };
+    return [side(x - 1, y), side(x + 1, y), side(x, y - 1), side(x, y + 1)];
   }
 
-  private getSandTileSprite(season: Season, wetMask: number, variant: number): Surface {
-    const key = `sand|${season}|${wetMask}|${variant}`;
-    const cached = this.cache.get(key);
-    if (cached) {
-      this.cache.delete(key);
-      this.cache.set(key, cached);
-      return cached;
+  private buildGround(
+    map: TileMap,
+    terrain: Terrain,
+    x: number,
+    y: number,
+    seed: number,
+    season: Season,
+    biome: Biome,
+    sides: BlendSides,
+  ): Uint8ClampedArray {
+    const data = new Uint8ClampedArray(T * T * 4);
+    const isForest = terrain === Terrain.Forest;
+    const own = getPalette(terrain, season, biome);
+    const palettes = new Map<Biome, GroundPalette>([[biome, own]]);
+    const paletteOf = (b: Biome): GroundPalette => {
+      let p = palettes.get(b);
+      if (!p) {
+        p = getPalette(terrain, season, b);
+        palettes.set(b, p);
+      }
+      return p;
+    };
+
+    // 1. Soil corners of the 3x3 tile neighbourhood (4x4 corners), shared with every neighbour.
+    const corners = new Uint8Array(16);
+    for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < 4; i++) corners[j * 4 + i] = this.soilCorner(map, x - 1 + i, y - 1 + j, seed) ? 1 : 0;
     }
 
+    // 2. Turf-versus-soil mask including the one-pixel apron around the tile.
+    const soil = new Uint8Array(GRID * GRID);
+    const baseX = x * T;
+    const baseY = y * T;
+    for (let gy = 0; gy < GRID; gy++) {
+      const ly = gy - 1;
+      const toy = ly < 0 ? -1 : ly >= T ? 1 : 0;
+      const tly = ly - toy * T;
+      const fy = (tly + 0.5) / T;
+      for (let gx = 0; gx < GRID; gx++) {
+        const lx = gx - 1;
+        const tox = lx < 0 ? -1 : lx >= T ? 1 : 0;
+        const tlx = lx - tox * T;
+        const fx = (tlx + 0.5) / T;
+        const i = tox + 1;
+        const j = toy + 1;
+        const nw = corners[j * 4 + i];
+        const ne = corners[j * 4 + i + 1];
+        const sw = corners[(j + 1) * 4 + i];
+        const se = corners[(j + 1) * 4 + i + 1];
+        const sum = nw + ne + sw + se;
+        let v = 0;
+        if (sum === 4) {
+          v = 1;
+        } else if (sum > 0) {
+          const wx = baseX + lx;
+          const wy = baseY + ly;
+          const cornerVal = nw * (1 - fx) * (1 - fy) + ne * fx * (1 - fy) + sw * (1 - fx) * fy + se * fx * fy;
+          const jitter = (hash2(wx, wy, seed + 4001) - 0.5) * 0.24;
+          const bayer = (((wx + wy * 2) & 3) - 1.5) * 0.04;
+          v = cornerVal + jitter + bayer > 0.46 ? 1 : 0;
+        }
+        soil[gy * GRID + gx] = v;
+      }
+    }
+    const soilAt = (lx: number, ly: number): boolean => soil[(ly + 1) * GRID + lx + 1] === 1;
+
+    // Per 4x4-pixel block patchiness value, sampled from world space so it continues across tiles.
+    const biasGrid = new Float32Array(16);
+    for (let by = 0; by < 4; by++) {
+      for (let bx = 0; bx < 4; bx++) {
+        biasGrid[by * 4 + bx] = (smoothNoise((baseX + bx * 4 + 2) / 24, (baseY + by * 4 + 2) / 24, seed + 907) - 0.5) * 0.16;
+      }
+    }
+
+    // 3. Paint soil clods and layered turf; forest biomes dither into their neighbours near tile edges.
+    const pals: GroundPalette[] = new Array(T * T);
+    for (let ly = 0; ly < T; ly++) {
+      for (let lx = 0; lx < T; lx++) {
+        const wx = baseX + lx;
+        const wy = baseY + ly;
+        let p = own;
+        const dx = Math.min(lx, T - 1 - lx);
+        const dy = Math.min(ly, T - 1 - ly);
+        if (dx < BLEND_DEPTH) {
+          const nb = lx < T / 2 ? sides[0] : sides[1];
+          if (nb && hash2(wx, wy, seed + 77) < (BLEND_DEPTH - dx) * 0.17) p = paletteOf(nb);
+        }
+        if (p === own && dy < BLEND_DEPTH) {
+          const nb = ly < T / 2 ? sides[2] : sides[3];
+          if (nb && hash2(wx, wy, seed + 79) < (BLEND_DEPTH - dy) * 0.17) p = paletteOf(nb);
+        }
+        pals[ly * T + lx] = p;
+
+        const r = hash2(wx, wy, seed + 17);
+        const clod = hash2(wx >> 1, wy >> 1, seed + 53);
+        // Slow, world-wide patchiness so large meadows never look uniformly stamped.
+        const bias = biasGrid[(ly >> 2) * 4 + (lx >> 2)];
+
+        if (soilAt(lx, ly)) {
+          if (clod > 0.72 && r > 0.45) writePx(data, lx, ly, p.soilLit);
+          else if (clod < 0.24 || r < 0.14) writePx(data, lx, ly, p.soilDark);
+          else if (r < 0.48) writePx(data, lx, ly, p.soilMid);
+          else writePx(data, lx, ly, p.soilBase);
+        } else if (clod > 0.74 - bias && r > 0.52) {
+          writePx(data, lx, ly, p.turfLit);
+        } else if (clod < 0.25 && r < 0.42) {
+          writePx(data, lx, ly, p.turfShadow);
+        } else if (r < 0.38 - bias) {
+          writePx(data, lx, ly, p.turfMid);
+        } else {
+          writePx(data, lx, ly, p.turfBase);
+        }
+      }
+    }
+
+    // 4. Crisp borders where turf meets soil. Neighbours come from the apron, so lines cross tile edges.
+    for (let ly = 0; ly < T; ly++) {
+      for (let lx = 0; lx < T; lx++) {
+        const p = pals[ly * T + lx];
+        const wx = baseX + lx;
+        const wy = baseY + ly;
+        if (!soilAt(lx, ly)) {
+          if (soilAt(lx, ly + 1)) writePx(data, lx, ly, p.turfRim);
+          else if (soilAt(lx + 1, ly) && hash2(wx, wy, seed + 71) > 0.35) writePx(data, lx, ly, p.turfShadow);
+        } else if (!soilAt(lx, ly - 1)) {
+          writePx(data, lx, ly, p.soilDark);
+        } else if (!soilAt(lx - 1, ly)) {
+          writePx(data, lx, ly, p.soilMid);
+        } else if (!soilAt(lx, ly + 1) && hash2(wx, wy, seed + 89) > 0.3) {
+          writePx(data, lx, ly, p.soilLit);
+        }
+      }
+    }
+
+    // 5. Sparse pebbles, litter and grass tufts: at most one per 4x4 world cell, so they never clump.
+    const accentChance = isForest ? 0.25 : 0.19;
+    const cellX = baseX >> 2;
+    const cellY = baseY >> 2;
+    for (let cy = 0; cy < 4; cy++) {
+      for (let cx = 0; cx < 4; cx++) {
+        const wcx = cellX + cx;
+        const wcy = cellY + cy;
+
+        const pv = hash2(wcx, wcy, seed + 901);
+        if (pv < 0.13) {
+          const pos = Math.floor((pv / 0.13) * 16);
+          const lx = cx * 4 + (pos & 3);
+          const ly = cy * 4 + (pos >> 2);
+          if (lx + 1 < T && soilAt(lx, ly) && soilAt(lx + 1, ly)) {
+            const p = pals[ly * T + lx];
+            writePx(data, lx, ly, p.pebbleLit);
+            writePx(data, lx + 1, ly, p.pebbleDark);
+            if (ly + 1 < T && soilAt(lx, ly + 1)) writePx(data, lx, ly + 1, p.soilDark);
+            continue;
+          }
+        }
+
+        const av = hash2(wcx, wcy, seed + 941);
+        if (av >= accentChance) continue;
+        const pos = Math.floor((av / accentChance) * 16);
+        const lx = cx * 4 + (pos & 3);
+        const ly = cy * 4 + (pos >> 2);
+        const p = pals[ly * T + lx];
+        const pick = hash2(wcx, wcy, seed + 943);
+        if (soilAt(lx, ly)) {
+          // Pine needles, fallen leaves or tiny twig specks in the soil.
+          if (isForest || season === 'autumn' || season === 'winter') {
+            writePx(data, lx, ly, pick < 0.5 ? p.accentA : p.accentB);
+            if (isForest && lx + 1 < T && soilAt(lx + 1, ly) && pick > 0.75) writePx(data, lx + 1, ly, p.soilDark);
+          }
+        } else if (!sameColor(data, lx, ly, p.turfRim)) {
+          // Vertical two-pixel grass blade or wildflower speck.
+          writePx(data, lx, ly, pick > 0.78 ? p.accentA : p.turfLit);
+          if (ly + 1 < T && !soilAt(lx, ly + 1)) writePx(data, lx, ly + 1, p.turfShadow);
+        }
+      }
+    }
+
+    return data;
+  }
+
+  private buildSand(x: number, y: number, seed: number, season: Season, wetMask: number): Uint8ClampedArray {
     const data = new Uint8ClampedArray(T * T * 4);
-    const sandLit: RGB = season === 'winter' ? [214, 206, 178] : [234, 214, 152];
-    const sandBase: RGB = season === 'winter' ? [190, 182, 154] : [218, 196, 129];
-    const sandMid: RGB = season === 'winter' ? [168, 158, 130] : [196, 172, 108];
-    const sandDark: RGB = season === 'winter' ? [148, 138, 114] : [174, 150, 90];
-    const wetSand: RGB = season === 'winter' ? [136, 128, 108] : [156, 132, 82];
-    const wetDark: RGB = season === 'winter' ? [110, 104, 88] : [126, 104, 64];
+    const winter = season === 'winter';
+    const sandLit: RGB = winter ? [214, 206, 178] : [234, 214, 152];
+    const sandBase: RGB = winter ? [190, 182, 154] : [218, 196, 129];
+    const sandMid: RGB = winter ? [168, 158, 130] : [196, 172, 108];
+    const sandDark: RGB = winter ? [148, 138, 114] : [174, 150, 90];
+    const wetSand: RGB = winter ? [136, 128, 108] : [156, 132, 82];
+    const wetDark: RGB = winter ? [110, 104, 88] : [126, 104, 64];
+    const shell: RGB = [242, 236, 224];
 
     const wetN = (wetMask & 1) !== 0;
     const wetS = (wetMask & 2) !== 0;
     const wetW = (wetMask & 4) !== 0;
     const wetE = (wetMask & 8) !== 0;
+    const wetNW = (wetMask & 16) !== 0;
+    const wetNE = (wetMask & 32) !== 0;
+    const wetSW = (wetMask & 64) !== 0;
+    const wetSE = (wetMask & 128) !== 0;
+    const baseX = x * T;
+    const baseY = y * T;
 
-    for (let y = 0; y < T; y++) {
-      for (let x = 0; x < T; x++) {
-        const r = hash2(x, y, variant * 97 + 401);
-        const ripple = ((x + Math.floor(y * 1.5) + variant * 3) % 7) === 0;
-        const distWet = Math.min(
-          wetN ? y : 99,
-          wetS ? T - 1 - y : 99,
-          wetW ? x : 99,
-          wetE ? T - 1 - x : 99,
+    for (let ly = 0; ly < T; ly++) {
+      for (let lx = 0; lx < T; lx++) {
+        const wx = baseX + lx;
+        const wy = baseY + ly;
+        const r = hash2(wx, wy, seed + 401);
+        const ripple = ((((wx + Math.floor(wy * 1.5)) % 7) + 7) % 7) === 0;
+        let distWet = Math.min(
+          wetN ? ly : 99,
+          wetS ? T - 1 - ly : 99,
+          wetW ? lx : 99,
+          wetE ? T - 1 - lx : 99,
         );
+        // Water touching only at a diagonal rounds the shoreline off at that corner.
+        if (wetNW) distWet = Math.min(distWet, Math.hypot(lx, ly));
+        if (wetNE) distWet = Math.min(distWet, Math.hypot(T - 1 - lx, ly));
+        if (wetSW) distWet = Math.min(distWet, Math.hypot(lx, T - 1 - ly));
+        if (wetSE) distWet = Math.min(distWet, Math.hypot(T - 1 - lx, T - 1 - ly));
+
         if (distWet < 2 || (distWet < 4 && r > 0.45)) {
-          writePx(data, x, y, distWet === 0 ? wetDark : wetSand);
+          writePx(data, lx, ly, distWet < 1 ? wetDark : wetSand);
+        } else if (hash2(wx, wy, seed + 612) > 0.9974) {
+          writePx(data, lx, ly, shell);
         } else if (ripple || r > 0.78) {
-          writePx(data, x, y, sandLit);
+          writePx(data, lx, ly, sandLit);
         } else if (r < 0.10) {
-          writePx(data, x, y, sandDark);
+          writePx(data, lx, ly, sandDark);
         } else if (r < 0.28) {
-          writePx(data, x, y, sandMid);
+          writePx(data, lx, ly, sandMid);
         } else {
-          writePx(data, x, y, sandBase);
+          writePx(data, lx, ly, sandBase);
         }
       }
     }
-
-    // Occasional tiny beach pebble or shell
-    if (hash2(variant, wetMask, 612) > 0.35) {
-      const px = 2 + Math.floor(hash2(variant, 1, 615) * (T - 5));
-      const py = 2 + Math.floor(hash2(variant, 2, 616) * (T - 4));
-      writePx(data, px, py, [242, 236, 224]);
-      writePx(data, px + 1, py, sandMid);
-    }
-
-    const surface = this.createSurface(T, T);
-    const sctx = surface.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-    if (sctx && typeof sctx.createImageData === 'function') {
-      const img = sctx.createImageData(T, T);
-      img.data.set(data);
-      sctx.putImageData(img, 0, 0);
-    }
-    if (this.cache.size >= 512) {
-      const oldest = this.cache.keys().next().value;
-      if (oldest !== undefined) this.cache.delete(oldest);
-    }
-    this.cache.set(key, surface);
-    return surface;
+    return data;
   }
 
   drawTile(
@@ -484,6 +386,7 @@ export class TerrainTileRenderer {
     time: number,
     season: Season,
     biome: Biome,
+    biomeAt?: BiomeAt,
   ): void {
     const t = map.get(x, y);
     const px = x * T;
@@ -518,25 +421,27 @@ export class TerrainTileRenderer {
         const nt = map.get(nx, ny);
         return nt === Terrain.Water || nt === Terrain.DeepWater;
       };
+      const n = isWater(x, y - 1);
+      const s = isWater(x, y + 1);
+      const w = isWater(x - 1, y);
+      const e = isWater(x + 1, y);
       const wetMask =
-        (isWater(x, y - 1) ? 1 : 0) |
-        (isWater(x, y + 1) ? 2 : 0) |
-        (isWater(x - 1, y) ? 4 : 0) |
-        (isWater(x + 1, y) ? 8 : 0);
-      const variant = Math.floor(hash2(x, y, seed + 313) * 4);
-      const sprite = this.getSandTileSprite(season, wetMask, variant);
-      ctx.drawImage(sprite, px, py);
+        (n ? 1 : 0) | (s ? 2 : 0) | (w ? 4 : 0) | (e ? 8 : 0) |
+        (!n && !w && isWater(x - 1, y - 1) ? 16 : 0) |
+        (!n && !e && isWater(x + 1, y - 1) ? 32 : 0) |
+        (!s && !w && isWater(x - 1, y + 1) ? 64 : 0) |
+        (!s && !e && isWater(x + 1, y + 1) ? 128 : 0);
+      const key = `s|${seed}|${season}|${x},${y}|${wetMask}`;
+      const sprite = this.recall(key) ?? this.remember(key, this.buildSand(x, y, seed, season, wetMask));
+      ctx.drawImage(sprite as CanvasImageSource, px, py);
       return;
     }
 
-    // Grass and Forest floor: seamless marching-squares exposed soil & biome humus
-    const nw = this.soilCorner(map, x, y, seed) ? 1 : 0;
-    const ne = this.soilCorner(map, x + 1, y, seed) ? 2 : 0;
-    const sw = this.soilCorner(map, x, y + 1, seed) ? 4 : 0;
-    const se = this.soilCorner(map, x + 1, y + 1, seed) ? 8 : 0;
-    const soilMask = nw | ne | sw | se;
-    const variant = Math.floor(hash2(x, y, seed + 211) * 4);
-    const sprite = this.getSoilTileSprite(t, season, biome, soilMask, variant);
-    ctx.drawImage(sprite, px, py);
+    // Grass and forest floor: seamless world-space exposed soil & biome humus
+    const sides = this.blendSides(map, t, x, y, biome, biomeAt);
+    const blendKey = sides.map((b) => b ?? '-').join('.');
+    const key = `g|${seed}|${t}|${season}|${t === Terrain.Forest ? biome : 'base'}|${x},${y}|${blendKey}`;
+    const sprite = this.recall(key) ?? this.remember(key, this.buildGround(map, t, x, y, seed, season, biome, sides));
+    ctx.drawImage(sprite as CanvasImageSource, px, py);
   }
 }
