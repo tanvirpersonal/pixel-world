@@ -2,7 +2,7 @@ import { CABIN_AX, CABIN_AY, CABIN_H, CABIN_VARIANTS, CABIN_W, paintCabin } from
 import { drawApron, SOIL, tuft, type GroundAt, type Season } from './Ground';
 import { hash, noise } from './Noise';
 
-export interface BuildingSite { readonly kind: 'cabin' | 'campfire'; readonly x: number; readonly y: number; }
+export interface BuildingSite { readonly kind: 'cabin' | 'campfire'; readonly x: number; readonly y: number; readonly rotation?: 0 | 1 | 2 | 3; }
 export interface BuildingView { x: number; y: number; width: number; height: number; }
 export interface RoadLookup { has(tileX: number, tileY: number): boolean; }
 
@@ -42,6 +42,10 @@ export class BuildingEngine {
     let end = 0;
     for (let i = 0; i <= 5 && !end; i++) if (roads.has(tx, ty + i)) end = (ty + i) * t + t / 2;
     if (!end) return;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(-(s.rotation ?? 0) * Math.PI / 2);
+    ctx.translate(-s.x, -s.y);
     for (let y = Math.round(s.y); y < end; y++) {
       const mid = s.x + (noise(y / 9, s.x / 9, 51) - 0.5) * 6;
       for (let x = Math.floor(mid - 6); x <= mid + 6; x++) {
@@ -55,6 +59,7 @@ export class BuildingEngine {
         tuft(ctx, x, y, this.groundAt(Math.floor(x / t), Math.floor(y / t)), season, hash(x, y, 63));
       }
     }
+    ctx.restore();
   }
 
   getDepthItems(ctx: CanvasRenderingContext2D, sites: readonly BuildingSite[], view: BuildingView, season: Season, time: number): { y: number; draw: () => void }[] {
@@ -79,7 +84,11 @@ export class BuildingEngine {
   private drawCabin(ctx: CanvasRenderingContext2D, s: BuildingSite, season: Season, time: number): void {
     const x = Math.round(s.x), y = Math.round(s.y);
     const left = x - CABIN_AX, top = y - CABIN_AY;
-    ctx.drawImage(this.sprite(cabinVariant(s.x, s.y), season), left, top);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-(s.rotation ?? 0) * Math.PI / 2);
+    ctx.drawImage(this.sprite(cabinVariant(s.x, s.y), season), -CABIN_AX, -CABIN_AY);
+    ctx.restore();
     for (let i = 0; i < 4; i++) {
       const p = (time * 0.35 + i / 4) % 1;
       const size = 2 + Math.floor(p * 4);
