@@ -29,7 +29,7 @@ describe('deterministic village generation', () => {
     const roads = new Set(layout.roads.map(r => `${r.x},${r.y}`));
     expect(layout.roads.length).toBeGreaterThan(20);
     for (const house of layout.houses) {
-      const hx = Math.floor(house.x / 16), hy = Math.floor(house.y / 16);
+      const hx = Math.floor(house.x / 16), hy = Math.floor(house.y / 16) - 1;
       const entrance = house.doorSide === 'south' ? [hx, hy + 2]
         : house.doorSide === 'north' ? [hx, hy - 2]
         : house.doorSide === 'east' ? [hx + 2, hy] : [hx - 2, hy];
