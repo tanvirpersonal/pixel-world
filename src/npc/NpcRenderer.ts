@@ -46,9 +46,15 @@ export function drawNpcHouse(ctx: CanvasRenderingContext2D, house: NpcHouse): vo
   const walls: Record<string, string> = { farmer: '#8a6746', woodcutter: '#75513b', hunter: '#65533b', builder: '#77736b', guard: '#6b6255', trader: '#986044' };
   pixel(ctx, walls[house.specialty ?? 'farmer'], x - 13, y - 4, 26, 15);
   pixel(ctx, roof[house.specialty ?? 'farmer'], x - 16, y - 12, 32, 10);
-  pixel(ctx, '#6d3d2b', x - 2, y + 2, 5, 9);
-  pixel(ctx, '#f0c77a', x - 10, y, 4, 4);
-  pixel(ctx, '#f0c77a', x + 6, y, 4, 4);
+  if (house.doorSide === 'north') {
+    pixel(ctx, '#6d3d2b', x - 2, y - 4, 5, 8);
+    pixel(ctx, '#f0c77a', x - 10, y, 4, 4);
+    pixel(ctx, '#f0c77a', x + 6, y, 4, 4);
+  } else {
+    pixel(ctx, '#6d3d2b', x - 2, y + 2, 5, 9);
+    pixel(ctx, '#f0c77a', x - 10, y, 4, 4);
+    pixel(ctx, '#f0c77a', x + 6, y, 4, 4);
+  }
   pixel(ctx, '#d8b27b', x - 17, y + 10, 34, 2);
   if (house.level === 2) pixel(ctx, '#d5a06b', x - 5, y - 17, 10, 5);
 }
