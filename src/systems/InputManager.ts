@@ -59,6 +59,16 @@ export class InputManager {
       harvest.addEventListener('pointerup', stop); harvest.addEventListener('pointercancel', stop); harvest.addEventListener('lostpointercapture', stop);
     }
 
+    const jump = doc.getElementById('jump-button');
+    if (jump) jump.addEventListener('pointerdown', (event) => {
+      event.preventDefault(); this.pressed.add('Space'); jump.classList.add('active');
+      jump.setPointerCapture(event.pointerId);
+    });
+    if (jump) {
+      const stop = () => jump.classList.remove('active');
+      jump.addEventListener('pointerup', stop); jump.addEventListener('pointercancel', stop); jump.addEventListener('lostpointercapture', stop);
+    }
+
     doc.getElementById('zoom-in')?.addEventListener('click', () => { this.wheel -= 1; });
     doc.getElementById('zoom-out')?.addEventListener('click', () => { this.wheel += 1; });
   }

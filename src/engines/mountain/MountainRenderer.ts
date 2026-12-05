@@ -2,7 +2,7 @@ import type { MountainEngine } from './MountainEngine';
 import { paintChunkPixels } from './MountainPainter';
 import { buildSprite, downsampleSprite } from './MountainSprites';
 import { createZoneModel, type ZoneModel } from './MountainZones';
-import type { MountainChunkData, ResourceType, VegetationInstance } from './MountainTypes';
+import type { MountainChunkData, MountainSeason, ResourceType, VegetationInstance } from './MountainTypes';
 
 export type MountainSurface = HTMLCanvasElement | OffscreenCanvas;
 export type SurfaceFactory = (width: number, height: number) => MountainSurface;
@@ -40,6 +40,7 @@ export interface MountainRendererOptions {
   /** Chunks around the view to prepare ahead of time. Default 1. */
   prefetchMargin?: number;
   now?: () => number;
+  season?: MountainSeason;
 }
 
 interface Entry {
@@ -88,6 +89,7 @@ export class MountainRenderer {
   private readonly factory: SurfaceFactory;
   private readonly margin: number;
   private readonly now: () => number;
+  private season: MountainSeason;
   private tick = 0;
 
   constructor(private readonly engine: MountainEngine, options: MountainRendererOptions = {}) {
@@ -95,6 +97,18 @@ export class MountainRenderer {
     this.factory = options.surfaceFactory ?? defaultSurfaceFactory;
     this.margin = options.prefetchMargin ?? 1;
     this.now = options.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+    this.season = options.season ?? 'summer';
+  }
+
+  getSeason(): MountainSeason {
+    return this.season;
+  }
+
+  /** Switch seasonal snowline and rock/foliage palettes; clears cached terrain chunks for progressive repaint. */
+  setSeason(season: MountainSeason): void {
+    if (this.season === season) return;
+    this.season = season;
+    this.entries.clear();
   }
 
   get readyChunkCount(): number {
@@ -171,8 +185,12 @@ export class MountainRenderer {
     const cfg = this.engine.config;
     const chunk = this.engine.getChunk(cx, cy);
     const net = this.engine.getStreamNetwork();
-    const pixels = paintChunkPixels(chunk, cfg, this.zones, (tx, ty) =>
-      tx < 0 || ty < 0 || tx >= cfg.widthTiles || ty >= cfg.heightTiles ? 0 : net.flowAt(tx, ty),
+    const pixels = paintChunkPixels(
+      chunk,
+      cfg,
+      this.zones,
+      (tx, ty) => (tx < 0 || ty < 0 || tx >= cfg.widthTiles || ty >= cfg.heightTiles ? 0 : net.flowAt(tx, ty)),
+      this.season,
     );
     const n = cfg.chunkTiles * cfg.render.pixelsPerTile;
     const surface = this.factory(n, n);
@@ -237,10 +255,11 @@ export class MountainRenderer {
     const cfg = this.engine.config;
     const ppt = cfg.render.pixelsPerTile;
     const variant = v.variant % 6;
-    const key = `${v.kind}|${v.size}|${variant}|${v.snowCovered ? 1 : 0}|${ppt}`;
+    const snowy = v.snowCovered || this.season === 'winter';
+    const key = `${v.kind}|${v.size}|${variant}|${snowy ? 1 : 0}|${ppt}|${this.season}`;
     let s = this.sprites.get(key);
     if (s) return s;
-    let px = buildSprite(v.kind, v.size, variant, v.snowCovered, cfg.render.treeShadows);
+    let px = buildSprite(v.kind, v.size, variant, snowy, cfg.render.treeShadows, this.season);
     px = downsampleSprite(px, Math.max(1, Math.round(8 / ppt)));
     const surface = this.factory(px.width, px.height);
     const ctx = surface.getContext('2d') as Ctx2D | null;

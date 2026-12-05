@@ -47,6 +47,7 @@ export type {
   MountainIntegrationApi,
   MountainLayout,
   MountainRange,
+  MountainSeason,
   MountainSummary,
   MountainTile,
   MountainType,

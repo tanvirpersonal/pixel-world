@@ -1,7 +1,20 @@
 import { CONFIG } from '../game/GameConfig';
 import type { Box } from '../systems/CollisionSystem';
 import type { TileMap } from '../world/TileMap';
-import { CLIMB_SPEED, newClimb, slips, startFall, stepFall, type Climb, type ClimbWorld } from './Climbing';
+import {
+  CLIMB_SPEED,
+  LOW_GRIP_THRESHOLD,
+  MAX_GRIP,
+  newClimb,
+  slips,
+  startFall,
+  stepClimbGrip,
+  stepFall,
+  updateClimbDirection,
+  type Climb,
+  type ClimbHazard,
+  type ClimbWorld,
+} from './Climbing';
 import { moveBox, normalize } from './PlayerMovement';
 
 interface DustPuff {
@@ -11,7 +24,13 @@ interface DustPuff {
   vy: number;
   life: number;
   maxLife: number;
+  frost?: boolean;
 }
+
+const JUMP_VELOCITY = 112;
+const CLIMB_JUMP_VELOCITY = 92;
+const JUMP_GRAVITY = 640;
+const CLIMB_JUMP_GRIP_COST = 16;
 
 const PAL = {
   outline: '#1d1421',
@@ -55,21 +74,58 @@ export class Player {
   running = false;
   actionTime = 0;
 
+  jumpZ = 0;
+  jumpVz = 0;
+  landingSquash = 0;
+  private climbLeapBoost = false;
+
   climb: Climb | null = null;
+  grip = MAX_GRIP;
+  hazard: ClimbHazard = 'none';
   private dustTimer = 0;
+  private frostTimer = 0;
   private readonly dust: DustPuff[] = [];
 
   constructor(x: number, y: number) {
     this.box = { x, y, halfW: 5, halfH: 4 };
   }
 
+  get jumping(): boolean {
+    return this.jumpZ > 0;
+  }
+
   triggerHarvest(): void {
     this.actionTime = 0.28;
   }
 
-  update(map: TileMap, axis: [number, number], running: boolean, dt: number, mountain?: ClimbWorld, random: () => number = Math.random): void {
+  private spawnDustBurst(count: number, speedSpread = 16): void {
+    for (let i = 0; i < count; i++) {
+      if (this.dust.length >= 22) this.dust.shift();
+      const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = 6 + Math.random() * speedSpread;
+      this.dust.push({
+        x: this.box.x + (Math.random() - 0.5) * 6,
+        y: this.box.y + 1,
+        vx: Math.cos(angle) * spd,
+        vy: -3 - Math.random() * 6,
+        life: 0,
+        maxLife: 0.26 + Math.random() * 0.12,
+      });
+    }
+  }
+
+  update(
+    map: TileMap,
+    axis: [number, number],
+    running: boolean,
+    dt: number,
+    mountain?: ClimbWorld,
+    random: () => number = Math.random,
+    jumpPressed = false,
+  ): void {
     const clampedDt = Math.min(0.05, Math.max(0, dt));
     if (this.actionTime > 0) this.actionTime = Math.max(0, this.actionTime - clampedDt);
+    if (this.landingSquash > 0) this.landingSquash = Math.max(0, this.landingSquash - clampedDt);
 
     for (let i = this.dust.length - 1; i >= 0; i--) {
       const p = this.dust[i];
@@ -82,22 +138,111 @@ export class Player {
       }
     }
 
+    const T = CONFIG.tileSize;
+    const tileX = Math.floor(this.box.x / T);
+    const tileY = Math.floor(this.box.y / T);
+    this.hazard = mountain?.hazardAt?.(tileX, tileY) ?? 'none';
+
+    if (this.hazard !== 'none') {
+      this.frostTimer += clampedDt;
+      const interval = this.hazard === 'extreme' ? 0.55 : 0.95;
+      if (this.frostTimer >= interval) {
+        this.frostTimer = 0;
+        const fx = this.facing === 'left' ? -1 : this.facing === 'right' ? 1 : 0;
+        if (this.dust.length < 22) {
+          this.dust.push({
+            x: this.box.x + fx * 3,
+            y: this.box.y - 14 - Math.round(this.jumpZ),
+            vx: fx * 5 + (Math.random() - 0.5) * 3,
+            vy: -7 - Math.random() * 4,
+            life: 0,
+            maxLife: 0.55,
+            frost: true,
+          });
+        }
+      }
+    } else {
+      this.frostTimer = 0;
+    }
+
     if (this.climb && this.climb.phase !== 'climb') {
+      this.jumpZ = 0;
+      this.jumpVz = 0;
+      this.climbLeapBoost = false;
       const step = stepFall(this.climb, clampedDt);
       this.box.x = step.position.x;
       this.box.y = step.position.y;
       this.walkTime = 0;
       this.running = false;
-      if (step.done) this.climb = null;
+      if (step.done) {
+        this.climb = null;
+        this.grip = Math.max(this.grip, 45);
+        this.landingSquash = 0.08;
+      }
       return;
     }
 
-    const T = CONFIG.tileSize;
-    const onWall = mountain?.isWall(Math.floor(this.box.x / T), Math.floor(this.box.y / T)) ?? false;
-    if (!onWall) this.climb = null;
-    else if (!this.climb) this.climb = newClimb({ x: this.box.x, y: this.box.y });
+    const slopeVec = mountain?.slopeVector?.(tileX, tileY) ?? null;
+
+    // Handle jump initiation (either from flat ground or as a ledge-hop while climbing)
+    if (jumpPressed && this.jumpZ === 0) {
+      if (this.climb && this.climb.phase === 'climb') {
+        if (this.grip >= 12) {
+          this.grip = Math.max(0, this.grip - CLIMB_JUMP_GRIP_COST);
+          this.climb.grip = this.grip;
+          this.jumpZ = 0.01;
+          this.jumpVz = CLIMB_JUMP_VELOCITY;
+          this.climbLeapBoost = true;
+          this.climb = null;
+          this.spawnDustBurst(4, 18);
+        }
+      } else if (!this.climb) {
+        this.jumpZ = 0.01;
+        this.jumpVz = JUMP_VELOCITY;
+        this.climbLeapBoost = false;
+        this.landingSquash = 0;
+        this.spawnDustBurst(3, 14);
+      }
+    }
+
+    // Advance airborne jump arc if active
+    let landedThisFrame = false;
+    if (this.jumpZ > 0) {
+      this.jumpZ += this.jumpVz * clampedDt;
+      this.jumpVz -= JUMP_GRAVITY * clampedDt;
+      if (this.jumpZ <= 0) {
+        this.jumpZ = 0;
+        this.jumpVz = 0;
+        this.climbLeapBoost = false;
+        this.landingSquash = 0.09;
+        landedThisFrame = true;
+        this.spawnDustBurst(4, 16);
+      }
+    }
+
+    const landTileX = Math.floor(this.box.x / T);
+    const landTileY = Math.floor(this.box.y / T);
+    const onWall = this.jumpZ === 0 && (mountain?.isWall(landTileX, landTileY) ?? false);
+
+    if (!onWall) {
+      this.climb = null;
+      if (this.jumpZ === 0) {
+        const recoverRate = this.hazard === 'extreme' ? 16 : this.hazard === 'cold' ? 24 : 35;
+        this.grip = Math.min(MAX_GRIP, this.grip + recoverRate * clampedDt);
+      }
+    } else if (!this.climb) {
+      const landSlope = mountain?.slopeVector?.(landTileX, landTileY) ?? slopeVec ?? { x: 0, y: -1 };
+      this.climb = newClimb({ x: this.box.x, y: this.box.y }, this.grip, this.hazard, landSlope);
+    }
+
     if (this.climb) {
       this.climb.moving = false;
+      this.climb.movingUpSlope = false;
+      this.climb.hazard = this.hazard;
+      if (slopeVec) {
+        this.climb.wallX = slopeVec.x;
+        this.climb.wallY = slopeVec.y;
+      }
       this.actionTime = 0;
     }
 
@@ -105,41 +250,62 @@ export class Player {
     if (x === 0 && y === 0) {
       this.walkTime = 0;
       this.running = false;
-      this.idleTime += clampedDt;
+      if (this.jumpZ === 0 && !landedThisFrame) this.idleTime += clampedDt;
       this.dustTimer = 0;
+      if (this.climb) {
+        stepClimbGrip(this.climb, clampedDt);
+        this.grip = this.climb.grip;
+        if (mountain && slips(this.climb, clampedDt, random)) {
+          const to = mountain.fallTarget(landTileX, landTileY);
+          if (to) startFall(this.climb, this.box, to);
+        }
+      }
       return;
     }
 
     this.idleTime = 0;
     this.running = running && !this.climb;
-    const speed = this.climb ? CLIMB_SPEED : this.running ? CONFIG.runSpeed : CONFIG.walkSpeed;
+    const baseWalk = this.running ? CONFIG.runSpeed : CONFIG.walkSpeed;
+    const speed = this.climb
+      ? CLIMB_SPEED
+      : this.jumpZ > 0
+        ? (this.climbLeapBoost ? Math.max(CONFIG.walkSpeed, CLIMB_SPEED * 1.95) : baseWalk * 1.1)
+        : baseWalk;
     const prevX = this.box.x;
     const prevY = this.box.y;
     moveBox(map, this.box, x * speed * clampedDt, y * speed * clampedDt);
     const moved = Math.hypot(this.box.x - prevX, this.box.y - prevY);
 
-    this.walkTime += clampedDt * (running ? 1.65 : 1);
+    if (this.jumpZ === 0) {
+      this.walkTime += clampedDt * (running ? 1.65 : 1);
+    } else {
+      this.walkTime = 0;
+    }
     if (Math.abs(x) >= Math.abs(y) && x !== 0) this.facing = x < 0 ? 'left' : 'right';
     else if (y !== 0) this.facing = y < 0 ? 'up' : 'down';
 
     if (this.climb) {
       const c = this.climb;
-      c.dirX = Math.abs(x) > Math.abs(y) ? Math.sign(x) : 0;
-      c.dirY = c.dirX ? Math.sign(y) : Math.sign(y) || -1;
+      const curTx = Math.floor(this.box.x / T);
+      const curTy = Math.floor(this.box.y / T);
+      const curSlope = mountain?.slopeVector?.(curTx, curTy) ?? slopeVec;
+      updateClimbDirection(c, x, y, curSlope);
       c.moving = moved > 0.05;
       c.time += clampedDt;
+      stepClimbGrip(c, clampedDt);
+      this.grip = c.grip;
       if (mountain && slips(c, clampedDt, random)) {
-        const to = mountain.fallTarget(Math.floor(this.box.x / T), Math.floor(this.box.y / T));
+        const to = mountain.fallTarget(curTx, curTy);
         if (to) startFall(c, this.box, to);
       }
       return;
     }
 
-    if (running && moved > 0.2) {
+    if (this.jumpZ === 0 && running && moved > 0.2) {
       this.dustTimer += clampedDt;
       if (this.dustTimer >= 0.13) {
         this.dustTimer = 0;
-        if (this.dust.length < 14) {
+        if (this.dust.length < 22) {
           this.dust.push({
             x: this.box.x - x * 3 + (Math.random() - 0.5) * 3,
             y: this.box.y + 1,
@@ -153,69 +319,329 @@ export class Player {
     }
   }
 
-  /** The climbing pose follows the direction of travel; falling tumbles; stun lies flat. */
+  /**
+   * 360-degree climbing pose oriented to the mountain slope (N, S, E, W & corners),
+   * clean tumbling fall arc, and flat stunned pose without overlapping extra arms.
+   */
   private drawClimb(ctx: CanvasRenderingContext2D, c: Climb): void {
-    const x = Math.round(this.box.x), y = Math.round(this.box.y);
-    const side = c.dirX as -1 | 0 | 1;
-    const goingUp = c.dirY <= 0;
-    const climbing = c.phase === 'climb' && c.moving;
-    const grip = climbing ? Math.floor(c.time * 6) % 2 : 0;
-    ctx.save();
-    ctx.translate(x, y - 9);
-    if (c.phase === 'fall') ctx.rotate(c.time * 14 * (side || 1));
-    else if (c.phase === 'stun') ctx.rotate((side || 1) * (Math.PI / 2));
-    // Sideways: lean into the slope going up, away from it going down.
-    else if (side) ctx.rotate(side * (c.dirY > 0 ? -0.35 : 0.45));
-    const px = (ox: number, oy: number, w: number, h: number, color: string) => {
-      ctx.fillStyle = color;
-      ctx.fillRect(ox, oy + 9, w, h);
-    };
-    const stride = climbing ? grip * 2 : -1;
-    if (side) {
-      this.drawSide(ctx, px, side, stride, 0, 0, 0, climbing);
-      // Both hands reach toward the rock, alternating high and low.
-      for (const lift of [grip, 1 - grip]) {
-        const armY = -15 + lift * 6;
-        px(side > 0 ? 1 : -8, armY, 7, 2, PAL.tunicBase);
-        px(side > 0 ? 8 : -10, armY, 2, 2, PAL.skinBase);
-      }
-    } else {
-      // Going up we see the back; coming down the explorer faces outward.
-      const back = goingUp || c.phase !== 'climb';
-      this.drawFrontBack(ctx, px, back, stride, 0, 0, false, climbing);
-      const reach = c.phase === 'stun' ? 0 : 3;
-      for (const [armX, lift] of [[-7, grip], [5, 1 - grip]] as const) {
-        px(armX, -17 - reach + lift * 4, 2, 7, PAL.tunicBase);
-        px(armX, -19 - reach + lift * 4, 2, 2, PAL.skinBase);
-      }
+    const x = Math.round(this.box.x);
+    const y = Math.round(this.box.y);
+    const airY = Math.round(c.heightOffset);
+
+    if (c.phase === 'fall') {
+      // Ground shadow beneath tumbling explorer
+      const shadowW = Math.max(4, Math.round(9 - c.heightOffset * 0.25));
+      const sx = -Math.floor(shadowW / 2);
+      ctx.fillStyle = 'rgba(10, 14, 26, 0.26)';
+      ctx.fillRect(x + sx, y + 1, shadowW, 2);
+
+      const spinDir = c.dirX || (Math.abs(c.wallX) > 0.2 ? -Math.sign(c.wallX) : 1);
+      ctx.save();
+      ctx.translate(x, y - 9 - airY);
+      ctx.rotate(c.time * 13 * spinDir);
+      const px = (ox: number, oy: number, w: number, h: number, color: string) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(ox, oy + 9, w, h);
+      };
+      this.drawJumpSprite(ctx, px, this.facing, 10);
+      ctx.restore();
+      return;
     }
-    ctx.restore();
+
     if (c.phase === 'stun') {
+      ctx.fillStyle = 'rgba(10, 14, 26, 0.28)';
+      ctx.fillRect(x - 8, y, 16, 2);
+      const layDir = c.dirX || (Math.abs(c.wallX) > 0.2 ? -Math.sign(c.wallX) : 1);
+      ctx.save();
+      ctx.translate(x, y - 3);
+      ctx.rotate(layDir * (Math.PI / 2));
+      const px = (ox: number, oy: number, w: number, h: number, color: string) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(ox, oy + 9, w, h);
+      };
+      this.drawFrontBack(ctx, px, false, -1, 0, 0, true, false);
+      ctx.restore();
+
       ctx.fillStyle = '#ffd23f';
       for (let i = 0; i < 3; i++) {
         const a = c.time * 7 + (i * Math.PI * 2) / 3;
-        ctx.fillRect(Math.round(x + Math.cos(a) * 9), Math.round(y - 18 + Math.sin(a) * 3), 2, 2);
+        ctx.fillRect(Math.round(x + Math.cos(a) * 9), Math.round(y - 12 + Math.sin(a) * 3), 2, 2);
       }
+      return;
+    }
+
+    // Active climbing: determine cliff-facing orientation from uphill slopeVector (wallX, wallY)
+    const reach = c.moving ? Math.floor(c.time * 7) % 2 : 0;
+    const isSideWall = Math.abs(c.wallX) > Math.abs(c.wallY) * 1.1;
+    const px = (ox: number, oy: number, w: number, h: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + ox, y + oy, w, h);
+    };
+
+    // Subtle slope shadow hugging the rock below feet
+    px(-5, 1, 10, 2, 'rgba(10, 14, 26, 0.28)');
+
+    if (isSideWall) {
+      const dir = (c.wallX >= 0 ? 1 : -1) as 1 | -1;
+      const diagY = Math.abs(c.wallY) > 0.35 ? Math.sign(c.wallY) : 0;
+      this.drawClimbSide(px, dir, reach, c.moving, c.movingUpSlope, diagY);
+    } else {
+      const uphillNorth = c.wallY <= 0;
+      const diagX = Math.abs(c.wallX) > 0.35 ? Math.sign(c.wallX) : 0;
+      this.drawClimbFrontBack(px, uphillNorth, reach, c.moving, c.movingUpSlope, diagX);
+    }
+
+    this.drawGripBar(ctx, x, y - 27);
+  }
+
+  /** Clean single-component climbing pose for East/West walls and corners. */
+  private drawClimbSide(
+    px: (dx: number, dy: number, w: number, h: number, color: string) => void,
+    dir: 1 | -1,
+    reach: number,
+    moving: boolean,
+    uphill: boolean,
+    diagY: number,
+  ): void {
+    const lean = uphill ? dir : moving ? 0 : dir;
+    const crouch = moving && !uphill ? 1 : 0;
+    const stepA = moving ? reach : 0;
+    const stepB = moving ? 1 - reach : 0;
+    const torsoY = -1 + crouch;
+
+    // Back leg braced against wall
+    px(-dir * 2 + stepB * dir, -4 + crouch - stepB, 3, 4, PAL.pantsDark);
+    px(-dir * 2 + stepB * dir, 0 + crouch - stepB, 3, 2, PAL.bootDark);
+
+    // Front leg climbing knee lift
+    px(-1 + stepA * dir, -5 + crouch - stepA * 2, 3, 4, PAL.pantsBase);
+    px(-1 + stepA * dir, -5 + crouch - stepA * 2, 2, 3, PAL.pantsLight);
+    px(-1 + stepA * dir, -1 + crouch - stepA * 2, 3, 2, PAL.bootBase);
+    px(0 + stepA * dir, -1 + crouch - stepA * 2, 2, 1, PAL.bootLight);
+
+    // Side backpack
+    const packX = -dir * 4 + lean;
+    px(packX - 1, -11 + torsoY, 3, 2, PAL.packBase);
+    px(packX - 1, -11 + torsoY, 2, 1, PAL.packLight);
+    px(packX - 1, -9 + torsoY, 3, 4, PAL.leatherDark);
+    px(packX - 1, -9 + torsoY, 2, 3, PAL.leatherBase);
+
+    // Back arm reaching forward into the rock (connected to upper torso)
+    const farArmY = -13 + torsoY + (1 - stepA) * 2 + diagY;
+    px(dir * 2 + lean, farArmY, 4, 3, PAL.tunicDark);
+    px(dir * 5 + lean, farArmY, 2, 2, PAL.skinShadow);
+
+    // Torso
+    px(-3 + lean, -11 + torsoY, 6, 8, PAL.outline);
+    px(-2 + lean, -10 + torsoY, 5, 6, PAL.tunicBase);
+    px(-2 + lean, -10 + torsoY, 2, 4, PAL.tunicLight);
+    px(-2 + lean, -6 + torsoY, 5, 1, PAL.leatherBase);
+
+    // Neck & collar
+    const headX = lean;
+    const headY = torsoY;
+    px(-2 + headX, -13 + headY, 4, 3, PAL.skinShadow);
+    px(-2 + lean, -11 + torsoY, 4, 2, PAL.scarfBase);
+    px(-1 + lean, -11 + torsoY, 2, 1, PAL.scarfLight);
+
+    // Head in profile facing the wall
+    px(-4 + headX, -18 + headY, 8, 7, PAL.outline);
+    px(-3 + headX, -19 + headY, 6, 8, PAL.outline);
+    px(-3 + headX, -17 + headY, 6, 5, PAL.skinBase);
+    px(dir > 0 ? -1 + headX : -3 + headX, -17 + headY, 3, 3, PAL.skinLight);
+    px(dir > 0 ? -3 + headX : 1 + headX, -15 + headY, 2, 3, PAL.skinShadow);
+    px(-2 + headX, -12 + headY, 4, 1, PAL.skinShadow);
+    px(dir > 0 ? 1 + headX : -2 + headX, -13 + headY, 1, 1, PAL.cheek);
+    px(dir > 0 ? 1 + headX : -2 + headX, -15 + headY, 1, 2, PAL.outline);
+
+    // Hair crown & back lock
+    px(-3 + headX, -20 + headY, 6, 3, PAL.hairOutline);
+    px(-4 + headX, -19 + headY, 8, 3, PAL.hairDark);
+    px(-3 + headX, -19 + headY, 5, 2, PAL.hairBase);
+    px(-3 + headX, -19 + headY, 3, 1, PAL.hairLight);
+    px(dir > 0 ? -4 + headX : 1 + headX, -17 + headY, 3, 5, PAL.hairDark);
+    px(dir > 0 ? -3 + headX : 1 + headX, -17 + headY, 2, 3, PAL.hairBase);
+
+    // Near arm gripping rock holds alternating with far arm
+    const nearArmY = -12 + torsoY + stepA * 2 + diagY;
+    px(dir > 0 ? 0 + lean : -5 + lean, nearArmY, 5, 2, PAL.tunicLight);
+    px(dir > 0 ? 5 + lean : -7 + lean, nearArmY, 2, 2, PAL.skinBase);
+  }
+
+  /** Clean single-component climbing pose for North/South cliff faces and diagonal corners. */
+  private drawClimbFrontBack(
+    px: (dx: number, dy: number, w: number, h: number, color: string) => void,
+    uphillNorth: boolean,
+    reach: number,
+    moving: boolean,
+    uphill: boolean,
+    diagX: number,
+  ): void {
+    const leftKnee = moving ? reach * 2 : 1;
+    const rightKnee = moving ? (1 - reach) * 2 : 0;
+    const crouch = moving && !uphill ? 1 : 0;
+    const torsoY = -1 + crouch;
+    const headX = diagX;
+    const headY = torsoY;
+
+    // Braced climbing legs & boots
+    px(-3, -4 + crouch - leftKnee, 3, 3, PAL.pantsDark);
+    px(-3, -4 + crouch - leftKnee, 2, 3, PAL.pantsBase);
+    px(1, -4 + crouch - rightKnee, 3, 3, PAL.pantsDark);
+    px(1, -4 + crouch - rightKnee, 2, 3, PAL.pantsBase);
+
+    px(-3, -1 + crouch - leftKnee, 3, 3, PAL.bootDark);
+    px(-3, -1 + crouch - leftKnee, 2, 2, PAL.bootBase);
+    px(1, -1 + crouch - rightKnee, 3, 3, PAL.bootDark);
+    px(1, -1 + crouch - rightKnee, 2, 2, PAL.bootBase);
+
+    // Single pair of climbing arms connected continuously to shoulders
+    const armShift = moving ? 2 : 1;
+    if (uphillNorth) {
+      // Climbing South-facing cliff (back to camera, reaching high overhead)
+      const lY = -15 + torsoY - (1 - reach) * armShift;
+      const rY = -15 + torsoY - reach * armShift;
+      px(-6, lY, 2, 8, PAL.tunicBase);
+      px(-6, lY, 1, 4, PAL.tunicLight);
+      px(-6, lY - 2, 2, 2, PAL.skinBase);
+
+      px(4, rY, 2, 8, PAL.tunicDark);
+      px(4, rY, 1, 4, PAL.tunicBase);
+      px(4, rY - 2, 2, 2, PAL.skinShadow);
+    } else {
+      // Climbing North-facing cliff (facing camera/slope holds below/ahead)
+      const lY = -11 + torsoY + reach * 3;
+      const rY = -11 + torsoY + (1 - reach) * 3;
+      px(-6, lY, 2, 5, PAL.tunicBase);
+      px(-6, lY + 5, 2, 2, PAL.skinBase);
+
+      px(4, rY, 2, 5, PAL.tunicDark);
+      px(4, rY + 5, 2, 2, PAL.skinShadow);
+    }
+
+    // Tunic & outline
+    px(-5, -10 + torsoY, 10, 7, PAL.outline);
+    px(-4, -11 + torsoY, 8, 8, PAL.outline);
+    px(-4, -10 + torsoY, 8, 6, PAL.tunicBase);
+    px(-4, -10 + torsoY, 3, 4, PAL.tunicLight);
+    px(2, -9 + torsoY, 2, 5, PAL.tunicDark);
+
+    // Belt / Backpack
+    px(-4, -6 + torsoY, 8, 1, PAL.leatherDark);
+    px(-3, -6 + torsoY, 6, 1, PAL.leatherBase);
+    if (uphillNorth) {
+      px(-4, -11 + torsoY, 8, 2, PAL.packDark);
+      px(-3, -11 + torsoY, 6, 1, PAL.packLight);
+      px(-3, -10 + torsoY, 6, 1, PAL.packBase);
+      px(-4, -9 + torsoY, 8, 4, PAL.leatherDark);
+      px(-3, -9 + torsoY, 6, 3, PAL.leatherBase);
+      px(-2, -7 + torsoY, 1, 1, PAL.brass);
+      px(1, -7 + torsoY, 1, 1, PAL.brass);
+    } else {
+      px(-1, -6 + torsoY, 2, 1, PAL.brass);
+      px(-3, -10 + torsoY, 1, 4, PAL.leatherBase);
+      px(2, -10 + torsoY, 1, 4, PAL.leatherDark);
+    }
+
+    // Neck & scarf
+    px(-2 + headX, -13 + headY, 4, 3, PAL.skinShadow);
+    px(-3, -11 + torsoY, 6, 2, PAL.scarfBase);
+    px(-3, -11 + torsoY, 3, 1, PAL.scarfLight);
+
+    // Head
+    px(-4 + headX, -18 + headY, 8, 7, PAL.outline);
+    px(-3 + headX, -19 + headY, 6, 8, PAL.outline);
+    if (!uphillNorth) {
+      px(-3 + headX, -17 + headY, 6, 5, PAL.skinBase);
+      px(-3 + headX, -17 + headY, 2, 3, PAL.skinLight);
+      px(2 + headX, -15 + headY, 1, 3, PAL.skinShadow);
+      px(-2 + headX, -12 + headY, 4, 1, PAL.skinShadow);
+      px(-2 + headX, -15 + headY, 1, 2, PAL.outline);
+      px(1 + headX, -15 + headY, 1, 2, PAL.outline);
+    }
+
+    // Hair
+    px(-3 + headX, -20 + headY, 6, 3, PAL.hairOutline);
+    px(-4 + headX, -19 + headY, 8, 3, PAL.hairDark);
+    px(-3 + headX, -19 + headY, 6, 2, PAL.hairBase);
+    px(-3 + headX, -19 + headY, 3, 1, PAL.hairLight);
+    if (uphillNorth) {
+      px(-4 + headX, -17 + headY, 8, 5, PAL.hairDark);
+      px(-3 + headX, -17 + headY, 6, 4, PAL.hairBase);
+      px(-3 + headX, -17 + headY, 3, 2, PAL.hairLight);
+      px(-2 + headX, -13 + headY, 4, 1, PAL.hairOutline);
+    } else {
+      px(-4 + headX, -17 + headY, 1, 3, PAL.hairDark);
+      px(3 + headX, -17 + headY, 1, 3, PAL.hairOutline);
+      px(-2 + headX, -17 + headY, 2, 1, PAL.hairBase);
+    }
+  }
+
+  private drawGripBar(ctx: CanvasRenderingContext2D, x: number, barY: number): void {
+    const ratio = Math.max(0, Math.min(1, this.grip / MAX_GRIP));
+    const width = 14;
+    const fillW = Math.round(ratio * (width - 2));
+    const low = this.grip < LOW_GRIP_THRESHOLD;
+    const pulse = low && Math.floor(performance.now() / 160) % 2 === 0;
+
+    ctx.fillStyle = 'rgba(13, 18, 32, 0.9)';
+    ctx.fillRect(x - 7, barY, width, 4);
+    ctx.fillStyle = 'rgba(42, 52, 74, 0.9)';
+    ctx.fillRect(x - 6, barY + 1, width - 2, 2);
+    if (fillW > 0) {
+      ctx.fillStyle = low
+        ? (pulse ? '#ff7c7c' : '#e64d4d')
+        : ratio < 0.5 ? '#f0b44c' : '#63d471';
+      ctx.fillRect(x - 6, barY + 1, fillW, 2);
+    }
+    if (low) {
+      // Explicit low-grip exclamation marker so warning never relies solely on color
+      ctx.fillStyle = '#fff1b8';
+      ctx.fillRect(x - 9, barY, 1, 2);
+      ctx.fillRect(x - 9, barY + 3, 1, 1);
     }
   }
 
   /** (box.x, box.y) is the centre of the feet. */
   draw(ctx: CanvasRenderingContext2D): void {
-    // Draw footstep dust puffs beneath the explorer.
+    // Draw footstep dust puffs and cold breath puffs beneath/near the explorer.
     for (const p of this.dust) {
-      const alpha = Math.max(0, 1 - p.life / p.maxLife) * 0.65;
-      ctx.fillStyle = `rgba(225, 214, 186, ${alpha.toFixed(2)})`;
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 1);
+      const alpha = Math.max(0, 1 - p.life / p.maxLife) * (p.frost ? 0.55 : 0.65);
+      ctx.fillStyle = p.frost
+        ? `rgba(218, 240, 255, ${alpha.toFixed(2)})`
+        : `rgba(225, 214, 186, ${alpha.toFixed(2)})`;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, p.frost ? 2 : 1);
     }
 
     if (this.climb) { this.drawClimb(ctx, this.climb); return; }
 
     const x = Math.round(this.box.x);
     const y = Math.round(this.box.y);
+
+    if (this.jumpZ > 0) {
+      // Ground shadow anchored underneath while character rises by jumpZ
+      const shadowW = Math.max(4, Math.round(10 - this.jumpZ * 0.28));
+      const shadowX = -Math.floor(shadowW / 2);
+      ctx.fillStyle = 'rgba(10, 14, 26, 0.14)';
+      ctx.fillRect(x + shadowX - 1, y + 1, shadowW + 2, 1);
+      ctx.fillStyle = 'rgba(10, 14, 26, 0.28)';
+      ctx.fillRect(x + shadowX, y + 1, shadowW, 2);
+
+      const lift = Math.round(this.jumpZ);
+      const px = (dx: number, dy: number, w: number, h: number, color: string) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(x + dx, y - lift + dy, w, h);
+      };
+      this.drawJumpSprite(ctx, px, this.facing, this.jumpVz);
+      if (this.grip < MAX_GRIP - 0.5) this.drawGripBar(ctx, x, y - lift - 26);
+      return;
+    }
+
     const moving = this.walkTime > 0;
     const stride = moving ? Math.floor(this.walkTime * 9) % 4 : -1;
-    const bob = moving ? (stride === 0 || stride === 2 ? -1 : 0) : 0;
-    const breath = !moving && Math.sin(this.idleTime * 2.4) > 0.55 ? 1 : 0;
+    const squash = this.landingSquash > 0 ? 1 : 0;
+    const bob = (moving ? (stride === 0 || stride === 2 ? -1 : 0) : 0) + squash;
+    const breath = !moving && squash === 0 && Math.sin(this.idleTime * 2.4) > 0.55 ? 1 : 0;
     const lean = this.running && moving ? (this.facing === 'left' ? -1 : this.facing === 'right' ? 1 : 0) : 0;
     const blinking = !moving && (this.idleTime % 3.9) > 3.76;
 
@@ -239,6 +665,123 @@ export class Player {
 
     if (this.actionTime > 0) {
       this.drawHarvestSwing(ctx, px, bob + breath);
+    }
+
+    if (this.grip < MAX_GRIP - 0.5) {
+      this.drawGripBar(ctx, x, y - 25);
+    }
+  }
+
+  /** Connected single-component airborne jump pose in all 4 directions. */
+  private drawJumpSprite(
+    _ctx: CanvasRenderingContext2D,
+    px: (dx: number, dy: number, w: number, h: number, color: string) => void,
+    facing: 'up' | 'down' | 'left' | 'right',
+    vz: number,
+  ): void {
+    const rising = vz > 12;
+    const tuck = rising ? -2 : -1;
+
+    if (facing === 'left' || facing === 'right') {
+      const dir: 1 | -1 = facing === 'right' ? 1 : -1;
+      const lean = rising ? dir : 0;
+      const torsoY = -1 + (rising ? -1 : 0);
+      const headY = torsoY;
+
+      // Back trailing leg & tucked front knee
+      px(-dir * 2, -5, 3, 4, PAL.pantsDark);
+      px(-dir * 2, -1, 3, 2, PAL.bootDark);
+      px(dir * 1, -5 + tuck, 3, 3, PAL.pantsBase);
+      px(dir * 1, -5 + tuck, 2, 2, PAL.pantsLight);
+      px(dir * 1, -2 + tuck, 3, 2, PAL.bootBase);
+
+      // Backpack & fluttering scarf tail
+      const packX = -dir * 4 + lean;
+      px(packX - 1, -11 + torsoY, 3, 2, PAL.packBase);
+      px(packX - 1, -9 + torsoY, 3, 4, PAL.leatherDark);
+      px(-dir * 4 + lean, -11 + torsoY + (rising ? 1 : -1), 2, 2, PAL.scarfBase);
+
+      // Torso
+      px(-3 + lean, -11 + torsoY, 6, 8, PAL.outline);
+      px(-2 + lean, -10 + torsoY, 5, 6, PAL.tunicBase);
+      px(-2 + lean, -10 + torsoY, 2, 4, PAL.tunicLight);
+      px(-2 + lean, -6 + torsoY, 5, 1, PAL.leatherBase);
+
+      // Raised/balance arm
+      const armY = rising ? -13 + torsoY : -10 + torsoY;
+      px(dir * 2 + lean, armY, 2, 4, PAL.tunicLight);
+      px(dir * 2 + lean, rising ? armY - 1 : armY + 4, 2, 1, PAL.skinBase);
+
+      // Neck & collar
+      px(-2 + lean, -13 + headY, 4, 3, PAL.skinShadow);
+      px(-2 + lean, -11 + torsoY, 4, 2, PAL.scarfBase);
+
+      // Head profile
+      px(-4 + lean, -18 + headY, 8, 7, PAL.outline);
+      px(-3 + lean, -19 + headY, 6, 8, PAL.outline);
+      px(-3 + lean, -17 + headY, 6, 5, PAL.skinBase);
+      px(dir > 0 ? -1 + lean : -3 + lean, -17 + headY, 3, 3, PAL.skinLight);
+      px(dir > 0 ? 1 + lean : -2 + lean, -15 + headY, 1, 2, PAL.outline);
+      px(-3 + lean, -20 + headY, 6, 3, PAL.hairOutline);
+      px(-4 + lean, -19 + headY, 8, 3, PAL.hairDark);
+      px(-3 + lean, -19 + headY, 5, 2, PAL.hairBase);
+      px(dir > 0 ? -4 + lean : 1 + lean, -17 + headY, 3, 5, PAL.hairDark);
+      return;
+    }
+
+    const isUp = facing === 'up';
+    const torsoY = rising ? -2 : -1;
+    const headY = torsoY;
+
+    // Tucked airborne legs & boots
+    px(-3, -4 + tuck, 3, 3, PAL.pantsDark);
+    px(-3, -4 + tuck, 2, 2, PAL.pantsBase);
+    px(1, -5 + tuck, 3, 3, PAL.pantsDark);
+    px(1, -5 + tuck, 2, 2, PAL.pantsBase);
+    px(-3, -1 + tuck, 3, 2, PAL.bootBase);
+    px(1, -2 + tuck, 3, 2, PAL.bootBase);
+
+    // Arms lifted overhead when rising, out for balance when descending
+    const armY = rising ? -14 + torsoY : -10 + torsoY;
+    px(-6, armY, 2, 4, PAL.tunicBase);
+    px(-6, rising ? armY - 1 : armY + 4, 2, 1, PAL.skinBase);
+    px(4, armY, 2, 4, PAL.tunicDark);
+    px(4, rising ? armY - 1 : armY + 4, 2, 1, PAL.skinShadow);
+
+    // Torso
+    px(-5, -10 + torsoY, 10, 7, PAL.outline);
+    px(-4, -11 + torsoY, 8, 8, PAL.outline);
+    px(-4, -10 + torsoY, 8, 6, PAL.tunicBase);
+    px(-4, -10 + torsoY, 3, 4, PAL.tunicLight);
+    px(-4, -6 + torsoY, 8, 1, PAL.leatherDark);
+    if (isUp) {
+      px(-4, -11 + torsoY, 8, 2, PAL.packDark);
+      px(-3, -10 + torsoY, 6, 1, PAL.packBase);
+      px(-4, -9 + torsoY, 8, 4, PAL.leatherDark);
+      px(-3, -9 + torsoY, 6, 3, PAL.leatherBase);
+    } else {
+      px(-1, -6 + torsoY, 2, 1, PAL.brass);
+    }
+
+    // Neck & scarf
+    px(-2, -13 + headY, 4, 3, PAL.skinShadow);
+    px(-3, -11 + torsoY, 6, 2, PAL.scarfBase);
+
+    // Head & hair
+    px(-4, -18 + headY, 8, 7, PAL.outline);
+    px(-3, -19 + headY, 6, 8, PAL.outline);
+    if (!isUp) {
+      px(-3, -17 + headY, 6, 5, PAL.skinBase);
+      px(-3, -17 + headY, 2, 3, PAL.skinLight);
+      px(-2, -15 + headY, 1, 2, PAL.outline);
+      px(1, -15 + headY, 1, 2, PAL.outline);
+    }
+    px(-3, -20 + headY, 6, 3, PAL.hairOutline);
+    px(-4, -19 + headY, 8, 3, PAL.hairDark);
+    px(-3, -19 + headY, 6, 2, PAL.hairBase);
+    if (isUp) {
+      px(-4, -17 + headY, 8, 5, PAL.hairDark);
+      px(-3, -17 + headY, 6, 4, PAL.hairBase);
     }
   }
 

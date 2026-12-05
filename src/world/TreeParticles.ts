@@ -1,3 +1,4 @@
+import type { ResourceType } from '../engines/mountain';
 import {
   sampleWindField,
   type Season,
@@ -19,6 +20,14 @@ interface Particle {
 }
 
 const MAX_PARTICLES = 140;
+
+const MINERAL_COLORS: Record<ResourceType, readonly string[]> = {
+  stone: ['#8d949e', '#b5bac2', '#5f6570'],
+  coal: ['#262930', '#444954', '#717885'],
+  iron: ['#c97b4c', '#e6a56e', '#7e8999'],
+  gold: ['#ffd447', '#fff29c', '#d69728'],
+  snow_water: ['#b9efff', '#ffffff', '#6bc3eb'],
+};
 
 const SEASON_COLORS: Record<Season, Partial<Record<Species, string[]>> & { default: string[] }> = {
   spring: {
@@ -81,6 +90,27 @@ export class TreeParticles {
         maxLife: 0.9 + Math.random() * 1.1,
         color: pickColor(tree.species, season, i + Number(tree.seed || 0)),
         size: Math.random() > 0.45 ? 2 : 1,
+        flutterPhase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  /** Emit mineral chips, ice shards, or celebration sparks at a world position. */
+  burstMineral(x: number, y: number, kind: ResourceType, count: number): void {
+    const colors = MINERAL_COLORS[kind];
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+      const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.6;
+      const speed = 14 + Math.random() * 28;
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 6,
+        y: y - 4 + (Math.random() - 0.5) * 4,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed * 0.5 - 16,
+        life: 0,
+        maxLife: 0.42 + Math.random() * 0.45,
+        color: colors[i % colors.length],
+        size: i % 3 === 0 ? 2 : 1,
         flutterPhase: Math.random() * Math.PI * 2,
       });
     }

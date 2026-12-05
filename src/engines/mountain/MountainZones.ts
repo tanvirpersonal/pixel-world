@@ -1,6 +1,6 @@
 import type { ResolvedMountainConfig, ZoneThresholds } from './MountainConfig';
 import { deriveSeed, smoothstep, valueNoise } from './MountainNoise';
-import { MountainZone } from './MountainTypes';
+import { MountainZone, type MountainSeason } from './MountainTypes';
 
 export interface ZoneInfo {
   readonly name: string;
@@ -25,6 +25,13 @@ export const ALL_ZONES: readonly MountainZone[] = [
   MountainZone.Summit,
 ];
 
+const SEASON_SNOW_SHIFT: Record<MountainSeason, number> = {
+  spring: -0.02,
+  summer: 0,
+  autumn: -0.07,
+  winter: -0.24,
+};
+
 /** The elevation band [min, max) each zone nominally covers (before jitter). */
 export function zoneBands(t: Readonly<ZoneThresholds>): ReadonlyArray<{ zone: MountainZone; min: number; max: number }> {
   return [
@@ -41,12 +48,12 @@ export interface ZoneModel {
   readonly thresholds: Readonly<ZoneThresholds>;
   /** Smooth noise offset applied to elevation so zone borders are irregular, not contour lines. */
   jitterAt(x: number, y: number): number;
-  zoneFor(elevation: number, jitter: number): MountainZone;
-  zoneAt(elevation: number, x: number, y: number): MountainZone;
+  zoneFor(elevation: number, jitter: number, season?: MountainSeason): MountainZone;
+  zoneAt(elevation: number, x: number, y: number, season?: MountainSeason): MountainZone;
   /** Snow cover 0..1 from elevation and slope (steep rock sheds snow). */
-  snowCoverAt(elevation: number, slope: number, x: number, y: number): number;
+  snowCoverAt(elevation: number, slope: number, x: number, y: number, season?: MountainSeason): number;
   /** Isolated snow patches below the snowline (returns true inside a patch). */
-  snowPatchAt(x: number, y: number): boolean;
+  snowPatchAt(x: number, y: number, season?: MountainSeason): boolean;
   /** Level-set trail noise; |value - 0.5| small means "on a path". */
   pathNoiseAt(x: number, y: number): number;
   /** Fades trails in and out so they form fragments instead of closed contour loops. */
@@ -67,7 +74,7 @@ export function createZoneModel(cfg: ResolvedMountainConfig): ZoneModel {
   const jitterAmp = cfg.zoneJitter;
   const cliff = cfg.slope.cliff;
 
-  const zoneFor = (e: number, j: number): MountainZone => {
+  const zoneFor = (e: number, j: number, _season: MountainSeason = 'summer'): MountainZone => {
     const v = e + j;
     if (v >= t.summit) return MountainZone.Summit;
     if (v >= t.snow) return MountainZone.SnowMountain;
@@ -83,14 +90,19 @@ export function createZoneModel(cfg: ResolvedMountainConfig): ZoneModel {
     thresholds: t,
     jitterAt,
     zoneFor,
-    zoneAt: (e, x, y) => zoneFor(e, jitterAt(x, y)),
-    snowCoverAt: (e, slope, x, y) => {
+    zoneAt: (e, x, y, season = 'summer') => zoneFor(e, jitterAt(x, y), season),
+    snowCoverAt: (e, slope, x, y, season = 'summer') => {
+      const snowLine = Math.max(t.foothills + 0.04, t.snow + SEASON_SNOW_SHIFT[season]);
       const n = valueNoise(x / 4.5, y / 4.5, sSnow) * 0.65 + valueNoise(x / 1.7, y / 1.7, sSnow + 1) * 0.35;
       const v = e + (n - 0.5) * 0.07;
-      const cover = smoothstep(t.snow - 0.04, t.snow + 0.09, v);
-      return cover * (1 - smoothstep(cliff * 0.65, cliff * 1.15, slope));
+      const cover = smoothstep(snowLine - 0.04, snowLine + 0.09, v);
+      const shedBias = season === 'winter' ? 0.14 : 0;
+      return cover * (1 - smoothstep(cliff * (0.65 + shedBias), cliff * (1.15 + shedBias), slope));
     },
-    snowPatchAt: (x, y) => valueNoise(x / 5, y / 5, sPatch) > 0.7,
+    snowPatchAt: (x, y, season = 'summer') => {
+      const thr = season === 'winter' ? 0.36 : season === 'autumn' ? 0.58 : season === 'spring' ? 0.66 : 0.72;
+      return valueNoise(x / 5, y / 5, sPatch) > thr;
+    },
     pathNoiseAt: (x, y) => valueNoise(x / 11, y / 11, sPath),
     pathMaskAt: (x, y) => valueNoise(x / 17, y / 17, sPath + 7) > 0.5,
     rockNoiseAt: (x, y) => valueNoise(x / 3.2, y / 3.2, sRock) * 0.7 + valueNoise(x / 1.3, y / 1.3, sRock + 1) * 0.3,

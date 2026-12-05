@@ -1,4 +1,6 @@
 import { CameraController } from '../camera/CameraController';
+import { MountainZone, type Mountain, type ResourceType } from '../engines/mountain';
+import { LOW_GRIP_THRESHOLD, MAX_GRIP } from '../player/Climbing';
 import { Player } from '../player/Player';
 import { InputManager } from '../systems/InputManager';
 import { TreeAnimationController } from '../systems/TreeAnimationController';
@@ -26,6 +28,21 @@ const FOREST_BIOMES: Biome[] = [
 ];
 const BIOME_REGION_TILES = 18;
 
+const RESOURCE_LABELS: Record<ResourceType, string> = {
+  stone: 'Stone',
+  coal: 'Coal',
+  iron: 'Iron',
+  gold: 'Gold',
+  snow_water: 'Ice',
+};
+
+const MOUNTAIN_TITLES: Record<Mountain['type'], string> = {
+  alpine: 'Alpine Peak',
+  jagged: 'Jagged Spire',
+  massif: 'Massif Ridge',
+  rounded: 'High Crest',
+};
+
 export interface TreeHudState {
   animationType: TreeAnimationType;
   animationLabel: string;
@@ -46,11 +63,23 @@ export class Game {
   private readonly camera: CameraController;
   private readonly treeAnim = new TreeAnimationController();
   private readonly particles = new TreeParticles();
+  private readonly discoveredSummits = new Set<string>();
+  private readonly minerals: Record<ResourceType, number> = {
+    stone: 0,
+    coal: 0,
+    iron: 0,
+    gold: 0,
+    snow_water: 0,
+  };
   private wood = 0;
   private last = 0;
   private running = false;
   private lastPlayerX = 0;
   private lastPlayerY = 0;
+  private feedbackText = '';
+  private feedbackTimer = 0;
+  private summitTimer = 0;
+  private readonly summitToast: HTMLElement | null;
   private onTreeHudChange?: (state: TreeHudState) => void;
 
   constructor(
@@ -64,8 +93,10 @@ export class Game {
     this.ctx = ctx;
     this.seed = seed;
     this.onTreeHudChange = onTreeHudChange;
+    this.summitToast = typeof document !== 'undefined' ? document.getElementById('summit-toast') : null;
     this.map = generateWorld(CONFIG.mapWidth, CONFIG.mapHeight, this.seed);
     this.mountains = new MountainLayer(this.map, this.seed, T);
+    this.mountains.setSeason(this.treeAnim.currentSeason);
 
     this.forests = FOREST_BIOMES.map((biome, index) =>
       createForest(
@@ -111,6 +142,7 @@ export class Game {
 
   cycleSeason(): Season {
     const next = this.treeAnim.cycleSeason();
+    this.mountains.setSeason(next);
     this.notifyHud();
     return next;
   }
@@ -132,15 +164,30 @@ export class Game {
     if (!this.running) return;
     const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0);
     this.last = now;
-    if (this.canvas.width !== window.innerWidth || this.canvas.height !== window.innerHeight) {
-      this.canvas.width = window.innerWidth;
-      this.canvas.height = window.innerHeight;
+    const viewW = this.canvas.clientWidth || window.innerWidth;
+    const viewH = this.canvas.clientHeight || window.innerHeight;
+    if (this.canvas.width !== viewW || this.canvas.height !== viewH) {
+      this.canvas.width = viewW;
+      this.canvas.height = viewH;
     }
 
     if (this.input.consumePressed('KeyT')) this.cycleAnimationType();
     if (this.input.consumePressed('KeyQ')) this.cycleSeason();
+    if (this.feedbackTimer > 0) this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
+    if (this.summitTimer > 0) {
+      this.summitTimer = Math.max(0, this.summitTimer - dt);
+      if (this.summitTimer === 0 && this.summitToast) this.summitToast.hidden = true;
+    }
 
-    this.player.update(this.map, this.input.axis(), this.input.down('ShiftLeft', 'ShiftRight'), dt, this.mountains);
+    this.player.update(
+      this.map,
+      this.input.axis(),
+      this.input.down('ShiftLeft', 'ShiftRight'),
+      dt,
+      this.mountains,
+      Math.random,
+      this.input.consumePressed('Space'),
+    );
     this.camera.zoomBy(this.input.takeWheel());
     this.camera.update(this.player.box.x, this.player.box.y, this.canvas.width, this.canvas.height, this.map.width * T, this.map.height * T, dt);
     this.treeAnim.update(dt);
@@ -183,31 +230,92 @@ export class Game {
     }
   }
 
-  private harvestFacingTree(trees: TreeInstance[]): void {
-    if (!this.input.consumePressed('KeyE') || this.player.climb) return;
+  private setFeedback(text: string, duration = 1.6): void {
+    this.feedbackText = text;
+    this.feedbackTimer = duration;
+  }
+
+  private harvestFacingTarget(trees: TreeInstance[]): void {
+    if (!this.input.consumePressed('KeyE') || this.player.climb || this.player.jumping) return;
     this.player.triggerHarvest();
     const facing = this.player.facing;
     const fx = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
     const fy = facing === 'up' ? -1 : facing === 'down' ? 1 : 0;
-    let target: TreeInstance | undefined;
-    let best = 34;
+
+    let treeTarget: TreeInstance | undefined;
+    let bestTreeDist = 34;
     for (const tree of trees) {
       const dx = tree.x - this.player.box.x;
       const dy = tree.y - this.player.box.y;
       const distance = Math.hypot(dx, dy);
-      if (distance > best || dx * fx + dy * fy < 0) continue;
-      best = distance;
-      target = tree;
+      if (distance > bestTreeDist || dx * fx + dy * fy < 0) continue;
+      bestTreeDist = distance;
+      treeTarget = tree;
     }
 
-    if (!target) return;
-    const tx = Math.floor(target.x / T), ty = Math.floor(target.y / T);
-    const forest = this.forests[FOREST_BIOMES.indexOf(this.biomeAt(tx, ty))];
-    forest?.remove(target.id);
-    const awayDir = target.x - this.player.box.x || (fx || 1);
-    this.treeAnim.startFelling(target, awayDir);
-    this.particles.burst(target, target.season ?? this.treeAnim.currentSeason, 14, 16);
-    this.wood += target.size === 'large' ? 4 : target.size === 'medium' ? 3 : 1;
+    const mineOutcome = this.mountains.mineNearest(this.player.box.x, this.player.box.y, fx, fy, 28);
+    const mineDist = mineOutcome
+      ? Math.hypot(mineOutcome.deposit.x - this.player.box.x, mineOutcome.deposit.y - this.player.box.y)
+      : Infinity;
+
+    // Prefer an extractable mineral deposit if closer than any facing tree.
+    if (mineOutcome && !mineOutcome.blockedReason && (!treeTarget || mineDist <= bestTreeDist)) {
+      this.minerals[mineOutcome.deposit.type] += mineOutcome.gained;
+      this.particles.burstMineral(
+        mineOutcome.deposit.x,
+        mineOutcome.deposit.y,
+        mineOutcome.deposit.type,
+        mineOutcome.depleted ? 14 : 7,
+      );
+      this.setFeedback(`+${mineOutcome.gained} ${RESOURCE_LABELS[mineOutcome.deposit.type]}`);
+      return;
+    }
+
+    if (treeTarget) {
+      const tx = Math.floor(treeTarget.x / T), ty = Math.floor(treeTarget.y / T);
+      const forest = this.forests[FOREST_BIOMES.indexOf(this.biomeAt(tx, ty))];
+      forest?.remove(treeTarget.id);
+      const awayDir = treeTarget.x - this.player.box.x || (fx || 1);
+      this.treeAnim.startFelling(treeTarget, awayDir);
+      this.particles.burst(treeTarget, treeTarget.season ?? this.treeAnim.currentSeason, 14, 16);
+      const gained = treeTarget.size === 'large' ? 4 : treeTarget.size === 'medium' ? 3 : 1;
+      this.wood += gained;
+      this.setFeedback(`+${gained} Wood`);
+      return;
+    }
+
+    if (mineOutcome?.blockedReason) {
+      this.particles.burstMineral(mineOutcome.deposit.x, mineOutcome.deposit.y, 'stone', 3);
+      this.setFeedback(mineOutcome.blockedReason === 'too_steep' ? 'Too steep to mine' : 'Submerged deposit');
+    }
+  }
+
+  private checkSummitReached(tx: number, ty: number): void {
+    const summit = this.mountains.checkSummitDiscovery(tx, ty);
+    if (!summit || this.discoveredSummits.has(summit.id)) return;
+    this.discoveredSummits.add(summit.id);
+    this.particles.burstMineral(this.player.box.x, this.player.box.y - 12, 'gold', 22);
+    const title = MOUNTAIN_TITLES[summit.type];
+    const meters = Math.round(summit.elevation.meters).toLocaleString();
+    if (this.summitToast) {
+      this.summitToast.textContent = `SUMMIT REACHED · ${title} · ${meters} m`;
+      this.summitToast.hidden = false;
+    }
+    this.summitTimer = 3.8;
+  }
+
+  private updateColdVignette(): void {
+    if (typeof document === 'undefined') return;
+    document.body.classList.toggle('hazard-cold', this.player.hazard === 'cold');
+    document.body.classList.toggle('hazard-extreme', this.player.hazard === 'extreme');
+  }
+
+  private formatInventory(): string {
+    const parts: string[] = [`Wood ${this.wood}`];
+    for (const key of ['stone', 'coal', 'iron', 'gold', 'snow_water'] as const) {
+      if (this.minerals[key] > 0) parts.push(`${RESOURCE_LABELS[key]} ${this.minerals[key]}`);
+    }
+    return parts.join(' · ');
   }
 
   private render(dt: number): void {
@@ -236,7 +344,8 @@ export class Game {
 
     const standingTrees = this.visibleTrees(view);
     this.rustleNearbyTrees(standingTrees);
-    this.harvestFacingTree(standingTrees);
+    this.harvestFacingTarget(standingTrees);
+    this.mountains.updateWildlife(view, dt, this.player.box.x, this.player.box.y, time);
 
     const fellingTrees = this.treeAnim.getFellingTrees();
     const renderTrees = fellingTrees.length > 0 ? [...standingTrees, ...fellingTrees] : standingTrees;
@@ -266,23 +375,40 @@ export class Game {
       interactions: this.treeAnim.getInteractions(),
       entities: [
         { y: this.player.box.y, draw: () => this.player.draw(ctx) },
-        ...this.mountains.depthItems(ctx, view),
+        ...this.mountains.depthItems(ctx, view, time),
       ],
     });
     this.particles.draw(ctx);
 
     const tx = Math.floor(this.player.box.x / T), ty = Math.floor(this.player.box.y / T);
+    this.checkSummitReached(tx, ty);
+    this.updateColdVignette();
+
     const terrain = this.map.get(tx, ty);
     const biomeLabel = terrain === Terrain.Forest ? ` · ${this.biomeAt(tx, ty)}` : '';
-    const text = `${TERRAIN[terrain].name}${biomeLabel} (${tx}, ${ty})  |  Wood: ${this.wood}  |  ${this.climbHint()}`;
+    const tileInfo = this.mountains.tileInfoAt(tx, ty);
+    const place = tileInfo.zone !== MountainZone.Lowland
+      ? `${tileInfo.zoneName} · ${tileInfo.elevationMeters.toLocaleString()} m`
+      : `${TERRAIN[terrain].name}${biomeLabel} · ${tileInfo.elevationMeters.toLocaleString()} m`;
+
+    const hazardTag = this.player.hazard === 'extreme'
+      ? '  |  EXTREME COLD'
+      : this.player.hazard === 'cold' ? '  |  COLD' : '';
+    const hint = this.feedbackTimer > 0 ? this.feedbackText : this.climbHint();
+    const text = `${place}${hazardTag}  |  ${this.formatInventory()}  |  ${hint}`;
     if (this.status.textContent !== text) this.status.textContent = text;
   }
 
   private climbHint(): string {
     const phase = this.player.climb?.phase;
-    if (phase === 'climb') return 'Climbing…';
+    if (phase === 'climb') {
+      const pct = Math.round(this.player.grip);
+      return this.player.grip < LOW_GRIP_THRESHOLD ? `Climbing · Grip ${pct}% LOW!` : `Climbing · Grip ${pct}%`;
+    }
     if (phase) return 'You slipped and fell!';
-    return 'E: harvest';
+    if (this.player.jumping) return 'Leaping…';
+    if (this.player.grip < MAX_GRIP - 1) return `Grip ${Math.round(this.player.grip)}%`;
+    return 'Space: jump · E: chop / mine';
   }
 
   /** Which ground creeps over which: grass over dirt, dirt over sand, any soil over mountain rock. */

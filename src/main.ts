@@ -1,11 +1,18 @@
 import './styles/main.css';
 import { Game } from './game/Game';
 import { MusicController } from './audio/MusicController';
+import {
+  enterFullscreenLandscape,
+  isFullscreen,
+  isTouchDevice,
+  toggleFullscreenLandscape,
+} from './systems/DisplayMode';
 
 const status = document.getElementById('status')!;
 const musicButton = document.getElementById('music-toggle') as HTMLButtonElement;
 const animButton = document.getElementById('anim-toggle') as HTMLButtonElement | null;
 const seasonButton = document.getElementById('season-toggle') as HTMLButtonElement | null;
+const fullscreenButton = document.getElementById('fullscreen-toggle') as HTMLButtonElement | null;
 const titleScreen = document.getElementById('title-screen')!;
 const pauseScreen = document.getElementById('pause-screen')!;
 const settingsPanel = document.getElementById('settings-panel')!;
@@ -26,6 +33,18 @@ try {
   animButton?.addEventListener('click', () => game.cycleAnimationType());
   seasonButton?.addEventListener('click', () => game.cycleSeason());
 
+  const syncFullscreenLabel = () => {
+    if (!fullscreenButton) return;
+    const active = isFullscreen();
+    fullscreenButton.textContent = active ? '⛶ Exit FS' : '⛶ Fullscreen';
+    fullscreenButton.setAttribute('aria-pressed', String(active));
+  };
+  syncFullscreenLabel();
+  document.addEventListener('fullscreenchange', syncFullscreenLabel);
+  fullscreenButton?.addEventListener('click', () => {
+    void toggleFullscreenLandscape().then(syncFullscreenLabel);
+  });
+
   const music = new MusicController(musicButton);
   void music.start();
 
@@ -39,6 +58,7 @@ try {
     titleScreen.hidden = true;
     gameCanvas.classList.add('playing');
     document.body.classList.add('in-game');
+    if (isTouchDevice()) void enterFullscreenLandscape();
     game.start();
   });
 

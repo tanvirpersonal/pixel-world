@@ -5,6 +5,7 @@
  */
 
 export type MountainType = 'alpine' | 'jagged' | 'massif' | 'rounded';
+export type MountainSeason = 'spring' | 'summer' | 'autumn' | 'winter';
 
 /** Elevation zones. `Lowland` is the non-mountain base level around the ranges. */
 export enum MountainZone {

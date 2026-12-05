@@ -1,11 +1,11 @@
 * { box-sizing: border-box; }
 html, body {
-  margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1020;
+  margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #0b1020;
   overscroll-behavior: none; -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none; touch-action: none;
 }
 body { position: fixed; inset: 0; }
-canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; visibility: hidden; }
+canvas { display: block; width: 100%; height: 100%; height: 100dvh; image-rendering: pixelated; touch-action: none; visibility: hidden; }
 canvas.playing { visibility: visible; }
 .panel {
   position: fixed; z-index: 2; padding: 8px 12px; color: #f4ecd8; background: rgba(18, 22, 40, 0.85);
@@ -13,7 +13,25 @@ canvas.playing { visibility: visible; }
   max-width: calc(100vw - 20px); display: none;
 }
 .in-game .panel { display: block; }
-#status { top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }
+#status {
+  top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left));
+  font-variant-numeric: tabular-nums;
+}
+#cold-vignette {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0;
+  transition: opacity 180ms ease;
+  background: radial-gradient(circle at 50% 50%, transparent 55%, rgba(164, 218, 255, 0.24) 100%);
+}
+body.in-game.hazard-cold #cold-vignette { opacity: 0.65; }
+body.in-game.hazard-extreme #cold-vignette { opacity: 1; }
+#summit-toast {
+  top: max(54px, calc(env(safe-area-inset-top) + 46px)); left: 50%;
+  transform: translateX(-50%);
+  text-align: center; letter-spacing: 0.06em; font-weight: 700; color: #ffe799;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+#summit-toast[hidden] { display: none; }
 #help { bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left)); }
 #top-actions {
   position: fixed; z-index: 30; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
@@ -44,7 +62,8 @@ canvas.playing { visibility: visible; }
 .pixel-tree::before { content: ""; position: absolute; width: 78px; height: 76px; left: -30px; top: -54px; background: #345b3c; clip-path: polygon(50% 0,100% 48%,77% 48%,100% 83%,0 83%,23% 48%,0 48%); }
 .tree-one { left: 13%; transform: scale(1.2); }.tree-two { right: 13%; transform: scale(1.5); }.tree-three { right: 28%; transform: scale(.8); }
 .menu-card, .menu-dialog {
-  position: relative; z-index: 2; width: min(100%, 430px); padding: 34px 30px 26px;
+  position: relative; z-index: 2; width: min(100%, 430px); max-height: calc(100dvh - 28px);
+  overflow-y: auto; padding: 34px 30px 26px;
   color: #f5efd9; text-align: center; background: rgba(12, 20, 31, .88);
   border: 2px solid #c6a35c; box-shadow: 0 16px 60px #0008, inset 0 0 0 5px rgba(214,184,119,.08);
   backdrop-filter: blur(7px);
@@ -73,25 +92,68 @@ canvas.playing { visibility: visible; }
 .pause-card h2 { margin: 0 0 24px; }
 body.paused #touch-controls { display: none !important; }
 body.in-game #touch-controls { display: none; }
-@media (pointer: coarse), (max-width: 800px) {
+@media (pointer: coarse), (max-width: 900px) {
   body.in-game #touch-controls { display: block; position: fixed; inset: 0; z-index: 5; pointer-events: none; }
   #help { display: none; }
   .joystick {
-    position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom));
-    width: 142px; height: 142px; border: 2px solid rgba(232, 218, 180, .52); border-radius: 50%;
+    position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom));
+    width: 132px; height: 132px; border: 2px solid rgba(232, 218, 180, .52); border-radius: 50%;
     background: rgba(14, 22, 37, .38); pointer-events: auto; display: grid; place-items: center;
   }
   .joystick::before, .joystick::after { content: ""; position: absolute; background: rgba(232,218,180,.2); }
   .joystick::before { width: 70%; height: 1px; }.joystick::after { height: 70%; width: 1px; }
-  .joystick-stick { width: 54px; height: 54px; border-radius: 50%; background: rgba(207,177,111,.88); border: 2px solid #f2dfad; box-shadow: 0 3px 12px #0008; z-index: 1; pointer-events: none; }
-  .touch-actions { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); display: flex; align-items: end; gap: 12px; pointer-events: none; }
+  .joystick-stick { width: 50px; height: 50px; border-radius: 50%; background: rgba(207,177,111,.88); border: 2px solid #f2dfad; box-shadow: 0 3px 12px #0008; z-index: 1; pointer-events: none; }
+  .touch-actions { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; align-items: end; gap: 10px; pointer-events: none; }
   .touch-button { border: 2px solid #e8d5a4; border-radius: 50%; color: #fff4d7; background: rgba(36,48,68,.82); font: 700 13px/1.1 ui-monospace,monospace; text-shadow: 0 1px 2px #000; box-shadow: 0 3px 12px #0007; display: grid; place-items: center; pointer-events: auto; padding: 0; user-select: none; }
   .touch-button.active { background: rgba(169,119,48,.95); transform: scale(.96); }
-  .run-button { width: 66px; height: 66px; margin-bottom: 5px; }.harvest-button { width: 82px; height: 82px; border-color: #d6b45e; background: rgba(112,72,37,.88); }
-  .zoom-controls { display: flex; flex-direction: column; gap: 8px; margin-right: 2px; }.zoom-button { width: 38px; height: 38px; font-size: 22px; }
+  .run-button { width: 60px; height: 60px; margin-bottom: 4px; }
+  .jump-button { width: 62px; height: 62px; margin-bottom: 4px; border-color: #93c9e8; background: rgba(34, 60, 88, 0.86); }
+  .harvest-button { width: 74px; height: 74px; border-color: #d6b45e; background: rgba(112,72,37,.88); }
+  .zoom-controls { display: flex; flex-direction: column; gap: 7px; margin-right: 2px; }.zoom-button { width: 36px; height: 36px; font-size: 20px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .screen-layer { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .menu-card { width: min(100%, 490px); padding: 16px 22px 14px; }
+  .eyebrow { margin-bottom: 6px; font-size: 9px; }
+  .menu-card h1 { font-size: clamp(26px, 6.8vh, 40px); }
+  .menu-card h2, .menu-dialog h2 { margin-bottom: 10px; font-size: 22px; }
+  .menu-subtitle { margin: 8px 0 12px; font-size: 12px; }
+  .menu-actions { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pause-card .menu-actions { grid-template-columns: 1fr; max-width: 300px; margin: 0 auto; }
+  .menu-actions button, .menu-dialog button:not(.dialog-close) { min-height: 40px; font-size: 11px; }
+  .menu-footnote { margin-top: 10px; }
+
+  #top-actions {
+    top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
+    flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 5px; max-width: 56vw;
+  }
+  #music-toggle, .hud-action { padding: 6px 9px; font-size: 10px; }
+  #status {
+    top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
+    padding: 5px 8px; font-size: 11px; line-height: 1.3;
+    max-width: min(44vw, calc(100vw - 260px));
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #summit-toast {
+    top: max(40px, calc(env(safe-area-inset-top) + 34px));
+    padding: 5px 11px; font-size: 11px;
+  }
+  .joystick {
+    left: max(16px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom));
+    width: 114px; height: 114px;
+  }
+  .joystick-stick { width: 44px; height: 44px; }
+  .touch-actions {
+    right: max(16px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  .run-button { width: 52px; height: 52px; font-size: 11px; }
+  .jump-button { width: 54px; height: 54px; font-size: 11px; }
+  .harvest-button { width: 66px; height: 66px; font-size: 11px; }
+  .zoom-button { width: 32px; height: 32px; font-size: 18px; }
 }
 @media (max-width: 390px) {
   .joystick { width: 120px; height: 120px; }.joystick-stick { width: 48px; height: 48px; }
-  .touch-actions { gap: 8px; }.run-button { width: 58px; height: 58px; }.harvest-button { width: 72px; height: 72px; }
+  .touch-actions { gap: 8px; }.run-button { width: 52px; height: 52px; }.jump-button { width: 54px; height: 54px; font-size: 11px; }.harvest-button { width: 68px; height: 68px; }
   .menu-card { padding: 28px 22px 22px; }
 }

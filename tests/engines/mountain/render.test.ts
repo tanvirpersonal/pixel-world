@@ -115,6 +115,27 @@ describe('paintChunkPixels', () => {
     }
     expect(diff / (n * 3)).toBeLessThan(40); // adjacent columns differ by far less than a random pair would
   });
+
+  it('shifts terrain snowline and palettes across seasons cleanly', () => {
+    const summer = paintChunkPixels(chunk, engine.config, zones, flowAt, 'summer');
+    const autumn = paintChunkPixels(chunk, engine.config, zones, flowAt, 'autumn');
+    const winter = paintChunkPixels(chunk, engine.config, zones, flowAt, 'winter');
+    expect(summer.some((v, i) => v !== autumn[i])).toBe(true);
+    expect(summer.some((v, i) => v !== winter[i])).toBe(true);
+    // Winter snowline stays bright & seamless across chunk borders
+    const left = engine.getChunk(3, 3);
+    const right = engine.getChunk(4, 3);
+    const n = engine.config.chunkTiles * engine.config.render.pixelsPerTile;
+    const wl = paintChunkPixels(left, engine.config, zones, flowAt, 'winter');
+    const wr = paintChunkPixels(right, engine.config, zones, flowAt, 'winter');
+    let diff = 0;
+    for (let y = 0; y < n; y++) {
+      const l = (y * n + n - 1) * 4;
+      const r = (y * n) * 4;
+      diff += Math.abs(wl[l] - wr[r]) + Math.abs(wl[l + 1] - wr[r + 1]) + Math.abs(wl[l + 2] - wr[r + 2]);
+    }
+    expect(diff / (n * 3)).toBeLessThan(40);
+  });
 });
 
 describe('sprites', () => {
@@ -140,6 +161,15 @@ describe('sprites', () => {
     const v1 = buildSprite('pine', 2, 1, false, false);
     const v2 = buildSprite('pine', 2, 4, false, false);
     expect(Array.from(v1.data)).not.toEqual(Array.from(v2.data));
+  });
+
+  it('varies birch and bush sprites across seasons', () => {
+    const summerBirch = buildSprite('birch', 2, 1, false, false, 'summer');
+    const autumnBirch = buildSprite('birch', 2, 1, false, false, 'autumn');
+    const winterBush = buildSprite('bush', 1, 2, true, false, 'winter');
+    const springBush = buildSprite('bush', 1, 2, false, false, 'spring');
+    expect(Array.from(summerBirch.data)).not.toEqual(Array.from(autumnBirch.data));
+    expect(Array.from(winterBush.data)).not.toEqual(Array.from(springBush.data));
   });
 
   it('downsamples while keeping the silhouette', () => {

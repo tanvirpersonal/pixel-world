@@ -1,6 +1,6 @@
 import type { ResolvedMountainConfig } from './MountainConfig';
 import { clamp01, hash01, smoothstep, valueNoise } from './MountainNoise';
-import { MountainZone, type MountainChunkData } from './MountainTypes';
+import { MountainZone, type MountainChunkData, type MountainSeason } from './MountainTypes';
 import type { ZoneModel } from './MountainZones';
 
 type RGB = readonly [number, number, number];
@@ -14,13 +14,46 @@ export const RAMPS = {
   rock: [[64, 64, 76], [88, 88, 100], [116, 114, 124], [146, 142, 150]],
   rockWarm: [[84, 72, 72], [110, 96, 90], [138, 122, 110], [164, 148, 132]],
   scree: [[78, 76, 84], [102, 100, 108], [128, 126, 132], [154, 150, 154]],
-  cliff: [[44, 44, 60], [64, 64, 82], [90, 90, 108], [118, 116, 130]],
-  snow: [[150, 172, 200], [196, 212, 232], [230, 238, 248], [250, 252, 255]],
+  cliff: [[40, 42, 58], [62, 64, 84], [92, 92, 112], [126, 122, 136]],
+  snow: [[144, 168, 200], [192, 210, 232], [228, 238, 248], [250, 252, 255]],
   frozen: [[54, 66, 92], [76, 92, 120], [102, 120, 148], [130, 148, 174]],
   ice: [[120, 170, 206], [150, 196, 226], [186, 222, 242], [216, 240, 252]],
   water: [[34, 88, 146], [46, 112, 172], [68, 142, 200], [112, 178, 224]],
   iceWater: [[58, 118, 168], [82, 144, 192], [116, 172, 214], [168, 210, 236]],
 } as const satisfies Record<string, Ramp>;
+
+type RampKey = keyof typeof RAMPS;
+
+const AUTUMN_RAMPS: Partial<Record<RampKey, Ramp>> = {
+  grass: [[74, 98, 42], [102, 126, 52], [132, 150, 62], [160, 172, 74]],
+  meadow: [[92, 106, 46], [124, 128, 52], [158, 146, 58], [192, 168, 70]],
+  forest: [[58, 52, 32], [82, 66, 36], [112, 80, 40], [142, 98, 46]],
+  rockWarm: [[92, 74, 68], [122, 98, 84], [152, 124, 102], [178, 152, 126]],
+};
+
+const SPRING_RAMPS: Partial<Record<RampKey, Ramp>> = {
+  grass: [[56, 114, 52], [80, 144, 62], [106, 172, 74], [134, 196, 90]],
+  meadow: [[74, 142, 66], [98, 168, 78], [126, 192, 92], [154, 214, 108]],
+  rock: [[62, 68, 82], [86, 94, 108], [114, 120, 132], [144, 148, 158]],
+};
+
+const WINTER_RAMPS: Partial<Record<RampKey, Ramp>> = {
+  grass: [[118, 134, 154], [148, 164, 182], [178, 192, 208], [208, 220, 232]],
+  meadow: [[126, 144, 166], [158, 176, 196], [190, 206, 224], [220, 232, 244]],
+  forest: [[54, 68, 84], [74, 92, 108], [100, 118, 134], [132, 148, 162]],
+  dirt: [[74, 72, 80], [96, 92, 98], [120, 114, 118], [144, 138, 140]],
+  rock: [[52, 58, 78], [76, 84, 106], [104, 112, 132], [136, 142, 160]],
+  rockWarm: [[62, 64, 80], [88, 90, 106], [118, 118, 132], [150, 148, 160]],
+  cliff: [[34, 38, 56], [56, 62, 84], [84, 92, 116], [116, 124, 146]],
+  water: [[58, 118, 168], [82, 144, 192], [116, 172, 214], [168, 210, 236]],
+};
+
+function seasonalRamp(key: RampKey, season: MountainSeason): Ramp {
+  if (season === 'winter') return WINTER_RAMPS[key] ?? RAMPS[key];
+  if (season === 'autumn') return AUTUMN_RAMPS[key] ?? RAMPS[key];
+  if (season === 'spring') return SPRING_RAMPS[key] ?? RAMPS[key];
+  return RAMPS[key];
+}
 
 const FLOWERS: readonly RGB[] = [
   [244, 214, 74],
@@ -31,17 +64,30 @@ const FLOWERS: readonly RGB[] = [
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
+function sampleGridBilinear(grid: Float32Array, stride: number, gxPos: number, gyPos: number): number {
+  const x0 = Math.max(0, Math.min(stride - 2, Math.floor(gxPos)));
+  const y0 = Math.max(0, Math.min(stride - 2, Math.floor(gyPos)));
+  const tx = clamp01(gxPos - x0);
+  const ty = clamp01(gyPos - y0);
+  const a = y0 * stride + x0;
+  const b = a + 1;
+  const c = a + stride;
+  const d = c + 1;
+  return grid[a] * (1 - tx) * (1 - ty) + grid[b] * tx * (1 - ty) + grid[c] * (1 - tx) * ty + grid[d] * tx * ty;
+}
+
 /**
  * Pure software painter: turns one chunk's elevation/terrain data into RGBA pixels.
  * Deterministic and canvas-free so it can be tested and (later) moved to a worker.
- * Light comes from the north-west; tones are quantized to 4-step ramps with ordered dithering
- * so transitions read as pixel art rather than smooth gradients.
+ * Light comes from the north-west; ridges cast directional shadows SE and steep cliffs
+ * render layered 3D rock faces; tones are quantized to 4-step ramps with ordered dithering.
  */
 export function paintChunkPixels(
   chunk: MountainChunkData,
   cfg: ResolvedMountainConfig,
   zones: ZoneModel,
   flowAt: (tx: number, ty: number) => number,
+  season: MountainSeason = 'summer',
 ): Uint8ClampedArray {
   const S = chunk.size;
   const ppt = cfg.render.pixelsPerTile;
@@ -57,6 +103,7 @@ export function paintChunkPixels(
   const fine = cfg.render.fineDetail;
   const aoOn = cfg.render.ambientOcclusion;
   const t = cfg.zoneThresholds;
+  const snowThresholdGate = season === 'winter' ? t.foothills - 0.05 : season === 'autumn' ? t.snow - 0.14 : t.snow - 0.1;
 
   // Per-grid-point gradient and curvature (clamped differences keep borders defined).
   const gx = new Float32Array(G * G);
@@ -122,12 +169,14 @@ export function paintChunkPixels(
     const r0 = (j0 + A) * G;
     const r1 = r0 + G;
     const tileJ = Math.min(S - 1, Math.floor(fy));
+    const gridY = p + A;
 
     for (let px = 0; px < N; px++) {
       const fx = (px + 0.5) / ppt;
       const wx = ox + fx;
       const i0 = colI0[px];
       const tx = colF[px];
+      const gridX = i0 + tx;
       const a = r0 + i0;
       const b = a + 1;
       const c = r1 + i0;
@@ -148,10 +197,10 @@ export function paintChunkPixels(
       const hpx = hash01(gpx, gpy, seed);
       const dither = bayer * 0.6 + hpx * 0.4;
 
-      const zone = zones.zoneFor(e, zones.jitterAt(wx, wy));
-      const snowAmt = e > t.snow - 0.1 ? zones.snowCoverAt(e, slope, wx, wy) : 0;
+      const zone = zones.zoneFor(e, zones.jitterAt(wx, wy), season);
+      const snowAmt = e > snowThresholdGate ? zones.snowCoverAt(e, slope, wx, wy, season) : 0;
 
-      let ramp: Ramp = RAMPS.grass;
+      let rampKey: RampKey = 'grass';
       let toneShift = 0;
       let rocky = false;
       let isWater = false;
@@ -175,7 +224,7 @@ export function paintChunkPixels(
         if (sum > thr) {
           isWater = true;
           waterEdge = sum < thr + 0.1;
-          ramp = zone >= MountainZone.SnowMountain || snowAmt > 0.3 ? RAMPS.iceWater : RAMPS.water;
+          rampKey = zone >= MountainZone.SnowMountain || snowAmt > 0.3 || season === 'winter' ? 'iceWater' : 'water';
           toneShift = waterEdge ? 1.4 : -0.2 + hpx * 0.5;
         }
       }
@@ -183,69 +232,83 @@ export function paintChunkPixels(
       if (!isWater) {
         const slopeRock = smoothstep(steep * 0.75, steep * 1.25, slope);
         if (snowAmt > 0.3 + 0.4 * dither) {
-          ramp = RAMPS.snow;
+          rampKey = 'snow';
         } else if (zone >= MountainZone.Foothills && slope >= cliff * (0.9 + 0.2 * dither)) {
-          ramp = RAMPS.cliff;
+          rampKey = 'cliff';
           rocky = true;
         } else {
           switch (zone) {
             case MountainZone.Lowland: {
-              ramp = RAMPS.grass;
+              rampKey = 'grass';
               const dirt = smoothstep(0.82, 0.96, zones.dirtNoiseAt(wx, wy)) * 0.6;
-              if (slopeRock * 0.8 > dither) ramp = RAMPS.rockWarm, rocky = true;
-              else if (dirt > dither) ramp = RAMPS.dirt;
+              if (slopeRock * 0.8 > dither) (rampKey = 'rockWarm'), (rocky = true);
+              else if (dirt > dither) rampKey = 'dirt';
               break;
             }
             case MountainZone.Foothills: {
-              ramp = RAMPS.meadow;
+              rampKey = 'meadow';
               const rockN = Math.max(slopeRock, smoothstep(0.8, 0.95, zones.rockNoiseAt(wx, wy)));
               const dirt = smoothstep(0.8, 0.94, zones.dirtNoiseAt(wx, wy)) * 0.6;
-              if (rockN > dither) ramp = RAMPS.rockWarm, rocky = true;
-              else if (dirt > dither) ramp = RAMPS.dirt;
+              if (rockN > dither) (rampKey = 'rockWarm'), (rocky = true);
+              else if (dirt > dither) rampKey = 'dirt';
               break;
             }
             case MountainZone.ForestMountain: {
-              ramp = RAMPS.forest;
+              rampKey = 'forest';
               const rockN = Math.max(slopeRock, smoothstep(0.62, 0.85, zones.rockNoiseAt(wx, wy)));
               const dirt = smoothstep(0.8, 0.92, zones.dirtNoiseAt(wx, wy)) * 0.6;
-              if (rockN > dither) ramp = RAMPS.rock, rocky = true;
-              else if (dirt > dither) ramp = RAMPS.dirt;
+              if (rockN > dither) (rampKey = 'rock'), (rocky = true);
+              else if (dirt > dither) rampKey = 'dirt';
               break;
             }
             case MountainZone.RockyHighlands: {
               rocky = true;
               const warm = zones.dirtNoiseAt(wx, wy) > 0.5;
-              ramp = slope > steep * 0.5 && zones.rockNoiseAt(wx, wy) > 0.5 ? RAMPS.scree : warm ? RAMPS.rockWarm : RAMPS.rock;
+              rampKey = slope > steep * 0.5 && zones.rockNoiseAt(wx, wy) > 0.5 ? 'scree' : warm ? 'rockWarm' : 'rock';
               break;
             }
             default:
               rocky = true;
-              ramp = RAMPS.frozen;
+              rampKey = 'frozen';
           }
 
           // Trails: thin level-set lines of smooth noise (matches the tile Path flag).
           if (zone >= MountainZone.Foothills && zone <= MountainZone.SnowMountain && slope < steep && snowAmt < 0.5) {
             if (Math.abs(zones.pathNoiseAt(wx, wy) - 0.5) < 0.028 && zones.pathMaskAt(wx, wy)) {
-              ramp = zone >= MountainZone.SnowMountain ? RAMPS.ice : zone === MountainZone.RockyHighlands ? RAMPS.scree : RAMPS.dirt;
+              rampKey = zone >= MountainZone.SnowMountain || season === 'winter' ? 'ice' : zone === MountainZone.RockyHighlands ? 'scree' : 'dirt';
               toneShift += 0.6;
               rocky = false;
             }
           }
         }
 
-        // Rock strata banding.
-        if (rocky && fine && ramp !== RAMPS.snow) {
-          const band = Math.floor(e * 90 + valueNoise(wx / 6, wy / 6, seed + 5) * 4);
-          if (band & 1) toneShift -= 0.3;
+        // 3D Vertical Cliff Face Relief & Strata on steep drops facing south/east
+        if (rocky && rampKey !== 'snow') {
+          const southDrop = clamp01((-sy - steep * 0.35) / (cliff * 0.7));
+          if (southDrop > 0.1) {
+            // Vertical rock face shadow & crisp ledge overhang lip
+            toneShift -= southDrop * 0.65;
+            if (curv < -0.004) toneShift += 0.55;
+          }
+          if (fine) {
+            const band = Math.floor(e * 92 + valueNoise(wx / 6, wy / 6, seed + 5) * 4);
+            if (band & 1) toneShift -= southDrop > 0.2 ? 0.45 : 0.3;
+            // Subtle vertical fracture cracks on cliff faces
+            if (rampKey === 'cliff' && hash01(Math.floor(gpx / 2), Math.floor(gpy / 3), seed + 41) > 0.88) {
+              toneShift -= 0.4;
+            }
+          }
         }
+
         // Ridge crest highlight and pebbles.
-        if (zone >= MountainZone.Foothills && curv < -0.006) toneShift += 0.45;
+        if (zone >= MountainZone.Foothills && curv < -0.006) toneShift += 0.55;
         if (fine && rocky && hash01(gpx, gpy, seed + 9) > 0.965) toneShift += 1;
-        // Grass tufts and flowers.
-        if (fine && (ramp === RAMPS.grass || ramp === RAMPS.meadow || ramp === RAMPS.forest)) {
+
+        // Grass tufts and seasonal flowers (suppressed in deep winter).
+        if (fine && season !== 'winter' && (rampKey === 'grass' || rampKey === 'meadow' || rampKey === 'forest')) {
           const tuft = hash01(gpx, gpy, seed + 13);
           if (tuft > 0.93) toneShift -= 1.1;
-          else if (ramp === RAMPS.meadow && tuft < 0.0035) {
+          else if (rampKey === 'meadow' && tuft < (season === 'spring' ? 0.006 : 0.0035)) {
             const f = FLOWERS[Math.floor(hash01(gpx, gpy, seed + 17) * FLOWERS.length)];
             const o = (py * N + px) * 4;
             out[o] = f[0];
@@ -257,13 +320,27 @@ export function paintChunkPixels(
         }
       }
 
-      // Hillshade (NW light), ambient occlusion in concavities, per-pixel grain.
-      const strength = rocky ? 12 : 9;
-      let lit = 0.5 + (sx + sy) * strength;
+      // Directional NW->SE cast shadows from taller nearby ridges (seamless inside 2-tile apron).
+      let castShadow = 0;
+      if (!isWater && zone >= MountainZone.Foothills) {
+        const raySteps = [0.55, 1.1, 1.7];
+        for (let rs = 0; rs < raySteps.length; rs++) {
+          const dist = raySteps[rs];
+          const sampleE = sampleGridBilinear(grid, G, gridX - 0.707 * dist, gridY - 0.707 * dist);
+          const blocker = sampleE - e - dist * 0.045;
+          if (blocker > 0) {
+            castShadow = Math.max(castShadow, clamp01(blocker * 18));
+          }
+        }
+      }
+
+      // Hillshade (NW light), ambient occlusion in concavities, directional cast shadow, per-pixel grain.
+      const strength = rocky ? 13 : 9;
+      let lit = 0.5 + (sx + sy) * strength - castShadow * 0.42;
       if (aoOn && !isWater) lit -= clamp01(curv * 28) * 0.45;
       const tone = lit * 3 + (dither - 0.5) * 0.7 + toneShift;
       const idx = tone <= 0 ? 0 : tone >= 3 ? 3 : Math.round(tone);
-      const col = ramp[idx];
+      const col = seasonalRamp(rampKey, season)[idx];
       const o = (py * N + px) * 4;
       out[o] = col[0];
       out[o + 1] = col[1];

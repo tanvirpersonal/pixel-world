@@ -1,7 +1,36 @@
 import { MountainEngine, MountainRenderer, MountainZone } from '../engines/mountain';
-import type { MountainDepthItem, MountainQuality, MountainView } from '../engines/mountain';
+import type {
+  Mountain,
+  MountainDepthItem,
+  MountainQuality,
+  MountainSeason,
+  MountainView,
+  ResourceDeposit,
+  TileRect,
+  WildlifeSpawn,
+} from '../engines/mountain';
+import type { ClimbHazard } from '../player/Climbing';
+import { MountainOutcrops, type MineOutcome } from './MountainOutcrops';
+import { MountainWildlifeActors } from './MountainWildlifeActors';
 import { Terrain } from './Terrain';
 import type { TileMap } from './TileMap';
+
+export interface MountainTileInfo {
+  elevationMeters: number;
+  zone: MountainZone;
+  zoneName: string;
+  hazard: ClimbHazard;
+  mountain: Mountain | null;
+}
+
+const ZONE_LABELS: Record<MountainZone, string> = {
+  [MountainZone.Lowland]: 'Lowland',
+  [MountainZone.Foothills]: 'Foothills',
+  [MountainZone.ForestMountain]: 'Forest Slope',
+  [MountainZone.RockyHighlands]: 'Rocky Highlands',
+  [MountainZone.SnowMountain]: 'Snowfields',
+  [MountainZone.Summit]: 'Summit',
+};
 
 /**
  * Host adapter that activates the Mountain Engine inside the game map.
@@ -11,9 +40,12 @@ import type { TileMap } from './TileMap';
 export class MountainLayer {
   private readonly engine: MountainEngine;
   private readonly renderer: MountainRenderer;
+  private readonly outcrops = new MountainOutcrops();
+  private readonly wildlife = new MountainWildlifeActors();
   private readonly owned: Uint8Array;
   private readonly wall: Uint8Array;
   private readonly highForest: Uint8Array;
+  private season: MountainSeason = 'summer';
 
   constructor(private readonly map: TileMap, seed: number, tileSize: number, quality: MountainQuality = 'medium') {
     this.engine = MountainEngine.create({ seed, widthTiles: map.width, heightTiles: map.height, tileSize, quality });
@@ -56,10 +88,29 @@ export class MountainLayer {
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         if (!this.owns(x, y)) continue;
-        const soil = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !this.owns(x + dx, y + dy) && map.isWalkable(x + dx, y + dy));
-        if (soil) this.wall[y * map.width + x] = 1;
+        let touchesSoil = false;
+        for (let dy = -1; dy <= 1 && !touchesSoil; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            if (!this.owns(x + dx, y + dy) && map.isWalkable(x + dx, y + dy)) {
+              touchesSoil = true;
+              break;
+            }
+          }
+        }
+        if (touchesSoil) this.wall[y * map.width + x] = 1;
       }
     }
+  }
+
+  getSeason(): MountainSeason {
+    return this.season;
+  }
+
+  setSeason(season: MountainSeason): void {
+    if (this.season === season) return;
+    this.season = season;
+    this.renderer.setSeason(season);
   }
 
   /** Forest on the middle slopes, which should grow conifers. */
@@ -67,26 +118,91 @@ export class MountainLayer {
     return this.map.inBounds(x, y) && this.highForest[y * this.map.width + x] === 1;
   }
 
-  /** Steep engine slopes, plus the rim where rock meets soil, must be climbed. */
+  /** Steep engine slopes, plus every rim edge and corner where rock meets soil, must be climbed. */
   isWall = (x: number, y: number): boolean => this.map.inBounds(x, y) && this.wall[y * this.map.width + x] === 1;
 
-  /** A fall ends on the nearest walkable ground, preferring the lowest. */
+  /** Normalized uphill vector pointing toward higher mountain elevation at (tx, ty). */
+  slopeVector = (tx: number, ty: number): { x: number; y: number } | null => {
+    const gx = this.engine.elevationAt(tx + 1, ty) - this.engine.elevationAt(tx - 1, ty);
+    const gy = this.engine.elevationAt(tx, ty + 1) - this.engine.elevationAt(tx, ty - 1);
+    const len = Math.hypot(gx, gy);
+    if (len < 1e-5) return null;
+    return { x: gx / len, y: gy / len };
+  };
+
+  /** Cold / extreme altitude hazard at a tile for climbing grip & HUD cues. */
+  hazardAt = (x: number, y: number): ClimbHazard => {
+    const tile = this.engine.tileAt(x, y);
+    if (!tile) return 'none';
+    if (tile.zone === MountainZone.Summit) return 'extreme';
+    if (tile.zone === MountainZone.SnowMountain) return 'cold';
+    return 'none';
+  };
+
+  tileInfoAt(x: number, y: number): MountainTileInfo {
+    const tile = this.engine.tileAt(x, y);
+    if (!tile) {
+      return {
+        elevationMeters: 0,
+        zone: MountainZone.Lowland,
+        zoneName: ZONE_LABELS[MountainZone.Lowland],
+        hazard: 'none',
+        mountain: null,
+      };
+    }
+    const hazard: ClimbHazard = tile.zone === MountainZone.Summit
+      ? 'extreme'
+      : tile.zone === MountainZone.SnowMountain ? 'cold' : 'none';
+    return {
+      elevationMeters: Math.round(tile.meters),
+      zone: tile.zone,
+      zoneName: ZONE_LABELS[tile.zone],
+      hazard,
+      mountain: tile.mountainId ? (this.engine.getMountain(tile.mountainId) ?? null) : null,
+    };
+  }
+
+  /** Returns the mountain if the player is standing on or immediately beside its summit tile. */
+  checkSummitDiscovery(tx: number, ty: number): Mountain | null {
+    for (const m of this.engine.mountains) {
+      const dist = Math.hypot(tx - m.position.tx, ty - m.position.ty);
+      if (dist <= 2.5) return m;
+    }
+    return null;
+  }
+
+  getMountains(): readonly Mountain[] {
+    return this.engine.mountains;
+  }
+
+  /** A fall ends on the nearest downhill walkable ground, falling back to any walkable ground. */
   fallTarget = (x: number, y: number): { x: number; y: number } | null => {
     const T = this.engine.config.tileSize;
+    const originElev = this.engine.elevationAt(x, y);
+    let fallback: { x: number; y: number } | null = null;
+    let fallbackElev = Infinity;
+
     for (let r = 1; r <= 12; r++) {
-      let best: { x: number; y: number } | null = null;
-      let low = Infinity;
+      let bestDown: { x: number; y: number } | null = null;
+      let lowDown = Infinity;
       for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx++) {
           const tx = x + dx, ty = y + dy;
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !this.map.isWalkable(tx, ty) || this.isWall(tx, ty)) continue;
           const e = this.engine.elevationAt(tx, ty);
-          if (e < low) { low = e; best = { x: (tx + 0.5) * T, y: (ty + 0.5) * T }; }
+          const pos = { x: (tx + 0.5) * T, y: (ty + 0.5) * T };
+          if (e < originElev - 0.002 && e < lowDown) {
+            lowDown = e;
+            bestDown = pos;
+          } else if (e < fallbackElev) {
+            fallbackElev = e;
+            fallback = pos;
+          }
         }
       }
-      if (best) return best;
+      if (bestDown) return bestDown;
     }
-    return null;
+    return fallback;
   };
 
   owns(x: number, y: number): boolean {
@@ -98,19 +214,83 @@ export class MountainLayer {
     return this.renderer.hasChunk(Math.floor(x / S), Math.floor(y / S));
   }
 
+  private viewRect(view: MountainView, padTiles = 2): TileRect {
+    const T = this.engine.config.tileSize;
+    return {
+      minTx: Math.max(0, Math.floor(view.x / T) - padTiles),
+      minTy: Math.max(0, Math.floor(view.y / T) - padTiles),
+      maxTx: Math.min(this.map.width - 1, Math.ceil((view.x + view.width) / T) + padTiles),
+      maxTy: Math.min(this.map.height - 1, Math.ceil((view.y + view.height) / T) + padTiles),
+    };
+  }
+
+  private readyDepositsIn(rect: TileRect): ResourceDeposit[] {
+    const out: ResourceDeposit[] = [];
+    for (const { cx, cy } of this.engine.chunksInRect(rect)) {
+      if (!this.renderer.hasChunk(cx, cy)) continue;
+      for (const r of this.engine.getChunk(cx, cy).resources) {
+        if (r.tx >= rect.minTx && r.tx <= rect.maxTx && r.ty >= rect.minTy && r.ty <= rect.maxTy) {
+          out.push(r);
+        }
+      }
+    }
+    return out;
+  }
+
+  private readyWildlifeIn(rect: TileRect): WildlifeSpawn[] {
+    const out: WildlifeSpawn[] = [];
+    for (const { cx, cy } of this.engine.chunksInRect(rect)) {
+      if (!this.renderer.hasChunk(cx, cy)) continue;
+      for (const w of this.engine.getChunk(cx, cy).wildlife) {
+        if (w.tx >= rect.minTx && w.tx <= rect.maxTx && w.ty >= rect.minTy && w.ty <= rect.maxTy) {
+          out.push(w);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Mine the nearest visible resource outcrop in front of the player. */
+  mineNearest(px: number, py: number, fx: number, fy: number, maxDist = 28): MineOutcome | null {
+    const T = this.engine.config.tileSize;
+    const tx = Math.floor(px / T);
+    const ty = Math.floor(py / T);
+    const rect: TileRect = {
+      minTx: Math.max(0, tx - 3),
+      minTy: Math.max(0, ty - 3),
+      maxTx: Math.min(this.map.width - 1, tx + 3),
+      maxTy: Math.min(this.map.height - 1, ty + 3),
+    };
+    const deposits = this.engine.resourcesIn(rect);
+    return this.outcrops.mineNearest(deposits, px, py, fx, fy, maxDist);
+  }
+
+  updateWildlife(view: MountainView, dt: number, playerX: number, playerY: number, time: number): void {
+    const spawns = this.readyWildlifeIn(this.viewRect(view, 5));
+    this.wildlife.update(spawns, dt, playerX, playerY, time);
+  }
+
+  getActiveWildlifeCount(): number {
+    return this.wildlife.getActiveActorCount();
+  }
+
   /** Paint missing chunks under a time budget, then blit them. Draw game tiles on top afterwards. */
   drawGround(ctx: CanvasRenderingContext2D, view: MountainView): void {
     this.renderer.prepare(view, 6);
     this.renderer.drawTerrain(ctx, view);
   }
 
-  /** Small plants on rock and snow only; trees come from the game's own forests. */
-  depthItems(ctx: CanvasRenderingContext2D, view: MountainView): MountainDepthItem[] {
+  /** Small plants, mineable outcrops, and animated wildlife sorted by base y. */
+  depthItems(ctx: CanvasRenderingContext2D, view: MountainView, time = 0): MountainDepthItem[] {
     const T = this.engine.config.tileSize;
-    return this.renderer.getDepthItems(
+    const plants = this.renderer.getDepthItems(
       ctx,
       view,
       (v) => v.kind !== 'pine' && v.kind !== 'birch' && this.owns(Math.floor(v.x / T), Math.floor(v.y / T)),
     );
+    const deposits = this.readyDepositsIn(this.viewRect(view, 2));
+    const outcrops = this.outcrops.getDepthItems(ctx, deposits, this.season, time);
+    const animals = this.wildlife.getDepthItems(ctx, view, this.season, time);
+    return [...plants, ...outcrops, ...animals];
   }
 }

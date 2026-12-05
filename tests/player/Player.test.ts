@@ -99,4 +99,70 @@ describe('Player', () => {
       }
     }
   });
+
+  it('jumps cleanly with airborne arc, landing squash, and connected pixels in all directions', () => {
+    const map = new TileMap(16, 16);
+    const p = new Player(80, 80);
+
+    // Initiate jump
+    p.update(map, [1, 0], false, 0.05, undefined, Math.random, true);
+    expect(p.jumping).toBe(true);
+    expect(p.jumpZ).toBeGreaterThan(0);
+
+    // Verify rising and falling jump sprites stay connected in every facing direction
+    for (const vz of [60, -40]) {
+      p.jumpVz = vz;
+      for (const facing of ['down', 'up', 'left', 'right'] as const) {
+        p.facing = facing;
+        const { ctx, pixels } = createPixelGridCtx();
+        p.draw(ctx);
+        expect(pixels.size).toBeGreaterThan(55);
+        expect(countComponents(pixels), `jump ${facing} vz=${vz} had detached pixels`).toBe(1);
+      }
+    }
+
+    // Complete jump arc back to ground
+    for (let i = 0; i < 20 && p.jumping; i++) {
+      p.update(map, [1, 0], false, 0.05);
+    }
+    expect(p.jumping).toBe(false);
+    expect(p.jumpZ).toBe(0);
+    expect(p.landingSquash).toBeGreaterThan(0);
+  });
+
+  it('renders connected climbing poses on N, S, E, W, and diagonal mountain corners', () => {
+    const map = new TileMap(16, 16);
+    const slopes: Array<{ name: string; wall: { x: number; y: number } }> = [
+      { name: 'south-face', wall: { x: 0, y: -1 } },
+      { name: 'north-face', wall: { x: 0, y: 1 } },
+      { name: 'east-face', wall: { x: -1, y: 0 } },
+      { name: 'west-face', wall: { x: 1, y: 0 } },
+      { name: 'ne-corner', wall: { x: -0.7, y: 0.7 } },
+      { name: 'nw-corner', wall: { x: 0.7, y: 0.7 } },
+      { name: 'se-corner', wall: { x: -0.7, y: -0.7 } },
+      { name: 'sw-corner', wall: { x: 0.7, y: -0.7 } },
+    ];
+
+    for (const s of slopes) {
+      const p = new Player(80, 80);
+      const world = {
+        isWall: () => true,
+        fallTarget: () => ({ x: 80, y: 120 }),
+        slopeVector: () => s.wall,
+      };
+      for (const tick of [0.05, 0.18]) {
+        p.update(map, [s.wall.x, s.wall.y], false, tick, world, () => 0.99);
+        expect(p.climb?.phase).toBe('climb');
+
+        const { ctx, pixels } = createPixelGridCtx();
+        p.draw(ctx);
+        // Exclude the floating overhead grip bar (at y - 27..y - 24) to check body connectivity
+        const bodyPixels = new Set(
+          [...pixels].filter((k) => Number(k.split(',')[1]) > Math.round(p.box.y) - 23),
+        );
+        expect(bodyPixels.size).toBeGreaterThan(55);
+        expect(countComponents(bodyPixels), `${s.name} tick=${tick} climb pose had detached body pixels`).toBe(1);
+      }
+    }
+  });
 });
