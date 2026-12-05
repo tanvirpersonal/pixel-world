@@ -58,3 +58,7 @@ Tests cover the 1% spawn rule, house spacing, door-to-road adjacency, non-overla
 
 ## NPC house art integration (2026-12-05)
 NPC village houses now reuse the same `paintCabin` sprite painter as player Build Mode cabins instead of the separate small flat-color house illustration. Profession-specific cabin variants and small sign accents distinguish farmer, woodcutter, hunter, builder, guard and trader homes while keeping the same pixel-art architecture. This intentionally reuses the existing four Build Mode cabin roof variants; it does not add unrelated house models. Visual browser verification is pending.
+
+
+## NPC Player-controller integration (2026-12-05)
+Each living NPC now has a runtime `Player` controller. The AI selects a destination and direction, while the shared `Player.update()` handles movement speed/animation state, collision and wall sliding, mountain climbing, water entry, surface swimming, deep-water diving, oxygen drain and automatic surfacing. NPC rendering now calls the same `Player.draw()` implementation, so land, surface-swim and underwater poses match the player instead of the previous simplified NPC sprite. Runtime controllers are rebuilt from saved citizen positions and are not added to save data. NPCs dive when crossing deep water and have the same oxygen/surfacing behaviour; this is not a separate drowning-death mechanic because the player controller itself auto-surfaces when oxygen runs out. Validation and visual testing are pending.
