@@ -1,9 +1,33 @@
 import type { Season } from '../../pixel-trees/src/index.js';
+import {
+  animalGroupsInRect,
+  createAnimal,
+  createAnimalsForGroup,
+  createCarcass,
+  drawAnimal,
+  drawCarcass,
+  drawEgg,
+  ensureLife,
+  getAnimalSpec,
+  getAnimalVariant,
+  getBio,
+  GROUP_TRAITS,
+  offspring,
+  stepLife,
+  stepWildlife,
+  type AnimalEntity,
+  type AnimalSpecies,
+  type Carcass,
+  type DeathCause,
+  type Egg,
+  type PlantFood,
+  type WildlifeWorld,
+} from '../engines/wildlife';
 import { Terrain } from '../world/Terrain';
 import type { TileMap } from '../world/TileMap';
+import { worldClock } from '../world/TimeCycle';
 import { stepMobPool, type MobAttackEvent } from './MobAI';
-import { drawMobEntity } from './MobRenderer';
-import { createMobEntitiesForGroup, MOB_SPECIES_SPECS, spawnGroupsInRect } from './MobSpawner';
+import { createMobEntitiesForGroup, spawnGroupsInRect } from './MobSpawner';
 import type {
   MobDepthItem,
   MobEntity,
@@ -13,7 +37,6 @@ import type {
   MobSpecies,
   MobWorldQuery,
 } from './MobTypes';
-import { getMobVariant } from './MobVariants';
 
 interface MobParticle {
   x: number;
@@ -26,20 +49,38 @@ interface MobParticle {
   kind: 'heart' | 'spark';
 }
 
-const TERRITORIAL_STRIKE_SPECIES = new Set<MobSpecies>([
+const TERRITORIAL_STRIKE_SPECIES = new Set<AnimalSpecies>([
   'wild_boar',
   'mountain_goat',
   'rhinoceros',
   'elephant',
   'snake',
+  'crocodile',
+  'bee',
+  'spider',
+  'crab',
 ]);
 
+/** Most animals of one species allowed close together before breeding pauses. */
+const CROWD_LIMIT = 6;
+const CROWD_RADIUS = 170;
+const TOTAL_LIMIT = 180;
+
+/** Code outside this folder only reads the shared entity fields. */
+const asMob = (a: AnimalEntity): MobEntity => a as unknown as MobEntity;
+
 export class MobManager {
-  private readonly groups = new Map<string, MobEntity[]>();
-  private readonly lastSeen = new Map<string, number>();
+  /** Groups stay in memory after leaving view, so deaths and births are remembered for the session. */
+  private readonly groups = new Map<string, AnimalEntity[]>();
+  private activeIds = new Set<string>();
   private readonly giftedIds = new Set<string>();
   private readonly particles: MobParticle[] = [];
-  private readonly worldQuery: MobWorldQuery;
+  private eggs: Egg[] = [];
+  private carcasses: Carcass[] = [];
+  private season: Season = 'summer';
+  private hunting = false;
+  private readonly worldQuery: WildlifeWorld;
+  private readonly reflexWorld: MobWorldQuery;
 
   constructor(
     private readonly map: TileMap,
@@ -47,24 +88,25 @@ export class MobManager {
     private readonly tileSize: number,
     isMountainWall: (tx: number, ty: number) => boolean = () => false,
   ) {
+    const isWater = (tx: number, ty: number): boolean => {
+      const t = this.map.get(tx, ty);
+      return t === Terrain.Water || t === Terrain.DeepWater;
+    };
     this.worldQuery = {
-      isWater: (tx: number, ty: number): boolean => {
+      isWater,
+      hasPlant: (plant: PlantFood, tx: number, ty: number): boolean => {
         const t = this.map.get(tx, ty);
-        return t === Terrain.Water || t === Terrain.DeepWater;
+        if (plant === 'algae') return isWater(tx, ty) || t === Terrain.Sand;
+        if (t === Terrain.Grass) return true;
+        if (t === Terrain.Forest) return plant !== 'grass' && plant !== 'nectar';
+        return t === Terrain.Foothills && (plant === 'grass' || plant === 'seeds');
       },
-      isDeepWater: (tx: number, ty: number): boolean => {
-        return this.map.get(tx, ty) === Terrain.DeepWater;
-      },
-      isPassable: (species: MobSpecies, tx: number, ty: number): boolean => {
+      isPassable: (species: AnimalSpecies, tx: number, ty: number): boolean => {
         if (!this.map.inBounds(tx, ty)) return false;
         const t = this.map.get(tx, ty);
-        const spec = MOB_SPECIES_SPECS[species];
-        if (spec.habitat === 'air') {
-          return t !== Terrain.DeepWater;
-        }
-        if (spec.habitat === 'water') {
-          return t === Terrain.Water || t === Terrain.DeepWater;
-        }
+        const spec = getAnimalSpec(species);
+        if (spec.habitat === 'air') return t !== Terrain.DeepWater;
+        if (spec.habitat === 'water') return isWater(tx, ty);
         if (t === Terrain.Water) return spec.canSwim;
         if (t === Terrain.DeepWater) return false;
         if (species === 'mountain_goat' || species === 'marmot') {
@@ -72,6 +114,11 @@ export class MobManager {
         }
         return this.map.isWalkable(tx, ty) && !isMountainWall(tx, ty);
       },
+    };
+    this.reflexWorld = {
+      isWater,
+      isDeepWater: (tx, ty) => this.map.get(tx, ty) === Terrain.DeepWater,
+      isPassable: (species: MobSpecies, tx, ty) => this.worldQuery.isPassable(species, tx, ty),
     };
   }
 
@@ -82,51 +129,42 @@ export class MobManager {
     player: MobPlayerSnapshot,
   ): MobAttackEvent[] {
     const clampedDt = Math.min(0.05, Math.max(0, dt));
-    const pad = 5;
-    let minTx = Math.floor(view.x / this.tileSize) - pad;
-    let minTy = Math.floor(view.y / this.tileSize) - pad;
-    let maxTx = Math.ceil((view.x + view.width) / this.tileSize) + pad;
-    let maxTy = Math.ceil((view.y + view.height) / this.tileSize) + pad;
-    if (!this.map.infinite) {
-      minTx = Math.max(0, minTx);
-      minTy = Math.max(0, minTy);
-      maxTx = Math.min(this.map.width - 1, maxTx);
-      maxTy = Math.min(this.map.height - 1, maxTy);
+    this.hunting = player.running;
+    this.syncGroups(view);
+
+    const pool = this.activeAnimals();
+    for (const a of pool) {
+      const event = stepLife(a, clampedDt);
+      if (event === 'birth') this.birth(a);
+      else if (event) this.bury(a, event);
     }
 
-    const visibleGroups = spawnGroupsInRect(this.map, this.seed, minTx, minTy, maxTx, maxTy);
-    const activeIds = new Set<string>();
+    const living = pool.filter((a) => !a.dead);
+    const result = stepWildlife(living, {
+      dt: clampedDt,
+      time,
+      player,
+      world: this.worldQuery,
+      tileSize: this.tileSize,
+      progress: worldClock.progress,
+      season: this.season,
+      carcasses: this.carcasses,
+    });
+    for (const kill of result.kills) this.bury(kill.prey, 'hunted');
+    const hunted = new Set(result.kills.map((k) => k.prey));
+    for (const a of living) if (a.dead && a.species === 'bee' && !hunted.has(a)) this.bury(a, 'sting');
+    this.eggs.push(...result.eggs);
+    this.stepEggs(clampedDt);
 
-    for (const g of visibleGroups) {
-      activeIds.add(g.groupId);
-      this.lastSeen.set(g.groupId, time);
-      if (!this.groups.has(g.groupId)) {
-        const entities = createMobEntitiesForGroup(g, this.tileSize).filter((e) =>
-          this.worldQuery.isPassable(e.species, Math.floor(e.x / this.tileSize), Math.floor(e.y / this.tileSize)),
-        );
-        this.groups.set(g.groupId, entities);
-      }
-    }
+    for (const c of this.carcasses) c.ttl -= clampedDt;
+    this.carcasses = this.carcasses.filter((c) => c.ttl > 0 && (c.loot.length > 0 || c.meat > 0));
 
-    for (const [id, seenAt] of this.lastSeen) {
-      if (!activeIds.has(id) && time - seenAt > 18) {
-        const ents = this.groups.get(id);
-        const hasCompanion = ents?.some((m) => !m.dead && m.befriendedTimer > 0) ?? false;
-        if (!hasCompanion) {
-          this.groups.delete(id);
-          this.lastSeen.delete(id);
-        }
-      }
-    }
-
-    const pool: MobEntity[] = [];
-    for (const list of this.groups.values()) {
-      for (const m of list) {
-        if (!m.dead) pool.push(m);
-      }
-    }
-
-    const attacks = stepMobPool(pool, clampedDt, time, player, this.worldQuery, this.tileSize);
+    // Original AI handles how the first twenty species react to the player.
+    const reflex = result.reflex.filter((a) => !a.dead) as MobEntity[];
+    const attacks: MobAttackEvent[] = [
+      ...stepMobPool(reflex, clampedDt, time, player, this.reflexWorld, this.tileSize),
+      ...result.attacks.map((hit) => ({ mob: asMob(hit.mob), damage: hit.damage })),
+    ];
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -142,14 +180,155 @@ export class MobManager {
     return attacks;
   }
 
-  getActiveMobs(): MobEntity[] {
-    const out: MobEntity[] = [];
-    for (const list of this.groups.values()) {
-      for (const m of list) if (!m.dead) out.push(m);
+  private syncGroups(view: { x: number; y: number; width: number; height: number }): void {
+    const pad = 5;
+    let minTx = Math.floor(view.x / this.tileSize) - pad;
+    let minTy = Math.floor(view.y / this.tileSize) - pad;
+    let maxTx = Math.ceil((view.x + view.width) / this.tileSize) + pad;
+    let maxTy = Math.ceil((view.y + view.height) / this.tileSize) + pad;
+    if (!this.map.infinite) {
+      minTx = Math.max(0, minTx);
+      minTy = Math.max(0, minTy);
+      maxTx = Math.min(this.map.width - 1, maxTx);
+      maxTy = Math.min(this.map.height - 1, maxTy);
+    }
+
+    const active = new Set<string>();
+    const add = (id: string, create: () => AnimalEntity[]): void => {
+      active.add(id);
+      if (this.groups.has(id)) return;
+      const members = create().filter((e) =>
+        this.worldQuery.isPassable(e.species, Math.floor(e.x / this.tileSize), Math.floor(e.y / this.tileSize)),
+      );
+      for (const m of members) ensureLife(m);
+      this.groups.set(id, members);
+    };
+    for (const g of spawnGroupsInRect(this.map, this.seed, minTx, minTy, maxTx, maxTy)) {
+      add(g.groupId, () => {
+        const members: AnimalEntity[] = createMobEntitiesForGroup(g, this.tileSize);
+        members.forEach((m, i) => {
+          m.life = createAnimal(m.species, m.id, m.x, m.y, m.seed).life;
+          if (i < 2) m.life!.sex = i === 0 ? 'f' : 'm';
+        });
+        return members;
+      });
+    }
+    for (const g of animalGroupsInRect(this.map, this.seed, minTx, minTy, maxTx, maxTy)) {
+      add(g.groupId, () => createAnimalsForGroup(g, this.tileSize));
+    }
+    this.activeIds = active;
+    // Forget the oldest far-away groups so long journeys stay light on memory.
+    for (const id of this.groups.keys()) {
+      if (this.groups.size <= 400) break;
+      if (!active.has(id)) this.groups.delete(id);
+    }
+  }
+
+  private activeAnimals(): AnimalEntity[] {
+    const out: AnimalEntity[] = [];
+    for (const [id, list] of this.groups) {
+      const visible = this.activeIds.has(id);
+      for (const m of list) if (!m.dead && (visible || m.befriendedTimer > 0)) out.push(m);
     }
     return out;
   }
 
+  private groupIdOf(animalId: string): string {
+    return animalId.split(/[#+]/)[0];
+  }
+
+  /** How many more animals of this species fit around a point. */
+  private roomFor(species: AnimalSpecies, x: number, y: number): number {
+    const pool = this.activeAnimals();
+    const near = pool.filter((a) => a.species === species && Math.hypot(a.x - x, a.y - y) < CROWD_RADIUS).length;
+    return Math.max(0, Math.min(CROWD_LIMIT - near, TOTAL_LIMIT - pool.length));
+  }
+
+  private join(motherId: string, babies: AnimalEntity[], home: { x: number; y: number }): void {
+    const groupId = this.groupIdOf(motherId);
+    const list = this.groups.get(groupId) ?? [];
+    for (const baby of babies) {
+      baby.homeX = home.x;
+      baby.homeY = home.y;
+      list.push(baby);
+    }
+    this.groups.set(groupId, list);
+  }
+
+  private birth(mother: AnimalEntity): void {
+    const babies = offspring(
+      { species: mother.species, variantId: mother.variantId, x: mother.x, y: mother.y, motherId: mother.id, seed: mother.seed },
+      this.groupIdOf(mother.id),
+      this.roomFor(mother.species, mother.x, mother.y),
+    );
+    this.join(mother.id, babies, { x: mother.homeX, y: mother.homeY });
+    if (babies.length) this.spawnParticles(mother.x, mother.y - 8, 'heart', 3);
+  }
+
+  private stepEggs(dt: number): void {
+    for (const egg of this.eggs) {
+      egg.timer -= dt;
+      if (egg.timer > 0) continue;
+      const babies = offspring(
+        { species: egg.species, variantId: egg.variantId, x: egg.x, y: egg.y, motherId: egg.motherId, seed: egg.motherId.length * 7907 + Math.floor(egg.x) },
+        this.groupIdOf(egg.motherId),
+        this.roomFor(egg.species, egg.x, egg.y),
+      );
+      this.join(egg.motherId, babies, { x: egg.x, y: egg.y });
+    }
+    this.eggs = this.eggs.filter((e) => e.timer > 0);
+  }
+
+  private bury(animal: AnimalEntity, cause: DeathCause): Carcass {
+    const carcass = createCarcass(animal, cause);
+    animal.dead = true;
+    this.carcasses.push(carcass);
+    if (this.carcasses.length > 60) this.carcasses.shift();
+    return carcass;
+  }
+
+  getActiveMobs(): MobEntity[] {
+    return this.activeAnimals().map(asMob);
+  }
+
+  /** Remains on the ground that can still be searched. */
+  getCarcasses(): readonly Carcass[] {
+    return this.carcasses;
+  }
+
+  getEggs(): readonly Egg[] {
+    return this.eggs;
+  }
+
+  private nearestAnimal(px: number, py: number, maxDist: number, underwater: boolean, playerInWater: boolean): AnimalEntity | null {
+    let best: AnimalEntity | null = null;
+    let bestDist = maxDist;
+    for (const m of this.activeAnimals()) {
+      const habitat = getAnimalSpec(m.species).habitat;
+      if (underwater && habitat !== 'water') continue;
+      if (!underwater && habitat === 'water' && !playerInWater) continue;
+      const d = Math.hypot(m.x - px, m.y - py);
+      if (d < bestDist) {
+        bestDist = d;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  private nearestCarcass(px: number, py: number, maxDist: number): Carcass | null {
+    return this.carcasses.find((c) => c.loot.length > 0 && Math.hypot(c.x - px, c.y - py) < maxDist) ?? null;
+  }
+
+  private remainsAsMob(c: Carcass): MobEntity {
+    const body = createAnimal(c.species, c.id, c.x, c.y, 1, { variantId: c.variantId });
+    return asMob({ ...body, variantName: c.label, disposition: 'neutral', hp: 0, dead: true });
+  }
+
+  /**
+   * Pet or soothe calm animals. Holding Run while near one hunts it instead.
+   * Remains are searched one item at a time.
+   */
   findNearestInteractable(
     px: number,
     py: number,
@@ -157,32 +336,21 @@ export class MobManager {
     underwater = false,
     playerInWater = false,
   ): MobInteractionHint | null {
-    let bestMob: MobEntity | null = null;
-    let bestDist = maxDist;
-
-    for (const list of this.groups.values()) {
-      for (const m of list) {
-        if (m.dead) continue;
-        const spec = MOB_SPECIES_SPECS[m.species];
-        if (underwater && spec.habitat !== 'water') continue;
-        if (!underwater && spec.habitat === 'water' && !playerInWater) continue;
-
-        const d = Math.hypot(m.x - px, m.y - py);
-        if (d < bestDist) {
-          bestDist = d;
-          bestMob = m;
-        }
-      }
+    const animal = this.nearestAnimal(px, py, maxDist, underwater, playerInWater);
+    const remains = this.nearestCarcass(px, py, maxDist);
+    if (remains && (!animal || animal.disposition !== 'hostile')) {
+      return { mob: this.remainsAsMob(remains), verb: 'Loot', actionLabel: `Collect from ${remains.label}` };
     }
-
-    if (!bestMob) return null;
-    if (bestMob.disposition === 'friendly') {
-      return { mob: bestMob, verb: 'Pet', actionLabel: `Pet ${bestMob.variantName}` };
+    if (!animal) return null;
+    const mob = asMob(animal);
+    const group = GROUP_TRAITS[getBio(animal.species).group].label;
+    const name = `${animal.variantName} (${group})`;
+    if (animal.disposition === 'hostile' || TERRITORIAL_STRIKE_SPECIES.has(animal.species)) {
+      return { mob, verb: 'Strike', actionLabel: `Fend ${name}` };
     }
-    if (bestMob.disposition === 'hostile' || TERRITORIAL_STRIKE_SPECIES.has(bestMob.species)) {
-      return { mob: bestMob, verb: 'Strike', actionLabel: `Fend ${bestMob.variantName}` };
-    }
-    return { mob: bestMob, verb: 'Soothe', actionLabel: `Soothe ${bestMob.variantName}` };
+    if (this.hunting) return { mob, verb: 'Strike', actionLabel: `Hunt ${name}` };
+    if (animal.disposition === 'friendly') return { mob, verb: 'Pet', actionLabel: `Pet ${name}` };
+    return { mob, verb: 'Soothe', actionLabel: `Soothe ${name}` };
   }
 
   interactNearest(
@@ -195,10 +363,18 @@ export class MobManager {
   ): MobInteractOutcome | null {
     const hint = this.findNearestInteractable(px, py, maxDist, underwater, playerInWater);
     if (!hint) return null;
+
+    if (hint.verb === 'Loot') {
+      const remains = this.nearestCarcass(px, py, maxDist)!;
+      const loot = remains.loot.shift()!;
+      this.spawnParticles(remains.x, remains.y - 4, 'spark', 4);
+      return { mob: hint.mob, kind: 'strike', defeated: true, rewardLabel: loot.item, rewardAmount: loot.amount };
+    }
+
     const mob = hint.mob;
-    const spec = MOB_SPECIES_SPECS[mob.species];
-    const variant = getMobVariant(mob.species, mob.variantId);
-    const rewardLabel = variant.dropOverride ?? spec.dropLabel;
+    const animal = mob as unknown as AnimalEntity;
+    const spec = getAnimalSpec(animal.species);
+    const none = { mob, defeated: false, rewardLabel: null, rewardAmount: 0 };
 
     if (hint.verb === 'Pet') {
       mob.befriendedTimer = 28;
@@ -207,14 +383,9 @@ export class MobManager {
       mob.emoteTimer = 1.4;
       this.spawnParticles(mob.x, mob.y - 10, 'heart', 4);
       const firstGift = !this.giftedIds.has(mob.id);
-      if (firstGift) this.giftedIds.add(mob.id);
-      return {
-        mob,
-        kind: 'pet',
-        defeated: false,
-        rewardLabel: firstGift ? rewardLabel : null,
-        rewardAmount: firstGift ? 1 : 0,
-      };
+      this.giftedIds.add(mob.id);
+      const gift = getAnimalVariant(animal.species, animal.variantId).dropOverride ?? spec.dropLabel;
+      return { ...none, kind: 'pet', rewardLabel: firstGift ? gift : null, rewardAmount: firstGift ? 1 : 0 };
     }
 
     if (hint.verb === 'Soothe') {
@@ -224,55 +395,55 @@ export class MobManager {
       mob.emote = 'heart';
       mob.emoteTimer = 1.2;
       this.spawnParticles(mob.x, mob.y - 10, 'heart', 3);
-      return {
-        mob,
-        kind: 'soothe',
-        defeated: false,
-        rewardLabel: null,
-        rewardAmount: 0,
-      };
+      return { ...none, kind: 'soothe' };
     }
 
-    // Strike hostile or territorial mob
-    mob.hp = Math.max(0, mob.hp - strikeDamage);
+    // Strike: shells and spines soften the blow.
+    const life = ensureLife(animal);
+    const armoured = life.guard > 0 && getBio(animal.species).unique === 'shell';
+    mob.hp = Math.max(0, mob.hp - (armoured ? strikeDamage * 0.4 : strikeDamage));
     mob.hitFlash = 0.25;
-    mob.disposition = 'hostile';
+    life.asleep = false;
     mob.aggroTimer = 12;
-    mob.emote = 'angry';
+    mob.befriendedTimer = 0;
+    if (spec.attackDamage > 0) {
+      mob.disposition = 'hostile';
+      mob.emote = 'angry';
+    } else {
+      mob.emote = 'alert';
+    }
     mob.emoteTimer = 1.0;
+    this.alertAllies(animal);
 
     // Knockback away from player
     const dx = mob.x - px;
     const dy = mob.y - py;
     const len = Math.hypot(dx, dy) || 1;
-    const kx = (dx / len) * 9;
-    const ky = (dy / len) * 9;
-    const nx = mob.x + kx;
-    const ny = mob.y + ky;
-    if (this.worldQuery.isPassable(mob.species, Math.floor(nx / this.tileSize), Math.floor(ny / this.tileSize))) {
+    const nx = mob.x + (dx / len) * 9;
+    const ny = mob.y + (dy / len) * 9;
+    if (this.worldQuery.isPassable(animal.species, Math.floor(nx / this.tileSize), Math.floor(ny / this.tileSize))) {
       mob.x = nx;
       mob.y = ny;
     }
-
     this.spawnParticles(mob.x, mob.y - 6, 'spark', 6);
-    if (mob.hp <= 0) {
-      mob.dead = true;
-      return {
-        mob,
-        kind: 'strike',
-        defeated: true,
-        rewardLabel,
-        rewardAmount: 1,
-      };
-    }
 
-    return {
-      mob,
-      kind: 'strike',
-      defeated: false,
-      rewardLabel: null,
-      rewardAmount: 0,
-    };
+    if (mob.hp > 0) return { ...none, kind: 'strike' };
+    // The signature drop is taken at once; the rest stays with the remains.
+    const carcass = this.bury(animal, 'player');
+    const first = carcass.loot.shift()!;
+    return { mob, kind: 'strike', defeated: true, rewardLabel: first.item, rewardAmount: first.amount };
+  }
+
+  /** Bees swarm and wolf or lion groups defend a struck member. */
+  private alertAllies(struck: AnimalEntity): void {
+    const unique = getBio(struck.species).unique;
+    if (unique !== 'sting' && unique !== 'pack') return;
+    for (const a of this.activeAnimals()) {
+      if (a.species !== struck.species || Math.hypot(a.x - struck.x, a.y - struck.y) > 90) continue;
+      a.disposition = 'hostile';
+      a.aggroTimer = 10;
+      ensureLife(a).asleep = false;
+    }
   }
 
   private spawnParticles(x: number, y: number, kind: MobParticle['kind'], count: number): void {
@@ -298,27 +469,25 @@ export class MobManager {
     time: number,
     underwater = false,
   ): MobDepthItem[] {
+    this.season = season;
     const items: MobDepthItem[] = [];
     const pad = 36;
-    const x0 = view.x - pad;
-    const y0 = view.y - pad;
-    const x1 = view.x + view.width + pad;
-    const y1 = view.y + view.height + pad;
+    const seen = (x: number, y: number): boolean =>
+      x >= view.x - pad && y >= view.y - pad && x <= view.x + view.width + pad && y <= view.y + view.height + pad;
 
-    for (const list of this.groups.values()) {
-      for (const m of list) {
-        if (m.dead) continue;
-        if (m.x < x0 || m.x > x1 || m.y < y0 || m.y > y1) continue;
-        const spec = MOB_SPECIES_SPECS[m.species];
-        if (underwater && spec.habitat !== 'water') continue;
-
-        const onWater = this.worldQuery.isWater(Math.floor(m.x / this.tileSize), Math.floor(m.y / this.tileSize));
-        const sortY = spec.habitat === 'air' ? m.y + 8 : m.y;
-        items.push({
-          y: sortY,
-          draw: () => drawMobEntity(ctx, m, season, time, onWater, underwater),
-        });
-      }
+    if (!underwater) {
+      for (const c of this.carcasses) if (seen(c.x, c.y)) items.push({ y: c.y - 1, draw: () => drawCarcass(ctx, c) });
+      for (const e of this.eggs) if (seen(e.x, e.y)) items.push({ y: e.y - 1, draw: () => drawEgg(ctx, e, time) });
+    }
+    for (const m of this.activeAnimals()) {
+      if (!seen(m.x, m.y)) continue;
+      const habitat = getAnimalSpec(m.species).habitat;
+      if (underwater && habitat !== 'water') continue;
+      const onWater = this.worldQuery.isWater(Math.floor(m.x / this.tileSize), Math.floor(m.y / this.tileSize));
+      items.push({
+        y: habitat === 'air' ? m.y + 8 : m.y,
+        draw: () => drawAnimal(ctx, m, season, time, onWater, underwater),
+      });
     }
     return items;
   }
