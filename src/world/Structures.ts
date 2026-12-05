@@ -21,7 +21,7 @@ export class StructureManager {
       kind,
       x: Math.round(x),
       y: Math.round(y),
-      rotation: kind === 'cabin' ? rotation : 0,
+      ...(kind === 'cabin' ? { rotation } : {}),
     };
     this.items.push(item);
     return item;
@@ -48,7 +48,7 @@ export class StructureManager {
     let maxSeq = 0;
     for (const s of saved) {
       if (!s || (s.kind !== 'campfire' && s.kind !== 'cabin')) continue;
-      this.items.push({ id: s.id, kind: s.kind, x: s.x, y: s.y, rotation: s.kind === 'cabin' ? (s.rotation ?? 0) : 0 });
+      this.items.push({ id: s.id, kind: s.kind, x: s.x, y: s.y, ...(s.kind === 'cabin' ? { rotation: s.rotation ?? 0 } : {}) });
       const m = /^str-(\d+)$/.exec(s.id);
       if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
     }
