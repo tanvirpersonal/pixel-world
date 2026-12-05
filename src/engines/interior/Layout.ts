@@ -1,47 +1,176 @@
-/** Room geometry in interior pixels. The floor sits below a 48px back wall. */
-export const ROOM_W = 208;
-export const ROOM_H = 160;
-export const WALL_H = 48;
+export type PropKind =
+  | 'bed'
+  | 'table'
+  | 'chair'
+  | 'hearth'
+  | 'chest'
+  | 'bookshelf'
+  | 'rug'
+  | 'window'
+  | 'lamp'
+  | 'plant'
+  | 'barrel';
 
-export type FurnitureKind = 'bed' | 'chest' | 'workbench' | 'table' | 'fireplace' | 'bookshelf' | 'door';
-
-export interface Furniture {
-  readonly kind: FurnitureKind;
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-  readonly label: string;
-  readonly action: string;
+export interface InteriorProp {
+  kind: PropKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  solid: boolean;
+  interactive?: 'chest' | 'hearth' | 'bed';
 }
 
-export const FURNITURE: readonly Furniture[] = [
-  { kind: 'bed', x: 10, y: 52, w: 32, h: 46, label: 'SLEEP', action: 'Sleep until Dawn [E]' },
-  { kind: 'bookshelf', x: 52, y: 36, w: 30, h: 20, label: 'MAP', action: 'Read the atlas [E]' },
-  { kind: 'fireplace', x: 90, y: 32, w: 34, h: 24, label: 'WARM', action: 'Warm by the fire [E]' },
-  { kind: 'workbench', x: 134, y: 44, w: 36, h: 20, label: 'CRAFT', action: 'Use workbench [E]' },
-  { kind: 'chest', x: 176, y: 90, w: 22, h: 18, label: 'CHEST', action: 'Store / take items [E]' },
-  { kind: 'table', x: 40, y: 112, w: 36, h: 22, label: 'EAT', action: 'Have a meal [E]' },
-  { kind: 'door', x: 92, y: 150, w: 24, h: 10, label: 'EXIT', action: 'Go outside [E]' },
-];
-
-export const SPAWN = { x: 104, y: 142 } as const;
-const HALF_W = 5, HALF_H = 3, REACH = 12;
-
-/** True if the player's feet box at (x, y) leaves the floor or overlaps furniture. */
-export function blocked(x: number, y: number): boolean {
-  if (x - HALF_W < 6 || x + HALF_W > ROOM_W - 6 || y - HALF_H < WALL_H + 4 || y + HALF_H > ROOM_H - 6) return true;
-  return FURNITURE.some((f) => f.kind !== 'door'
-    && x + HALF_W > f.x && x - HALF_W < f.x + f.w && y + HALF_H > f.y && y - HALF_H < f.y + f.h);
+export interface RoomSpec {
+  width: number;
+  height: number;
+  doorX: number;
+  props: InteriorProp[];
 }
 
-/** Closest piece of furniture within reach of (x, y). */
-export function nearestFurniture(x: number, y: number): Furniture | null {
-  let best: Furniture | null = null;
-  let bestD = REACH;
-  for (const f of FURNITURE) {
-    const d = Math.hypot(x - Math.max(f.x, Math.min(f.x + f.w, x)), y - Math.max(f.y, Math.min(f.y + f.h, y)));
-    if (d <= bestD) { best = f; bestD = d; }
-  }
-  return best;
+export function buildCabinLayout(seed: number): RoomSpec {
+  const s = Math.abs(Math.floor(seed)) || 1;
+  const flip = (s & 1) === 1;
+  const variant = s % 3;
+  const width = 11;
+  const height = 9;
+  const doorX = 5;
+
+  // Decorative non-solid floor rug placed first so it renders beneath furniture
+  const rug: InteriorProp = {
+    kind: 'rug',
+    x: 4,
+    y: 4,
+    w: 3,
+    h: 3,
+    solid: false,
+  };
+
+  // Back wall windows flanking the hearth for natural daylight shafts
+  const windows: InteriorProp[] = [
+    { kind: 'window', x: 2, y: 0, w: 1, h: 1, solid: false },
+    { kind: 'window', x: 8, y: 0, w: 1, h: 1, solid: false },
+  ];
+
+  // Bed placed in a back corner with headboard flush against the north wall
+  const bedX = flip ? 1 : 8;
+  const bed: InteriorProp = {
+    kind: 'bed',
+    x: bedX,
+    y: 1,
+    w: 2,
+    h: 3,
+    solid: true,
+    interactive: 'bed',
+  };
+
+  // Warm lantern lamp near the bedside nightstand/corner
+  const lamp: InteriorProp = {
+    kind: 'lamp',
+    x: flip ? 3 : 7,
+    y: 1,
+    w: 1,
+    h: 1,
+    solid: true,
+  };
+
+  // Hearth against center of back wall
+  const hearth: InteriorProp = {
+    kind: 'hearth',
+    x: 5,
+    y: 1,
+    w: 1,
+    h: 1,
+    solid: true,
+    interactive: 'hearth',
+  };
+
+  // Bookshelf along the opposite back corner
+  const shelfX = flip ? 8 : 1;
+  const bookshelf: InteriorProp = {
+    kind: 'bookshelf',
+    x: shelfX,
+    y: 1,
+    w: 2,
+    h: 1,
+    solid: true,
+  };
+
+  // Dining table and chairs on one side of the room
+  const tableX = flip ? 7 : 2;
+  const table: InteriorProp = {
+    kind: 'table',
+    x: tableX,
+    y: 4,
+    w: 2,
+    h: 2,
+    solid: true,
+  };
+  const chairA: InteriorProp = {
+    kind: 'chair',
+    x: flip ? 6 : 4,
+    y: 4,
+    w: 1,
+    h: 1,
+    solid: false,
+  };
+  const chairB: InteriorProp = {
+    kind: 'chair',
+    x: flip ? 9 : 1,
+    y: 5,
+    w: 1,
+    h: 1,
+    solid: false,
+  };
+
+  // Storage chest tucked into a front corner away from the doorway
+  const chestX = flip ? 1 : 9;
+  const chest: InteriorProp = {
+    kind: 'chest',
+    x: chestX,
+    y: 7,
+    w: 1,
+    h: 1,
+    solid: true,
+    interactive: 'chest',
+  };
+
+  // Corner potted plant and storage barrel for lived-in rustic warmth
+  const plant: InteriorProp = {
+    kind: 'plant',
+    x: flip ? 9 : 1,
+    y: 7,
+    w: 1,
+    h: 1,
+    solid: true,
+  };
+
+  const barrel: InteriorProp = {
+    kind: 'barrel',
+    x: flip ? 1 : 9,
+    y: 5 + (variant === 0 ? 1 : 0),
+    w: 1,
+    h: 1,
+    solid: true,
+  };
+
+  return {
+    width,
+    height,
+    doorX,
+    props: [
+      rug,
+      ...windows,
+      bed,
+      lamp,
+      hearth,
+      bookshelf,
+      table,
+      chairA,
+      chairB,
+      chest,
+      plant,
+      barrel,
+    ],
+  };
 }
