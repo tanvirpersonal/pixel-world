@@ -53,4 +53,4 @@ Small steps; verify, commit and push each; never force-push.
 - NPC state is saved under optional `npcs` in save version 1; older saves should still load.
 - Tests: `tests/npc/NpcManager.test.ts`.
 - Not complete: proper pathfinding, real per-task harvesting/animations, adult lifecycle from child, multiple villages, market inventory/player-facing transactions, combat balance and NPC HUD/social interactions.
-- Before adding more features, inspect latest Actions runs and fix all typecheck/test/build failures. Do not claim browser/Android validation until actually performed.
+- Validation currently passed at commit `888d870`: tests, typecheck, build and Pages deploy succeeded (Actions run `47525316863`). Continue with advanced NPC pathfinding and gameplay depth. Do not claim browser/Android visual validation until actually performed.
