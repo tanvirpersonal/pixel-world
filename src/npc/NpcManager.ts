@@ -109,6 +109,7 @@ export class NpcManager {
   }
 
   private updateNeeds(npc: NpcCitizen, dt: number): void {
+    if (npc.workTimer > 0) npc.workTimer = Math.max(0, npc.workTimer - dt);
     npc.hunger = Math.min(100, npc.hunger + dt * (npc.traits.includes('hardworking') ? 0.03 : 0.025));
     npc.energy = Math.max(0, npc.energy - dt * (npc.action === 'working' ? 0.08 : .025));
     if (npc.hunger > 88) { npc.health = Math.max(0, npc.health - dt * .15); if (npc.health <= 0) npc.alive = false; }
@@ -141,7 +142,8 @@ export class NpcManager {
       const d = Math.hypot(mob.x - npc.x, mob.y - npc.y);
       if (d > 44) continue;
       if (npc.job === 'guard' || npc.traits.includes('brave')) {
-        npc.action = 'fighting'; mob.hp = Math.max(0, mob.hp - 2); mob.hitFlash = .12;
+        npc.action = 'fighting';
+        if (npc.workTimer <= 0) { mob.hp = Math.max(0, mob.hp - 3); mob.hitFlash = .12; npc.workTimer = .65; }
         if (mob.hp <= 0) mob.dead = true;
       } else {
         npc.action = 'fleeing';
