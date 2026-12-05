@@ -7,7 +7,7 @@ function pixel(ctx: CanvasRenderingContext2D, color: string, x: number, y: numbe
 
 export function drawNpc(ctx: CanvasRenderingContext2D, npc: NpcCitizen, time: number): void {
   const x = Math.round(npc.x), y = Math.round(npc.y);
-  const bob = npc.action === 'walking' || npc.action === 'working' ? Math.round(Math.sin(time * 9 + npc.x) * 1) : 0;
+  const bob = npc.action === 'working' ? Math.round(Math.sin(time * 9 + npc.x) * 1) : 0;
   ctx.save();
   if (npc.facing < 0) { ctx.translate(x * 2, 0); ctx.scale(-1, 1); }
   pixel(ctx, 'rgba(15, 20, 17, .28)', x - 5, y + 7, 10, 3);
