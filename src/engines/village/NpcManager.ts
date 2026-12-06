@@ -10,6 +10,7 @@ import { npcDepthItems, npcHouseSite } from './NpcRenderer';
 import { doorOf, facingOf } from '../building/Facing';
 import { findPath, houseFootprint, type Tile } from './Pathfinding';
 import { chooseActivity } from './Routine';
+import { Chatter, type VillagerPopup } from './Chatter';
 import { describe, greeting, offersFor, trade, type Wallet } from './Trade';
 import type { NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState, NpcResourceNode } from './NpcTypes';
 
@@ -60,6 +61,7 @@ export class NpcManager {
   private readonly newRoads: Tile[] = [];
   private progress = 0.3;
   private clock = 0;
+  readonly chatter = new Chatter();
 
   constructor(private readonly map: TileMap, private readonly seed: number, private readonly tileSize: number, centerX: number, centerY: number, saved?: NpcWorldState) {
     if (saved && Array.isArray(saved.citizens) && Array.isArray(saved.houses) && Array.isArray(saved.settlements)) {
@@ -321,6 +323,30 @@ export class NpcManager {
       line: `Food ${Math.floor(v.food)} · Wood ${Math.floor(v.wood)} · Stone ${Math.floor(v.stone)} · Coins ${v.coins ?? 0}`,
       residents: living.map(n => `${n.name}: ${describe(n)}`),
     };
+  }
+
+  /** Advances speech around the player; returns a popup when a villager calls out. */
+  chat(dt: number, x: number, y: number, wallet: Wallet): VillagerPopup | null {
+    const nearby = this.state.citizens.filter(n => n.alive && !this.isIndoors(n) && Math.hypot(n.x - x, n.y - y) < 130);
+    return this.chatter.update(dt, nearby, x, y, wallet, this.state.settlements[0]);
+  }
+
+  /** Visible bubbles with the speaker's world position. */
+  speech(): { x: number; y: number; text: string }[] {
+    return this.chatter.bubbles.flatMap(b => {
+      const n = this.state.citizens.find(c => c.id === b.npcId);
+      return n && n.alive && !this.isIndoors(n) ? [{ x: n.x, y: n.y - 16, text: b.text }] : [];
+    });
+  }
+
+  answer(npcId: string, replyId: string, wallet: Wallet): { ok: boolean; message: string } {
+    const npc = this.state.citizens.find(n => n.id === npcId && n.alive);
+    if (!npc) return { ok: false, message: '' };
+    const result = replyId === 'news' ? { ok: false, message: this.chatter.news(npc, this.state.settlements[0]) }
+      : replyId === 'bye' ? { ok: false, message: 'See you soon!' }
+        : this.tradeWith(npcId, replyId, wallet);
+    this.chatter.say(npcId, result.message, 4);
+    return result;
   }
 
   /** True while a citizen is inside their home, sleeping or eating. */

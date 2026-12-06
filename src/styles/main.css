@@ -268,3 +268,12 @@ body.indoors .zoom-controls, body.indoors #cold-vignette { display: none !import
 #village-list p { margin: 3px 0; font-size: 12px; }
 #village-screen .overlay-card { max-height: calc(100vh - 20px); overflow-y: auto; }
 body.paused #collect-toggle { visibility: hidden; }
+
+/* Villager popup */
+#villager-popup { position: fixed; z-index: 5; right: 8px; top: 58px; width: min(240px, 52vw); padding: 8px 10px; border: 2px solid #c9a24b; border-radius: 8px; background: rgba(18, 22, 40, .95); color: #fff4d7; font: 12px/1.35 ui-monospace, monospace; animation: popup-in .25s ease-out; }
+#villager-popup[hidden], body.paused #villager-popup, body.build-mode #villager-popup { display: none; }
+#villager-popup strong { color: #ffd77a; }
+#villager-popup p { margin: 4px 0 6px; }
+#popup-replies { display: flex; flex-wrap: wrap; gap: 4px; }
+#popup-replies button { padding: 6px 8px; border: 1px solid #c9a24b; border-radius: 4px; background: #d6b877; color: #1d1710; font: 700 10px ui-monospace, monospace; cursor: pointer; touch-action: manipulation; }
+@keyframes popup-in { from { opacity: 0; transform: translateX(16px); } }

@@ -4,6 +4,7 @@ import { DEFAULT_ZONE_THRESHOLDS, type Mountain, type ResourceType } from '../en
 import { UnderwaterBiome, type SeaResourceType } from '../engines/water';
 import { MobManager, type MobInteractionHint } from '../mobs';
 import { NpcManager } from '../engines/village';
+import { drawBubble, type VillagerPopup } from '../engines/village';
 import { drawNpcHouseSign } from '../engines/village/NpcRenderer';
 import { Player } from '../player/Player';
 import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
@@ -108,6 +109,8 @@ export class Game {
   private mealCooldown = 0;
   private visiting = false;
   private coins = 5;
+  /** Shows a villager's call for attention without pausing play. */
+  onVillagerPopup?: (popup: VillagerPopup) => void;
   /** Opens the conversation panel for a villager. */
   onTalk?: (npcId: string) => void;
   /** Lets the page open overlays requested from inside a cabin. */
@@ -318,9 +321,21 @@ export class Game {
     return { ...this.npcs.report(), purse: `Your wood ${this.wood} · coins ${this.coins}` };
   }
 
+  private wallet() {
+    return { wood: this.wood, coins: this.coins, hp: this.player.hp, maxHp: this.player.maxHp };
+  }
+
   tradeWith(npcId: string, offerId: string): { ok: boolean; message: string } {
-    const wallet = { wood: this.wood, coins: this.coins, hp: this.player.hp, maxHp: this.player.maxHp };
-    const result = this.npcs.tradeWith(npcId, offerId, wallet);
+    const wallet = this.wallet();
+    return this.settle(wallet, this.npcs.tradeWith(npcId, offerId, wallet));
+  }
+
+  answerVillager(npcId: string, replyId: string): void {
+    const wallet = this.wallet();
+    this.settle(wallet, this.npcs.answer(npcId, replyId, wallet));
+  }
+
+  private settle(wallet: ReturnType<Game['wallet']>, result: { ok: boolean; message: string }) {
     if (result.ok) {
       this.wood = wallet.wood;
       this.coins = wallet.coins;
@@ -1261,6 +1276,8 @@ export class Game {
       const clock = this.timeCycle.snapshot();
       this.npcs.update(view, dt, clock.day, this.mobs.getActiveMobs(), this.mountains, this.water, clock.progress);
       for (const road of this.npcs.takeNewRoads()) this.roads.add(road.x, road.y);
+      const popup = this.npcs.chat(dt, this.player.box.x, this.player.box.y, this.wallet());
+      if (popup) this.onVillagerPopup?.(popup);
     }
     for (const atk of mobAttacks) {
       const dealt = this.player.takeDamage(atk.damage, atk.mob.x, atk.mob.y, this.map, this.water);
@@ -1412,6 +1429,8 @@ export class Game {
       }
     }
 
+    if (!this.buildMode && !this.player.underwater) this.drawSpeech();
+
     const tx = Math.floor(this.player.box.x / T), ty = Math.floor(this.player.box.y / T);
     this.checkSummitReached(tx, ty);
     this.checkUnderwaterDiscovery(tx, ty);
@@ -1421,6 +1440,17 @@ export class Game {
     const text = `X ${Math.floor(shown.x / T)} · Y ${Math.floor(shown.y / T)}`;
     if (this.status.textContent !== text) this.status.textContent = text;
     this.showFeedbackToast();
+  }
+
+  /** Villager speech bubbles, drawn in screen pixels above the night tint. */
+  private drawSpeech(): void {
+    const { ctx, canvas, camera } = this;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const s of this.npcs.speech()) {
+      drawBubble(ctx, canvas.width / 2 + (s.x - camera.x) * camera.zoom, canvas.height / 2 + (s.y - camera.y) * camera.zoom, s.text);
+    }
+    ctx.restore();
   }
 
   private showFeedbackToast(): void {

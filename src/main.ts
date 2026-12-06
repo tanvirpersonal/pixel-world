@@ -78,6 +78,24 @@ try {
       },
       saved,
     );
+    const popupBox = document.getElementById('villager-popup') as HTMLDivElement;
+    let popupTimer = 0;
+    game.onVillagerPopup = (popup) => {
+      const activeGame = game!;
+      const close = () => { window.clearTimeout(popupTimer); popupBox.hidden = true; };
+      document.getElementById('popup-name')!.textContent = popup.name;
+      document.getElementById('popup-text')!.textContent = popup.text;
+      document.getElementById('popup-replies')!.replaceChildren(...popup.replies.map((reply) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = reply.label;
+        button.addEventListener('click', () => { close(); activeGame.answerVillager(popup.npcId, reply.id); });
+        return button;
+      }));
+      popupBox.hidden = false;
+      window.clearTimeout(popupTimer);
+      popupTimer = window.setTimeout(close, 12000);
+    };
     game.onTalk = (npcId) => openVillage(npcId);
     game.onPanelRequest = (panel) => (panel === 'craft' ? openCraft() : openMap());
     hideTitleDialogs();
