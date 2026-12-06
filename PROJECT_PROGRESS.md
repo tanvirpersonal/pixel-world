@@ -1,3 +1,6 @@
+## Status (2026-12-07)
+Verified at `3e80243`: typecheck, 189/189 Vitest tests, 15/15 pixel-trees tests, build and `npm ci` pass. Terrain painting and PWA/offline support are implemented. Exact next task: territory ownership (`src/territory/TerritoryManager.ts`). Not tested on a real phone.
+
 # Project Progress
 
 ## Wildlife engine (2026-12-06)
@@ -33,7 +36,6 @@ Exploration/survival prototype plus the first integrated NPC village-life milest
 - Deeper economy, territory, military/invasion, vehicles.
 - Cave exploration gameplay (entrances are generated only).
 - Tree collision and regrowth (no code found for either).
-- Service worker / offline support (a web manifest exists).
 - Real Android and desktop playtest.
 
 ## Last verification (2026-12-05)

@@ -1,5 +1,11 @@
 # NEXT SESSION HANDOVER
 
+## Status check (2026-12-07)
+Verified at `3e80243`: typecheck, 189/189 Vitest tests (36 files), 15/15 pixel-trees tests, production build (with PWA service worker) and `npm ci` on a fresh clone all pass. Not watched in a real browser session or on a phone.
+Already done, do not rebuild: terrain painting (`src/world/TerrainEdits.ts`, used by `BuildEditor.ts`, saved in `SaveSystem.ts`), PWA/offline support (`vite-plugin-pwa` in `vite.config.ts`, generated `sw.js`), village network, raids, careers.
+Next file: `src/territory/TerritoryManager.ts` (new). Next action: territory ownership per village (claimed tiles, borders, owner id), saved with the game. Then trade caravans, a raid warning on the HUD, raiders on the minimap.
+Lockfile note: keep `package-lock.json` in sync after adding dependencies (`npm install`, then commit it), or `npm ci` fails.
+
 ## Village network, raids, careers (2026-12-06)
 Done: `VillageNetwork` (home village plus a neighbour about 70 tiles away; each village has its own people, houses, economy and raids; extra villages are saved under `extraVillages`), raids (`Raids.ts`, from day 4, guards and brave villagers fight, loot on loss, coins on win), careers at age 16 (`Careers.ts`). Typecheck, 174 Vitest tests, build and a headless load with no page errors passed. Not watched over several game days, not tested on a real phone. Next: trade caravans between villages, a raid warning on the HUD, raiders visible on the minimap, territory ownership.
 
@@ -40,10 +46,10 @@ Earlier: Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, b
 - Title and in-game menus, local map, touch controls.
 
 ## Next File To Implement
-`src/world/TerrainEdits.ts` (new).
+`src/territory/TerritoryManager.ts` (new). See the Status check above.
 
 ## Next Development Action
-Saved terrain overrides painted from build mode (`src/building/BuildEditor.ts`); invalidate land chunk cache. Owner preference: HUD shows coordinates only.
+Territory ownership. Owner preference: HUD shows coordinates only.
 
 ## Remaining
 - Road bridges, road costs.
