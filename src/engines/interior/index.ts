@@ -12,3 +12,4 @@ export {
   type FurnitureKind,
 } from './Layout';
 export { countGoods, emptyGoods, moveGoods, type Goods } from './Stash';
+export { CaveScene, CAVE_SPAWN, type CaveTarget, type CaveVein } from './CaveScene';

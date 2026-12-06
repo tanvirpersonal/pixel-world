@@ -8,8 +8,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Pixel World</title>
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" href="data:," />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
     <canvas id="game" aria-label="Pixel World game"></canvas>
@@ -17,6 +17,7 @@
     <div id="underwater-vignette" aria-hidden="true"></div>
     <div id="damage-vignette" aria-hidden="true"></div>
     <div id="status" class="panel"></div>
+    <div id="offline-badge" class="panel" hidden>OFFLINE · LOCAL SAVE</div>
     <div id="feedback-toast" class="panel" role="status" hidden></div>
     <div id="summit-toast" class="panel" role="status" aria-live="polite" hidden></div>
     <div id="top-actions">
@@ -29,10 +30,12 @@
         <button id="dive-toggle" class="hud-action" type="button" aria-label="Dive or surface in water">Dive [F]</button>
         <button id="craft-toggle" class="hud-action" type="button" aria-label="Open craft and build menu">Crafting</button>
         <button id="village-toggle" class="hud-action" type="button">Village</button>
+        <button id="encyclopedia-toggle" class="hud-action" type="button">Encyclopedia</button>
         <button id="map-toggle" class="hud-action" type="button" aria-label="Open world map">World Map</button>
         <button id="anim-toggle" class="hud-action" type="button" aria-label="Cycle tree animation type">Tree Animation: Species</button>
         <button id="season-toggle" class="hud-action" type="button" aria-label="Cycle season">Season: Summer</button>
         <button id="fullscreen-toggle" class="hud-action" type="button" aria-label="Toggle fullscreen">⛶ Fullscreen</button>
+        <button id="install-menu-button" class="hud-action" type="button" hidden>📲 Install App</button>
         <button id="pause-menu-button" class="hud-action" type="button">Pause Game</button>
       </div>
     </div>
@@ -42,7 +45,11 @@
       <button type="button" data-tool="cabin" aria-pressed="false">CABIN</button>
       <button type="button" id="rotate-cabin" hidden>TURN ⟳</button>
       <button type="button" data-tool="campfire" aria-pressed="false">FIRE</button>
+      <button type="button" data-tool="grass" aria-pressed="false">GRASS</button>
+      <button type="button" data-tool="sand" aria-pressed="false">SAND</button>
+      <button type="button" data-tool="water" aria-pressed="false">WATER</button>
       <button type="button" data-tool="erase" aria-pressed="false">ERASE</button>
+      <button type="button" id="build-cost-toggle" aria-pressed="false">FREE</button>
     </div>
     <div id="help" class="panel">WASD / arrows: move · Space: jump / surface · F: dive · Shift: run · E: interact / gather · C: craft · B: build mode · M: map · T: anim · Q: season</div>
     <div id="touch-controls" aria-label="Touch game controls">
@@ -65,6 +72,7 @@
         <div class="menu-actions">
           <button id="new-world" class="menu-primary">NEW WORLD <span>▶</span></button>
           <button id="continue-world" class="menu-secondary" disabled>CONTINUE <small>COMING SOON</small></button>
+          <button id="install-app" class="menu-secondary" hidden>INSTALL APP</button>
           <button id="open-settings" class="menu-secondary">SETTINGS</button>
           <button id="open-credits" class="menu-secondary">CREDITS</button>
         </div>
@@ -131,7 +139,27 @@
         <p class="eyebrow">ATLAS OVERVIEW</p>
         <h2>WORLD MAP</h2>
         <canvas id="world-map-canvas" width="240" height="240" aria-label="Pixel world map"></canvas>
-        <p id="map-legend" class="menu-footnote">● YOU · ▲ SUMMIT · ★ CAMP / CABIN</p>
+        <p id="map-legend" class="menu-footnote">● YOU · ▲ SUMMIT · ★ CABIN · ◆ CARAVAN · ■ RAIDER</p>
+      </section>
+    </div>
+
+    <div id="encyclopedia-screen" class="screen-layer pause-layer" hidden>
+      <section class="menu-card overlay-card pedia-card" aria-label="Wildlife encyclopedia">
+        <button id="close-encyclopedia" class="dialog-close" aria-label="Close encyclopedia">×</button>
+        <p class="eyebrow">NATURALIST FIELD GUIDE</p>
+        <h2>WILDLIFE ATLAS</h2>
+        <p id="encyclopedia-summary" class="menu-footnote"></p>
+        <div id="encyclopedia-tabs" class="pedia-tabs"></div>
+        <div id="encyclopedia-list" class="craft-list"></div>
+      </section>
+    </div>
+
+    <div id="ios-install-dialog" class="screen-layer pause-layer" hidden>
+      <section class="menu-card overlay-card" aria-label="Install Pixel World on iOS">
+        <button id="close-ios-install" class="dialog-close" aria-label="Close install instructions">×</button>
+        <p class="eyebrow">INSTALL AS APP</p>
+        <h2>ADD TO HOME SCREEN</h2>
+        <p class="menu-subtitle">Tap the Safari Share icon, then choose <strong>Add to Home Screen</strong> to launch Pixel World fullscreen offline.</p>
       </section>
     </div>
     <script type="module" src="/src/main.ts"></script>

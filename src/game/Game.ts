@@ -1,4 +1,13 @@
-import { EDITOR_PAN_SPEED, STRUCTURE_SPACING, type BuildTool } from '../building/BuildEditor';
+import {
+  BUILD_COSTS,
+  canAffordBuild,
+  EDITOR_PAN_SPEED,
+  formatBuildCost,
+  isTerrainBrush,
+  STRUCTURE_SPACING,
+  type BuildCostMode,
+  type BuildTool,
+} from '../building/BuildEditor';
 import { CameraController } from '../camera/CameraController';
 import { DEFAULT_ZONE_THRESHOLDS, type Mountain, type ResourceType } from '../engines/mountain';
 import { UnderwaterBiome, type SeaResourceType } from '../engines/water';
@@ -11,7 +20,7 @@ import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
 import { RoadManager, type RoadTile } from '../roads/RoadManager';
 import { applyRoadStroke, tileLine } from '../roads/RoadPlacement';
 import { RoadRenderer } from '../roads/RoadRenderer';
-import { emptyGoods, GUEST_SPOTS, TRADE_TITLE, type Trade, InteriorScene, moveGoods, type Goods } from '../engines/interior';
+import { CaveScene, emptyGoods, GUEST_SPOTS, TRADE_TITLE, type Trade, InteriorScene, moveGoods, type Goods } from '../engines/interior';
 import { BuildingEngine, FACING_NAMES, type GroundAt } from '../engines/building';
 import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
@@ -22,11 +31,19 @@ import { LandChunkCache } from '../world/LandChunkCache';
 import { MountainLayer } from '../world/MountainLayer';
 import { StructureManager } from '../world/Structures';
 import { TERRAIN, Terrain } from '../world/Terrain';
+import { brushToTerrain, TerrainEdits, type PaintableTerrain } from '../world/TerrainEdits';
 import { TerrainTileRenderer } from '../world/TerrainTileRenderer';
 import { CHUNK_TILES, type TileMap } from '../world/TileMap';
 import { TimeCycle } from '../world/TimeCycle';
+import { collidesWithTrees, TreeLifecycle } from '../world/TreeLifecycle';
 import { TreeParticles } from '../world/TreeParticles';
 import { WaterLayer } from '../world/WaterLayer';
+import {
+  WeatherSystem,
+  type WeatherContext,
+  type WeatherRegime,
+  type WeatherSnapshot,
+} from '../world/WeatherSystem';
 import { createInfiniteWorld, findSpawn, hash2, sampleRawTerrain } from '../world/WorldGenerator';
 import { createForest, createTreeCache, drawTrees } from '../../pixel-trees/src/index.js';
 import type { Biome, Forest, Season, TreeAnimationType, TreeInstance } from '../../pixel-trees/src/index.js';
@@ -76,6 +93,7 @@ export interface TreeHudState {
   underwater: boolean;
   buildMode: boolean;
   buildTool: BuildTool;
+  buildCostMode: BuildCostMode;
 }
 
 export class Game {
@@ -96,6 +114,7 @@ export class Game {
   private readonly treeAnim = new TreeAnimationController();
   private readonly particles = new TreeParticles();
   private readonly timeCycle = new TimeCycle();
+  private readonly weather: WeatherSystem;
   private readonly structures = new StructureManager();
   private readonly roads = new RoadManager((x, y) => this.isClearGround(x, y));
   private readonly groundKind: GroundAt = (x, y) => {
@@ -105,6 +124,8 @@ export class Game {
   private readonly buildings = new BuildingEngine(T, this.groundKind);
   private readonly roadRenderer = new RoadRenderer(T, this.groundKind);
   private interior: InteriorScene | null = null;
+  private cave: CaveScene | null = null;
+  private readonly minedCaveNodes = new Map<string, number>();
   private readonly stash: Goods = emptyGoods();
   private mealCooldown = 0;
   private visiting = false;
@@ -117,17 +138,25 @@ export class Game {
   onPanelRequest?: (panel: 'craft' | 'map') => void;
   private buildMode = false;
   private buildTool: BuildTool = 'road';
+  private buildCostMode: BuildCostMode = 'free';
   private buildRotation: 0 | 1 | 2 | 3 = 0;
   private editX = 0;
   private editY = 0;
+  private editorPointerWorld: { x: number; y: number } | null = null;
+  private readonly terrainEdits = new TerrainEdits();
+  private readonly treeLifecycle = new TreeLifecycle();
+  private lastRegrowthDay = 1;
   private readonly discoveredSummits = new Set<string>();
   private readonly discoveredUnderwater = new Set<string>();
+  private readonly discoveredSpecies = new Set<string>();
   private readonly felledTreeIds = new Set<string>();
   private readonly gear: Record<GearKey, boolean> = {
     sturdyBlade: false,
     snorkel: false,
     woolCloak: false,
     compass: false,
+    swiftBoots: false,
+    shellBuckler: false,
   };
   private readonly minerals: Record<ResourceType, number> = {
     stone: 0,
@@ -172,6 +201,7 @@ export class Game {
     if (!ctx) throw new Error('Canvas 2D is not supported by this browser');
     this.ctx = ctx;
     this.seed = savedState?.seed ?? seed;
+    this.weather = new WeatherSystem(this.seed, savedState?.weather);
     this.onTreeHudChange = onTreeHudChange;
     this.feedbackToast = typeof document !== 'undefined' ? document.getElementById('feedback-toast') : null;
     this.summitToast = typeof document !== 'undefined' ? document.getElementById('summit-toast') : null;
@@ -193,6 +223,9 @@ export class Game {
     this.mountains = new MountainLayer(this.map, this.seed, T, 'medium', (fn) => {
       postProcessChunk = fn;
     });
+    if (savedState?.terrainEdits) {
+      this.terrainEdits.applyAll(this.map, savedState.terrainEdits);
+    }
     this.mountains.setSeason(this.treeAnim.currentSeason);
     this.water = new WaterLayer(this.map, this.seed, T);
     this.mobs = new MobManager(this.map, this.seed, T, this.mountains.isWall);
@@ -235,17 +268,26 @@ export class Game {
       Object.assign(this.seaResources, savedState.seaResources ?? {});
       Object.assign(this.wildLoot, savedState.wildLoot ?? {});
       Object.assign(this.gear, savedState.gear ?? {});
+      if (savedState.buildCostMode === 'free' || savedState.buildCostMode === 'survival') {
+        this.buildCostMode = savedState.buildCostMode;
+      }
       this.structures.load(savedState.structures ?? []);
       this.roads.load(savedState.roads ?? villageState.villageRoads ?? []);
       this.coins = savedState.coins ?? this.coins;
       if (savedState.stash) Object.assign(this.stash, structuredClone(savedState.stash));
       for (const s of savedState.discoveredSummits ?? []) this.discoveredSummits.add(s);
       for (const u of savedState.discoveredUnderwater ?? []) this.discoveredUnderwater.add(u);
-      for (const treeId of savedState.felledTreeIds ?? []) {
-        this.felledTreeIds.add(treeId);
-        for (const f of this.forests) f.remove(treeId);
+      for (const sp of savedState.discoveredSpecies ?? []) this.discoveredSpecies.add(sp);
+      for (const [k, v] of Object.entries(savedState.minedCaveNodes ?? {})) {
+        this.minedCaveNodes.set(k, v);
       }
-      this.setFeedback(`Welcome back · Day ${this.timeCycle.snapshot().day}`, 2.4);
+      this.treeLifecycle.load(savedState.felledTrees, savedState.felledTreeIds);
+      for (const rec of this.treeLifecycle.getAll()) {
+        this.felledTreeIds.add(rec.id);
+        for (const f of this.forests) f.remove(rec.id);
+      }
+      this.lastRegrowthDay = this.timeCycle.snapshot().day;
+      this.setFeedback(`Welcome back · Day ${this.lastRegrowthDay}`, 2.4);
     }
 
     this.lastPlayerX = this.player.box.x;
@@ -294,6 +336,15 @@ export class Game {
   private villageTarget(): { shortLabel: string; buttonLabel: string; hintText: string; run: () => void } | null {
     if (this.player.inWater || this.player.climb || this.player.jumping) return null;
     const { x, y } = this.player.box;
+    const caravan = this.npcs.nearestCaravan(x, y, 26);
+    if (caravan) {
+      return {
+        shortLabel: 'TRADE',
+        buttonLabel: `Trade with ${caravan.traderName} [E]`,
+        hintText: 'E: Trade Caravan',
+        run: () => this.onTalk?.(`caravan:${caravan.id}`),
+      };
+    }
     const npc = this.npcs.nearestCitizen(x, y);
     if (npc) return { shortLabel: 'TALK', buttonLabel: `Talk to ${npc.name} [E]`, hintText: 'E: Talk', run: () => this.onTalk?.(npc.id) };
     const house = this.npcs.houseAtDoor(x, y);
@@ -314,6 +365,15 @@ export class Game {
   }
 
   getConversation(npcId: string) {
+    if (npcId.startsWith('caravan:')) {
+      const id = npcId.slice('caravan:'.length);
+      const caravan = this.npcs.getCaravans().find((c) => c.id === id);
+      if (!caravan) return null;
+      return {
+        ...this.npcs.caravanConversation(caravan),
+        purse: `Your wood ${this.wood} · coins ${this.coins} · HP ${Math.ceil(this.player.hp)}`,
+      };
+    }
     const talk = this.npcs.conversation(npcId);
     return talk && { ...talk, purse: `Your wood ${this.wood} · coins ${this.coins} · HP ${Math.ceil(this.player.hp)}` };
   }
@@ -322,12 +382,26 @@ export class Game {
     return { ...this.npcs.report(), purse: `Your wood ${this.wood} · coins ${this.coins}` };
   }
 
+  getActiveRaidAlert(): string | null {
+    const raids = this.npcs.activeRaids();
+    if (raids.length === 0) return null;
+    const r = raids[0];
+    return `Raid on ${r.villageName} (${r.raiderCount})`;
+  }
+
+  getDiscoveredSpecies(): ReadonlySet<string> {
+    return this.discoveredSpecies;
+  }
+
   private wallet() {
     return { wood: this.wood, coins: this.coins, hp: this.player.hp, maxHp: this.player.maxHp };
   }
 
   tradeWith(npcId: string, offerId: string): { ok: boolean; message: string } {
     const wallet = this.wallet();
+    if (npcId.startsWith('caravan:')) {
+      return this.settle(wallet, this.npcs.tradeWithCaravan(npcId.slice('caravan:'.length), offerId, wallet));
+    }
     return this.settle(wallet, this.npcs.tradeWith(npcId, offerId, wallet));
   }
 
@@ -348,9 +422,54 @@ export class Game {
 
   private setIndoors(scene: InteriorScene | null): void {
     this.interior = scene;
-    if (typeof document !== 'undefined') document.body.classList.toggle('indoors', scene !== null);
+    if (typeof document !== 'undefined') document.body.classList.toggle('indoors', scene !== null || this.cave !== null);
     this.player.facing = scene ? 'up' : 'down';
     this.saveProgress();
+  }
+
+  private setCave(scene: CaveScene | null): void {
+    this.cave = scene;
+    if (typeof document !== 'undefined') document.body.classList.toggle('indoors', scene !== null || this.interior !== null);
+    this.player.facing = scene ? 'up' : 'down';
+    this.saveProgress();
+  }
+
+  private caveFrame(dt: number): void {
+    const scene = this.cave!;
+    for (const code of ['KeyT', 'KeyQ', 'KeyB', 'KeyF', 'Space']) this.input.consumePressed(code);
+    this.diveToggleRequested = false;
+    this.input.takeWheel();
+    this.timeCycle.update(dt);
+    this.weather.update(dt, { ...this.getWeatherContext(), sheltered: true });
+    this.treeAnim.update(dt);
+    this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
+    const [ax, ay] = this.input.axis();
+    scene.move(ax, ay, dt);
+    scene.render(
+      this.ctx,
+      this.canvas.width,
+      this.canvas.height,
+      this.treeAnim.time,
+      (x, y) => this.player.drawAt(this.ctx, Math.round(x), Math.round(y), ax, ay, dt),
+    );
+    const near = scene.target();
+    this.showPrompt(near ? { shortLabel: near.label, buttonLabel: near.action } : null);
+    this.showFeedbackToast();
+    if (this.input.consumePressed('KeyE') && near) {
+      if (near.kind === 'exit') {
+        this.setCave(null);
+      } else if (near.kind === 'vein' && near.vein) {
+        const res = scene.mineVein(near.vein);
+        if (res.gained > 0) {
+          this.player.triggerHarvest();
+          const total = res.gained + (this.gear.sturdyBlade ? 1 : 0);
+          this.minerals[near.vein.type] += total;
+          this.minedCaveNodes.set(near.vein.id, (this.minedCaveNodes.get(near.vein.id) ?? 0) + 1);
+          this.saveProgress();
+          this.setFeedback(`+${total} ${RESOURCE_LABELS[near.vein.type]}`, 1.8);
+        }
+      }
+    }
   }
 
   private interiorFrame(dt: number): void {
@@ -359,6 +478,7 @@ export class Game {
     this.diveToggleRequested = false;
     this.input.takeWheel();
     this.timeCycle.update(dt);
+    this.weather.update(dt, { ...this.getWeatherContext(), sheltered: true });
     this.treeAnim.update(dt);
     this.mealCooldown = Math.max(0, this.mealCooldown - dt);
     this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
@@ -386,6 +506,7 @@ export class Game {
       this.setFeedback('That belongs to the family', 2.0);
     } else if (kind === 'bed') {
       this.timeCycle.advanceToDawn();
+      this.weather.skipSeconds(240);
       const healed = this.player.heal(this.player.maxHp);
       this.saveProgress();
       this.setFeedback(healed > 0 ? `You slept until Dawn (+${healed} HP)` : 'You slept until Dawn', 2.4);
@@ -440,6 +561,36 @@ export class Game {
     this.notifyHud();
   }
 
+  getBuildCostMode(): BuildCostMode {
+    return this.buildCostMode;
+  }
+
+  toggleBuildCostMode(): BuildCostMode {
+    this.buildCostMode = this.buildCostMode === 'free' ? 'survival' : 'free';
+    this.setFeedback(
+      this.buildCostMode === 'survival'
+        ? 'Build Cost: Survival (uses Wood & Stone)'
+        : 'Build Cost: Free Creative',
+      2.0,
+    );
+    this.saveProgress();
+    this.notifyHud();
+    return this.buildCostMode;
+  }
+
+  private spendBuildCost(tool: BuildTool): boolean {
+    if (this.buildCostMode === 'free') return true;
+    const cost = BUILD_COSTS[tool];
+    if (!cost) return true;
+    if (!canAffordBuild(tool, this.buildCostMode, { wood: this.wood, stone: this.minerals.stone })) {
+      this.setFeedback(`Need ${formatBuildCost(tool)}`, 1.8);
+      return false;
+    }
+    this.wood -= cost.wood ?? 0;
+    this.minerals.stone -= cost.stone ?? 0;
+    return true;
+  }
+
   private updateEditor(dt: number): void {
     // Drop one-shot play actions so they do not fire after leaving the editor.
     for (const code of ['KeyE', 'KeyF', 'Space']) this.input.consumePressed(code);
@@ -468,7 +619,7 @@ export class Game {
     return { x: this.camera.x + sx / this.camera.zoom, y: this.camera.y + sy / this.camera.zoom };
   }
 
-  private placeStructure(kind: 'cabin' | 'campfire', x: number, y: number): boolean {
+  private canPlaceStructure(kind: 'cabin' | 'campfire', x: number, y: number): boolean {
     const ty = Math.floor(y / T);
     const halfWidth = kind === 'cabin' ? 24 : 6, depth = kind === 'cabin' ? 14 : 4;
     for (let cy = Math.floor((y - depth) / T); cy <= ty; cy++) {
@@ -476,8 +627,42 @@ export class Game {
         if (!this.isClearGround(cx, cy) || this.roads.has(cx, cy)) return false;
       }
     }
-    if ([...this.structures.getAll(), ...this.npcs.getHouseSites()].some((s) => Math.hypot(s.x - x, s.y - y) < STRUCTURE_SPACING)) return false;
+    return ![...this.structures.getAll(), ...this.npcs.getHouseSites()].some((s) => Math.hypot(s.x - x, s.y - y) < STRUCTURE_SPACING);
+  }
+
+  private placeStructure(kind: 'cabin' | 'campfire', x: number, y: number): boolean {
+    if (!this.canPlaceStructure(kind, x, y)) return false;
+    if (!this.spendBuildCost(kind)) return false;
     this.structures.place(kind, x, y, kind === 'cabin' ? this.buildRotation : 0);
+    return true;
+  }
+
+  private canPaintTerrainAt(tx: number, ty: number, brush: PaintableTerrain): boolean {
+    if (!this.map.inBounds(tx, ty) || this.mountains.owns(tx, ty)) return false;
+    if (this.roads.has(tx, ty)) return false;
+    const onTile = (p: { x: number; y: number }) => Math.floor(p.x / T) === tx && Math.floor(p.y / T) === ty;
+    const underCabin = (s: { kind: string; x: number; y: number }) => s.kind === 'cabin'
+      && (tx + 1) * T > s.x - 24 && tx * T < s.x + 28 && (ty + 1) * T > s.y - 16 && ty * T < s.y + 2;
+    if ([...this.structures.getAll(), ...this.npcs.getHouseSites()].some((s) => onTile(s) || underCabin(s))) return false;
+    return this.map.get(tx, ty) !== brushToTerrain(brush);
+  }
+
+  private paintTerrainAt(tx: number, ty: number, brush: PaintableTerrain): boolean {
+    if (!this.canPaintTerrainAt(tx, ty, brush)) return false;
+    if (!this.spendBuildCost(brush)) return false;
+    const changed = this.terrainEdits.paint(this.map, tx, ty, brushToTerrain(brush));
+    if (!changed) return false;
+    this.landChunks.invalidateAt(tx, ty);
+    if (brush === 'water') {
+      for (const tree of this.visibleTrees({ x: tx * T, y: ty * T, width: T, height: T })) {
+        if (Math.floor(tree.x / T) === tx && Math.floor(tree.y / T) === ty) {
+          const biomeIdx = FOREST_BIOMES.indexOf(this.biomeAt(tx, ty));
+          this.forests[biomeIdx]?.remove(tree.id);
+          this.felledTreeIds.add(tree.id);
+          this.treeLifecycle.recordFelled(tree, T, biomeIdx, this.timeCycle.snapshot().day, true);
+        }
+      }
+    }
     return true;
   }
 
@@ -494,9 +679,11 @@ export class Game {
       if (d < best) { best = d; target = tree; }
     }
     if (!target) return false;
-    const biome = this.biomeAt(Math.floor(target.x / T), Math.floor(target.y / T));
-    this.forests[FOREST_BIOMES.indexOf(biome)]?.remove(target.id);
+    const tx = Math.floor(target.x / T), ty = Math.floor(target.y / T);
+    const biomeIdx = FOREST_BIOMES.indexOf(this.biomeAt(tx, ty));
+    this.forests[biomeIdx]?.remove(target.id);
     this.felledTreeIds.add(target.id);
+    this.treeLifecycle.recordFelled(target, T, biomeIdx, this.timeCycle.snapshot().day, true);
     return true;
   }
 
@@ -508,6 +695,7 @@ export class Game {
     const tileOf = (p: { x: number; y: number }): RoadTile => ({ x: Math.floor(p.x / T), y: Math.floor(p.y / T) });
     const apply = (event: PointerEvent, first: boolean) => {
       const world = this.worldAtPointer(event);
+      this.editorPointerWorld = world;
       const from = first ? world : lastWorld;
       if (this.buildTool === 'move') {
         if (!first) {
@@ -515,13 +703,25 @@ export class Game {
           this.editY -= (event.clientY - lastClient.y) / this.camera.zoom;
         }
       } else if (this.buildTool === 'road') {
-        changed = applyRoadStroke(this.roads, 'build', tileOf(from), tileOf(world)) > 0 || changed;
+        if (this.buildCostMode === 'free') {
+          changed = applyRoadStroke(this.roads, 'build', tileOf(from), tileOf(world)) > 0 || changed;
+        } else {
+          for (const tile of tileLine(tileOf(from), tileOf(world))) {
+            if (!this.roads.has(tile.x, tile.y) && this.isClearGround(tile.x, tile.y) && this.spendBuildCost('road')) {
+              changed = this.roads.add(tile.x, tile.y) || changed;
+            }
+          }
+        }
+      } else if (isTerrainBrush(this.buildTool)) {
+        for (const tile of tileLine(tileOf(from), tileOf(world))) {
+          changed = this.paintTerrainAt(tile.x, tile.y, this.buildTool) || changed;
+        }
       } else if (this.buildTool === 'erase') {
         for (const tile of tileLine(tileOf(from), tileOf(world))) {
           changed = this.roads.remove(tile.x, tile.y) || changed;
         }
         if (first) changed = this.eraseAt(world.x, world.y) || changed;
-      } else if (first) {
+      } else if (first && (this.buildTool === 'cabin' || this.buildTool === 'campfire')) {
         changed = this.placeStructure(this.buildTool, world.x, world.y) || changed;
       }
       lastWorld = world;
@@ -541,7 +741,12 @@ export class Game {
       apply(event, true);
     });
     this.canvas.addEventListener('pointermove', (event) => {
-      if (event.pointerId === pointer && this.running && this.buildMode) apply(event, false);
+      if (!this.running || !this.buildMode) return;
+      this.editorPointerWorld = this.worldAtPointer(event);
+      if (event.pointerId === pointer) apply(event, false);
+    });
+    this.canvas.addEventListener('pointerleave', () => {
+      this.editorPointerWorld = null;
     });
     this.canvas.addEventListener('pointerup', end);
     this.canvas.addEventListener('pointercancel', end);
@@ -561,6 +766,7 @@ export class Game {
       underwater: this.player?.underwater ?? false,
       buildMode: this.buildMode,
       buildTool: this.buildTool,
+      buildCostMode: this.buildCostMode,
     };
   }
 
@@ -577,6 +783,12 @@ export class Game {
     if (this.canvas.width !== viewW || this.canvas.height !== viewH) {
       this.canvas.width = viewW;
       this.canvas.height = viewH;
+    }
+
+    if (this.cave) {
+      this.caveFrame(dt);
+      if (this.running) requestAnimationFrame(this.frame);
+      return;
     }
 
     if (this.interior) {
@@ -601,7 +813,41 @@ export class Game {
       const divePressed = this.input.consumePressed('KeyF') || this.diveToggleRequested;
       this.diveToggleRequested = false;
       this.timeCycle.update(dt);
+      const curDay = this.timeCycle.snapshot().day;
+      if (curDay > this.lastRegrowthDay) {
+        this.lastRegrowthDay = curDay;
+        const regrown = this.treeLifecycle.stepRegrowth(
+          curDay,
+          (rec) => {
+            const ter = this.map.get(rec.tx, rec.ty);
+            if (ter !== Terrain.Forest || this.mountains.owns(rec.tx, rec.ty) || this.roads.has(rec.tx, rec.ty)) return false;
+            if ([...this.structures.getAll(), ...this.npcs.getHouseSites()].some((s) => Math.hypot(s.x - rec.x, s.y - rec.y) < 28)) return false;
+            return Math.hypot(this.player.box.x - rec.x, this.player.box.y - rec.y) >= 12;
+          },
+          (rec) => {
+            this.felledTreeIds.delete(rec.id);
+            this.forests[rec.biomeIndex]?.restore(rec.id);
+          },
+        );
+        if (regrown.length > 0) this.setFeedback(`${regrown.length} tree${regrown.length > 1 ? 's' : ''} regrew`, 2.0);
+      }
+
       this.nearWarmth = !this.player.inWater && this.structures.isNearWarmth(this.player.box.x, this.player.box.y);
+      const z = this.camera.zoom;
+      const hw = this.canvas.width / z / 2;
+      const hh = this.canvas.height / z / 2;
+      const weatherView = { x: this.camera.x - hw, y: this.camera.y - hh, width: hw * 2, height: hh * 2 };
+      const wx = this.weather.update(dt, this.getWeatherContext(), weatherView);
+      const cloakSnowMitigation =
+        this.gear.woolCloak && (wx.kind === 'snow' || wx.kind === 'blizzard') ? 0.65 : 1;
+      const weatherSpeedMult = 1 - (1 - wx.speedMult) * cloakSnowMitigation;
+
+      const nearTrees = this.visibleTrees({
+        x: this.player.box.x - 42,
+        y: this.player.box.y - 42,
+        width: 84,
+        height: 84,
+      });
 
       this.player.update(
         this.map,
@@ -617,8 +863,13 @@ export class Game {
           oxygenDrainMult: this.gear.snorkel ? 0.55 : 1,
           gripDrainMult: this.gear.woolCloak ? 0.5 : 1,
           nearWarmth: this.nearWarmth,
+          speedMult: (this.gear.swiftBoots ? 1.25 : 1) * weatherSpeedMult,
+          extraBlocked: (box) => collidesWithTrees(nearTrees, box),
         },
       );
+      for (const sp of this.mobs.nearbySpecies(this.player.box.x, this.player.box.y, 96)) {
+        this.discoveredSpecies.add(sp);
+      }
       if (this.player.autoSurfacedOutOfBreath) {
         this.setFeedback('Out of breath · Surfaced!', 2.0);
       }
@@ -648,6 +899,29 @@ export class Game {
     if (this.mountains.isHighForest(tileX, tileY)) return 'conifer';
     return FOREST_BIOMES[this.biomeIndexAt(tileX, tileY)];
   };
+
+  private getWeatherContext(): WeatherContext {
+    const px = this.buildMode ? this.editX : this.player.box.x;
+    const py = this.buildMode ? this.editY : this.player.box.y;
+    const tx = Math.floor(px / T);
+    const ty = Math.floor(py / T);
+    return {
+      terrain: this.map.get(tx, ty),
+      forestBiome: this.biomeAt(tx, ty),
+      season: this.treeAnim.currentSeason,
+      mountainZone: this.mountains.tileInfoAt(tx, ty).zone,
+      sheltered: Boolean(this.interior || this.cave || this.player.underwater),
+      nearWarmth: this.nearWarmth,
+    };
+  }
+
+  getWeatherSnapshot(): WeatherSnapshot {
+    return this.weather.snapshot();
+  }
+
+  setWeatherRegime(regime: WeatherRegime, durationSeconds = 36): void {
+    this.weather.setRegime(regime, durationSeconds);
+  }
 
   private visibleTrees(view: { x: number; y: number; width: number; height: number }): TreeInstance[] {
     const tx0 = Math.floor((view.x - 110) / T);
@@ -724,6 +998,9 @@ export class Game {
   private findCollectableTarget(trees: TreeInstance[]): { shortLabel: string; buttonLabel: string; hintText: string } | null {
     if (this.player.climb || this.player.jumping) return null;
     if (this.cabinAtDoor()) return { shortLabel: 'ENTER', buttonLabel: 'Enter Cabin [E]', hintText: 'E: Enter Cabin' };
+    if (!this.player.inWater && this.mountains.findNearestCave(this.player.box.x, this.player.box.y, 22)) {
+      return { shortLabel: 'CAVE', buttonLabel: 'Enter Cave [E]', hintText: 'E: Enter Cave' };
+    }
     const village = this.villageTarget();
     if (village) return village;
 
@@ -849,9 +1126,17 @@ export class Game {
     );
     if (!mobOutcome) return;
     this.player.triggerHarvest();
+    this.discoveredSpecies.add(mobOutcome.mob.species);
     const label = mobOutcome.mob.variantName;
     if (mobOutcome.kind === 'pet') {
-      if (mobOutcome.rewardLabel && mobOutcome.rewardAmount > 0) {
+      if (mobOutcome.tamedNow) {
+        this.setFeedback(
+          mobOutcome.rewardLabel
+            ? `Tamed ${label}! ♥ +${mobOutcome.rewardAmount} ${mobOutcome.rewardLabel}`
+            : `Tamed ${label}! ♥`,
+          2.4,
+        );
+      } else if (mobOutcome.rewardLabel && mobOutcome.rewardAmount > 0) {
         this.wildLoot[mobOutcome.rewardLabel] = (this.wildLoot[mobOutcome.rewardLabel] ?? 0) + mobOutcome.rewardAmount;
         this.setFeedback(`Petted ${label} ♥ +${mobOutcome.rewardAmount} ${mobOutcome.rewardLabel}`);
       } else {
@@ -875,6 +1160,12 @@ export class Game {
     if (!this.input.consumePressed('KeyE') || this.player.climb || this.player.jumping) return;
     if (this.cabinAtDoor()) {
       this.setIndoors(new InteriorScene());
+      return;
+    }
+    const caveEntrance = !this.player.inWater ? this.mountains.findNearestCave(this.player.box.x, this.player.box.y, 22) : null;
+    if (caveEntrance) {
+      this.setCave(new CaveScene(caveEntrance, this.seed, this.minedCaveNodes));
+      this.setFeedback('Entered Mountain Cavern', 2.0);
       return;
     }
     const village = this.villageTarget();
@@ -958,9 +1249,11 @@ export class Game {
     if (treeTarget) {
       this.player.triggerHarvest();
       const tx = Math.floor(treeTarget.x / T), ty = Math.floor(treeTarget.y / T);
-      const forest = this.forests[FOREST_BIOMES.indexOf(this.biomeAt(tx, ty))];
+      const biomeIdx = FOREST_BIOMES.indexOf(this.biomeAt(tx, ty));
+      const forest = this.forests[biomeIdx];
       forest?.remove(treeTarget.id);
       this.felledTreeIds.add(treeTarget.id);
+      this.treeLifecycle.recordFelled(treeTarget, T, biomeIdx, this.timeCycle.snapshot().day, false);
       const awayDir = treeTarget.x - this.player.box.x || (fx || 1);
       this.treeAnim.startFelling(treeTarget, awayDir);
       this.particles.burst(treeTarget, treeTarget.season ?? this.treeAnim.currentSeason, 14, 16);
@@ -1044,6 +1337,8 @@ export class Game {
       { key: 'sturdyBlade', label: 'Iron Kit', owned: this.gear.sturdyBlade },
       { key: 'snorkel', label: 'Snorkel', owned: this.gear.snorkel },
       { key: 'woolCloak', label: 'Wool Cloak', owned: this.gear.woolCloak },
+      { key: 'swiftBoots', label: 'Swift Boots', owned: this.gear.swiftBoots },
+      { key: 'shellBuckler', label: 'Shell Buckler', owned: this.gear.shellBuckler },
       { key: 'compass', label: 'Compass', owned: this.gear.compass },
     ];
   }
@@ -1111,11 +1406,17 @@ export class Game {
       structures: [...this.structures.getAll()],
       npcs: this.npcs.getState(),
       roads: this.roads.serialize(),
+      terrainEdits: this.terrainEdits.serialize(),
+      buildCostMode: this.buildCostMode,
       stash: structuredClone(this.stash),
       coins: this.coins,
       discoveredSummits: [...this.discoveredSummits],
       discoveredUnderwater: [...this.discoveredUnderwater],
-      felledTreeIds: [...this.felledTreeIds],
+      discoveredSpecies: [...this.discoveredSpecies],
+      felledTreeIds: this.treeLifecycle.serializeIds(),
+      felledTrees: this.treeLifecycle.serialize(),
+      minedCaveNodes: Object.fromEntries(this.minedCaveNodes),
+      weather: this.weather.serialize(),
     });
   }
 
@@ -1151,7 +1452,7 @@ export class Game {
       const ty = minTy + py;
       for (let px = 0; px < w; px++) {
         const tx = minTx + px;
-        const raw = sampleRawTerrain(tx, ty, this.seed);
+        const raw = this.terrainEdits.get(tx, ty) ?? sampleRawTerrain(tx, ty, this.seed);
         let r: number;
         let g: number;
         let b: number;
@@ -1206,6 +1507,18 @@ export class Game {
     }
     mctx.putImageData(img, 0, 0);
 
+    // Village & outpost territory boundaries
+    for (const z of this.npcs.territoryZones(this.structures.getAll())) {
+      const zx = z.x / T - minTx;
+      const zy = z.y / T - minTy;
+      const zr = z.radius / T;
+      mctx.strokeStyle = z.kind === 'village' ? 'rgba(96, 165, 250, 0.55)' : 'rgba(251, 191, 36, 0.55)';
+      mctx.lineWidth = 1;
+      mctx.beginPath();
+      mctx.arc(zx, zy, zr, 0, Math.PI * 2);
+      mctx.stroke();
+    }
+
     // Nearby summits (charted if discovered or Compass equipped)
     for (const m of this.mountains.getMountains(centerTx, centerTy)) {
       const known = this.gear.compass || this.discoveredSummits.has(m.id);
@@ -1230,6 +1543,30 @@ export class Game {
       mctx.fillRect(px - 2, py - 2, 4, 4);
     }
 
+    // Inter-village trade caravans
+    for (const c of this.npcs.getCaravans()) {
+      const cx = Math.round(c.x / T - minTx);
+      const cy = Math.round(c.y / T - minTy);
+      if (cx < -4 || cy < -4 || cx > w + 4 || cy > h + 4) continue;
+      mctx.fillStyle = '#0f172a';
+      mctx.fillRect(cx - 2, cy - 2, 5, 5);
+      mctx.fillStyle = '#fde047';
+      mctx.fillRect(cx - 1, cy - 1, 3, 3);
+    }
+
+    // Active raid threats
+    for (const raid of this.npcs.activeRaids()) {
+      for (const raider of raid.raiders) {
+        const rx = Math.round(raider.x / T - minTx);
+        const ry = Math.round(raider.y / T - minTy);
+        if (rx < -4 || ry < -4 || rx > w + 4 || ry > h + 4) continue;
+        mctx.fillStyle = '#0f172a';
+        mctx.fillRect(rx - 2, ry - 2, 5, 5);
+        mctx.fillStyle = '#ef4444';
+        mctx.fillRect(rx - 1, ry - 1, 3, 3);
+      }
+    }
+
     // Player beacon at atlas center
     const plx = Math.floor(w / 2);
     const ply = Math.floor(h / 2);
@@ -1242,7 +1579,7 @@ export class Game {
 
     const legend = typeof document !== 'undefined' ? document.getElementById('map-legend') : null;
     if (legend) {
-      legend.textContent = `X ${centerTx} · Y ${centerTy}  |  ● YOU · ▲ SUMMIT · ★ CAMP / CABIN`;
+      legend.textContent = `X ${centerTx} · Y ${centerTy}  |  ● YOU · ▲ SUMMIT · ★ CABIN · ◆ CARAVAN · ■ RAIDER`;
     }
   }
 
@@ -1282,7 +1619,8 @@ export class Game {
       if (popup) this.onVillagerPopup?.(popup);
     }
     for (const atk of mobAttacks) {
-      const dealt = this.player.takeDamage(atk.damage, atk.mob.x, atk.mob.y, this.map, this.water);
+      const dmg = this.gear.shellBuckler ? Math.max(1, Math.round(atk.damage * 0.65)) : atk.damage;
+      const dealt = this.player.takeDamage(dmg, atk.mob.x, atk.mob.y, this.map, this.water);
       if (dealt > 0) {
         const label = atk.mob.variantName;
         this.setFeedback(
@@ -1395,6 +1733,8 @@ export class Game {
         dt,
       );
 
+      this.treeLifecycle.drawStumps(ctx, view, timeSnap.day);
+
       drawTrees(ctx, renderTrees, {
         cache: this.treeCache,
         season,
@@ -1429,8 +1769,15 @@ export class Game {
       if (timeSnap.nightFactor > 0.15) {
         this.drawNightFireflies(ctx, view, time, timeSnap.nightFactor);
       }
+      this.weather.drawParticles(ctx, view);
+      if (!this.buildMode) {
+        const psx = canvas.width / 2 + (this.player.box.x - camera.x) * z;
+        const psy = canvas.height / 2 + (this.player.box.y - 6 - camera.y) * z;
+        this.weather.drawVisibility(ctx, canvas.width, canvas.height, psx, psy);
+      }
     }
 
+    if (this.buildMode) this.drawBuildGhostPreview(ctx);
     if (!this.buildMode && !this.player.underwater) this.drawSpeech();
 
     const tx = Math.floor(this.player.box.x / T), ty = Math.floor(this.player.box.y / T);
@@ -1442,6 +1789,57 @@ export class Game {
     const text = `X ${Math.floor(shown.x / T)} · Y ${Math.floor(shown.y / T)}`;
     if (this.status.textContent !== text) this.status.textContent = text;
     this.showFeedbackToast();
+  }
+
+  private drawBuildGhostPreview(ctx: CanvasRenderingContext2D): void {
+    const p = this.editorPointerWorld;
+    if (!p || this.buildTool === 'move') return;
+    const tx = Math.floor(p.x / T);
+    const ty = Math.floor(p.y / T);
+    const affordable = canAffordBuild(this.buildTool, this.buildCostMode, {
+      wood: this.wood,
+      stone: this.minerals.stone,
+    });
+
+    if (this.buildTool === 'cabin' || this.buildTool === 'campfire') {
+      const valid = this.canPlaceStructure(this.buildTool, p.x, p.y) && affordable;
+      ctx.fillStyle = valid ? 'rgba(99, 212, 113, 0.34)' : 'rgba(239, 68, 68, 0.34)';
+      ctx.strokeStyle = valid ? '#63d471' : '#f87171';
+      ctx.lineWidth = 1;
+      if (this.buildTool === 'cabin') {
+        ctx.fillRect(p.x - 24, p.y - 16, 48, 18);
+        ctx.strokeRect(p.x - 24, p.y - 16, 48, 18);
+        const dir = [
+          { dx: 0, dy: 8 },
+          { dx: -28, dy: -6 },
+          { dx: 0, dy: -22 },
+          { dx: 28, dy: -6 },
+        ][this.buildRotation];
+        ctx.fillStyle = '#ffe066';
+        ctx.fillRect(Math.round(p.x + dir.dx - 2), Math.round(p.y + dir.dy - 2), 4, 4);
+      } else {
+        ctx.fillRect(p.x - 6, p.y - 5, 12, 8);
+        ctx.strokeRect(p.x - 6, p.y - 5, 12, 8);
+      }
+      return;
+    }
+
+    let valid = false;
+    if (this.buildTool === 'road') {
+      valid = !this.roads.has(tx, ty) && this.isClearGround(tx, ty) && affordable;
+    } else if (isTerrainBrush(this.buildTool)) {
+      valid = this.canPaintTerrainAt(tx, ty, this.buildTool) && affordable;
+    } else if (this.buildTool === 'erase') {
+      valid = true;
+    }
+
+    ctx.fillStyle = this.buildTool === 'erase'
+      ? 'rgba(245, 158, 11, 0.32)'
+      : valid ? 'rgba(99, 212, 113, 0.32)' : 'rgba(239, 68, 68, 0.32)';
+    ctx.strokeStyle = this.buildTool === 'erase' ? '#fbbf24' : valid ? '#63d471' : '#f87171';
+    ctx.lineWidth = 1;
+    ctx.fillRect(tx * T, ty * T, T, T);
+    ctx.strokeRect(tx * T + 0.5, ty * T + 0.5, T - 1, T - 1);
   }
 
   /** Villager speech bubbles, drawn in screen pixels above the night tint. */

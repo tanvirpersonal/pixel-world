@@ -246,18 +246,21 @@ body.in-game #touch-controls { display: none; }
 /* Build mode editor */
 #build-bar {
   position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); top: max(52px, calc(env(safe-area-inset-top) + 46px));
-  display: flex; gap: 5px; max-width: calc(100vw - 16px);
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: calc(100vw - 16px);
 }
 #build-bar[hidden] { display: none; }
 #build-bar button, #build-toggle[aria-pressed="true"] { border: 2px solid #c9a24b; border-radius: 5px; color: #fff4d7; background: rgba(18, 22, 40, .92); }
-#build-bar button { min-height: 34px; padding: 6px 10px; font: 700 11px/1.2 ui-monospace, monospace; cursor: pointer; touch-action: manipulation; }
+#build-bar button { min-height: 32px; padding: 5px 8px; font: 700 10px/1.2 ui-monospace, monospace; cursor: pointer; touch-action: manipulation; }
 #build-bar button[aria-pressed="true"], #build-toggle[aria-pressed="true"] { background: rgba(169, 119, 48, .95); }
+#build-cost-toggle[aria-pressed="true"] { background: rgba(45, 98, 60, .95) !important; border-color: #77d484 !important; }
 body.build-mode #run-button, body.build-mode #jump-button, body.build-mode #dive-button,
 body.build-mode #harvest-button, body.build-mode #collect-toggle, body.build-mode #help,
 body.build-mode #craft-toggle, body.build-mode #dive-toggle, body.build-mode #summit-toast,
 body.build-mode #cold-vignette, body.build-mode #damage-vignette { display: none !important; }
 #feedback-toast { position: fixed; z-index: 4; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 4px 10px; font-size: 11px; max-width: 46vw; text-align: center; pointer-events: none; }
 #feedback-toast[hidden] { display: none; }
+#offline-badge { top: max(42px, calc(env(safe-area-inset-top) + 34px)); left: max(10px, env(safe-area-inset-left)); padding: 4px 8px; font-size: 10px; color: #ffe7a8; border-color: #e09f3e; }
+#offline-badge[hidden] { display: none; }
 
 /* Cabin interior */
 body.indoors #build-toggle, body.indoors #run-button, body.indoors #jump-button, body.indoors #dive-button,
@@ -268,6 +271,19 @@ body.indoors .zoom-controls, body.indoors #cold-vignette { display: none !import
 #village-list p { margin: 3px 0; font-size: 12px; }
 #village-screen .overlay-card { max-height: calc(100vh - 20px); overflow-y: auto; }
 body.paused #collect-toggle { visibility: hidden; }
+
+/* Wildlife Encyclopedia */
+.pedia-card { width: min(100%, 540px); }
+.pedia-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 10px 0; }
+.pedia-tab {
+  padding: 4px 7px; border: 1px solid #635840; background: rgba(24, 34, 44, 0.9);
+  color: #cfd6cf; font: 700 10px/1.2 ui-monospace, monospace; cursor: pointer;
+}
+.pedia-tab[aria-pressed="true"] { border-color: #d6b877; background: rgba(169, 119, 48, 0.92); color: #fff4d7; }
+.pedia-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid rgba(198, 163, 92, 0.4); background: rgba(18, 27, 40, 0.88); }
+.pedia-row.unknown { opacity: 0.6; }
+.pedia-portrait { width: 42px; height: 42px; flex-shrink: 0; border: 1px solid #495676; background: rgba(10, 15, 28, 0.85); image-rendering: pixelated; }
+.pedia-latin { color: #9db0ba; font: italic 10px/1.2 ui-monospace, monospace; margin-left: 4px; }
 
 /* Villager popup */
 #villager-popup { position: fixed; z-index: 5; right: 8px; top: 58px; width: min(240px, 52vw); padding: 8px 10px; border: 2px solid #c9a24b; border-radius: 8px; background: rgba(18, 22, 40, .95); color: #fff4d7; font: 12px/1.35 ui-monospace, monospace; animation: popup-in .25s ease-out; }

@@ -66,15 +66,17 @@ describe('TerrainTileRenderer soil & ground textures', () => {
 
     // Every generated tile surface must be fully opaque 16x16 with multi-tone pixel variation.
     let multiToneCount = 0;
+    let nonOpaquePixels = 0;
     for (const surf of created) {
-      expect(surf.data.length).toBe(16 * 16 * 4);
+      if (surf.data.length !== 16 * 16 * 4) expect(surf.data.length).toBe(16 * 16 * 4);
       const uniqueColors = new Set<number>();
       for (let i = 0; i < surf.data.length; i += 4) {
-        expect(surf.data[i + 3]).toBe(255);
+        if (surf.data[i + 3] !== 255) nonOpaquePixels++;
         uniqueColors.add((surf.data[i] << 16) | (surf.data[i + 1] << 8) | surf.data[i + 2]);
       }
       if (uniqueColors.size >= 4) multiToneCount++;
     }
+    expect(nonOpaquePixels).toBe(0);
     expect(multiToneCount).toBe(created.length);
   });
 

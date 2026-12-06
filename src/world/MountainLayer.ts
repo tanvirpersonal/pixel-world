@@ -1,5 +1,6 @@
 import { MountainEngine, MountainRenderer, MountainZone } from '../engines/mountain';
 import type {
+  CaveEntrance,
   Mountain,
   MountainDepthItem,
   MountainQuality,
@@ -416,6 +417,44 @@ export class MountainLayer {
     return out;
   }
 
+  private readyCavesIn(rect: TileRect): CaveEntrance[] {
+    const out: CaveEntrance[] = [];
+    for (const { cx, cy } of this.engine.chunksInRect(rect)) {
+      if (!this.renderer.hasChunk(cx, cy)) continue;
+      for (const c of this.engine.getChunk(cx, cy).caves) {
+        if (c.tx >= rect.minTx && c.tx <= rect.maxTx && c.ty >= rect.minTy && c.ty <= rect.maxTy) {
+          out.push(c);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Finds the nearest mountain cave entrance within reach pixels. */
+  findNearestCave(px: number, py: number, reach = 24): CaveEntrance | null {
+    const T = this.engine.config.tileSize;
+    const tx = Math.floor(px / T);
+    const ty = Math.floor(py / T);
+    const rect: TileRect = this.infinite
+      ? { minTx: tx - 3, minTy: ty - 3, maxTx: tx + 3, maxTy: ty + 3 }
+      : {
+          minTx: Math.max(0, tx - 3),
+          minTy: Math.max(0, ty - 3),
+          maxTx: Math.min(this.map.width - 1, tx + 3),
+          maxTy: Math.min(this.map.height - 1, ty + 3),
+        };
+    let best: CaveEntrance | null = null;
+    let bestD = reach;
+    for (const cave of this.engine.cavesIn(rect)) {
+      const d = Math.hypot(cave.x - px, cave.y - py);
+      if (d < bestD) {
+        bestD = d;
+        best = cave;
+      }
+    }
+    return best;
+  }
+
   /** Find the nearest extractable resource outcrop in front of the player without mining it. */
   findNearestMineable(px: number, py: number, fx: number, fy: number, maxDist = 28): ResourceDeposit | null {
     const T = this.engine.config.tileSize;
@@ -480,7 +519,30 @@ export class MountainLayer {
     );
     const deposits = this.readyDepositsIn(this.viewRect(view, 2));
     const outcrops = this.outcrops.getDepthItems(ctx, deposits, this.season, time);
+    const caves = this.readyCavesIn(this.viewRect(view, 2)).map((c) => ({
+      y: c.y + 4,
+      draw: () => drawCaveEntrance(ctx, c, time),
+    }));
     const animals = this.wildlife.getDepthItems(ctx, view, this.season, time, !includeGroundWildlife);
-    return [...plants, ...outcrops, ...animals];
+    return [...plants, ...outcrops, ...caves, ...animals];
   }
+}
+
+function drawCaveEntrance(ctx: CanvasRenderingContext2D, c: CaveEntrance, time: number): void {
+  const x = Math.round(c.x);
+  const y = Math.round(c.y);
+  const w = c.size >= 2 ? 14 : 11;
+  const h = c.size >= 2 ? 11 : 9;
+  // Stone arch rim
+  ctx.fillStyle = '#2d3342';
+  ctx.fillRect(x - Math.floor(w / 2) - 1, y - h, w + 2, h + 1);
+  ctx.fillStyle = '#687187';
+  ctx.fillRect(x - Math.floor(w / 2), y - h + 1, w, 2);
+  // Dark interior mouth
+  ctx.fillStyle = '#090b12';
+  ctx.fillRect(x - Math.floor(w / 2) + 2, y - h + 3, w - 4, h - 2);
+  // Subtle warm torchlight glint inside cave mouth
+  const glint = Math.sin(time * 5 + x) > 0.2 ? 1 : 0;
+  ctx.fillStyle = glint ? '#f59e0b' : '#b45309';
+  ctx.fillRect(x - 1, y - 3, 2, 2);
 }

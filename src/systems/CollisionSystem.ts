@@ -10,6 +10,7 @@ export function collides(
   box: Box,
   level?: (tx: number, ty: number) => boolean,
   canEnter?: (tx: number, ty: number) => boolean,
+  extraBlocked?: (box: Box) => boolean,
 ): boolean {
   const t = CONFIG.tileSize;
   const x0 = Math.floor((box.x - box.halfW) / t), x1 = Math.floor((box.x + box.halfW - 0.001) / t);
@@ -20,5 +21,6 @@ export function collides(
       if (!passable || (level && !level(x, y))) return true;
     }
   }
+  if (extraBlocked && extraBlocked(box)) return true;
   return false;
 }

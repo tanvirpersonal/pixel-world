@@ -6,3 +6,4 @@ export * from './Chatter';
 export * from './Raids';
 export * from './VillageNetwork';
 export * from './Careers';
+export * from './Caravans';

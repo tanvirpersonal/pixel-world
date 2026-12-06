@@ -17,6 +17,8 @@ interface SavedAnimal {
   hp: number;
   seed: number;
   life: LifeState;
+  tm?: boolean;
+  pt?: number;
 }
 
 export interface WildlifeSave {
@@ -53,6 +55,7 @@ export function serializeWildlife(
     out[g.id] = g.live.map((a) => ({
       id: a.id, s: a.species, v: a.variantId, x: r(a.x), y: r(a.y), hx: r(a.homeX), hy: r(a.homeY),
       hp: r(a.hp), seed: a.seed, life: { ...a.life! },
+      ...(a.tamed ? { tm: true, pt: r(a.produceTimer ?? 45) } : {}),
     }));
   }
   return { version: 1, seed, groups: out, carcasses: carcasses.map((c) => ({ ...c, loot: c.loot.map((l) => ({ ...l })) })), eggs: eggs.map((e) => ({ ...e })) };
@@ -63,6 +66,12 @@ export function restoreAnimals(list: readonly SavedAnimal[]): AnimalEntity[] {
     const a = createAnimal(s.s, s.id, s.x, s.y, s.seed, { variantId: s.v, home: { x: s.hx, y: s.hy } });
     a.life = s.life;
     a.hp = Math.min(s.hp, a.maxHp);
+    if (s.tm) {
+      a.tamed = true;
+      a.disposition = 'friendly';
+      a.befriendedTimer = 180;
+      a.produceTimer = typeof s.pt === 'number' ? s.pt : 45;
+    }
     const young = s.life.age < s.life.lifespan && a.life.motherId !== null;
     if (young) a.maxHp = Math.max(4, Math.round(a.maxHp * 0.5));
     return a;

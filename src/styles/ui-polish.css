@@ -30,6 +30,15 @@ body.paused #hud { visibility: hidden; }
 .hud-bar.low .hud-fill { background: #e0523f; animation: hud-pulse 700ms steps(2) infinite; }
 .hud-res { display: flex; flex-wrap: wrap; gap: 4px 10px; color: #f4ecd8; }
 .hud-res span { white-space: nowrap; }
+.hud-weather { color: #d6ba79; font-size: 10px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-weather.is-rain { color: #8fd3ff; }
+.hud-weather.is-snow { color: #e2f2ff; }
+.hud-raid {
+  padding: 2px 5px; background: rgba(145, 29, 43, 0.92); border: 1px solid #ff8c7a;
+  color: #ffe8d6; font-size: 10px; letter-spacing: .04em; text-align: center;
+  animation: hud-pulse 900ms steps(2) infinite;
+}
+.hud-raid[hidden] { display: none !important; }
 @keyframes hud-pulse { 50% { opacity: .45; } }
 
 @media (max-width: 700px) {
@@ -37,6 +46,6 @@ body.paused #hud { visibility: hidden; }
   .hud-season { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hud-bar.low .hud-fill { animation: none; }
+  .hud-bar.low .hud-fill, .hud-raid { animation: none; }
   .hud-fill { transition: none; }
 }

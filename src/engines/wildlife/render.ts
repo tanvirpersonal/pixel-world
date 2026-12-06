@@ -100,6 +100,10 @@ export function drawAnimal(
     fill(ctx, 'rgba(13, 18, 30, 0.88)', x - 6, top, 12, 3);
     fill(ctx, a.disposition === 'hostile' ? '#f05454' : '#e6a84c', x - 5, top + 1, Math.max(1, Math.round((a.hp / a.maxHp) * 10)), 1);
   }
+  if (a.tamed) {
+    fill(ctx, '#17131c', x - 3, top - 4, 5, 3);
+    fill(ctx, '#ffd23f', x - 2, top - 3, 3, 1);
+  }
   if (a.life?.asleep) {
     const rise = Math.floor((time * 2 + a.seed) % 4);
     for (const [dx, dy, w] of [[0, 0, 3], [1, 1, 1], [0, 2, 3]]) fill(ctx, '#dbe8ff', x + 4 + rise + dx, top - 5 - rise + dy, w, 1);

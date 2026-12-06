@@ -1,5 +1,6 @@
 import type { Game } from '../game/Game';
 import type { TimeSnapshot } from '../world/TimeCycle';
+import type { WeatherKind, WeatherSnapshot } from '../world/WeatherSystem';
 import { MAX_OXYGEN } from '../player/Swimming';
 
 export interface HudSnapshot {
@@ -15,6 +16,12 @@ export interface HudSnapshot {
   wood: number;
   coins: number;
   minerals: number;
+  weatherKind: WeatherKind;
+  weatherIcon: string;
+  weatherLabel: string;
+  weatherSpeedPct: number;
+  weatherVisPct: number;
+  raidAlert: string | null;
 }
 
 /**
@@ -27,12 +34,15 @@ interface GameInternals {
   treeAnim: { seasonLabel: string };
   coins: number;
   wood: number;
+  getActiveRaidAlert?(): string | null;
+  getWeatherSnapshot?(): WeatherSnapshot;
 }
 
 export function readHud(game: Game): HudSnapshot {
   const g = game as unknown as GameInternals;
   const time = g.timeCycle.snapshot();
   const minerals = Object.values(game.getInventoryState().minerals).reduce((sum, n) => sum + n, 0);
+  const wx = g.getWeatherSnapshot?.();
   return {
     hp: Math.ceil(g.player.hp),
     maxHp: g.player.maxHp,
@@ -46,6 +56,12 @@ export function readHud(game: Game): HudSnapshot {
     wood: g.wood,
     coins: g.coins,
     minerals,
+    weatherKind: wx?.kind ?? 'clear',
+    weatherIcon: wx?.icon ?? '☀',
+    weatherLabel: wx?.label ?? 'Clear',
+    weatherSpeedPct: Math.round((wx?.speedMult ?? 1) * 100),
+    weatherVisPct: Math.round((wx?.visibility ?? 1) * 100),
+    raidAlert: g.getActiveRaidAlert?.() ?? null,
   };
 }
 
@@ -65,7 +81,9 @@ export class Hud {
       <div class="hud-clock"><span class="hud-sun" data-ref="sun"></span><span data-ref="day"></span><span class="hud-phase" data-ref="phase"></span><span class="hud-season" data-ref="season"></span></div>
       <div class="hud-bar" data-ref="hpBar"><span class="hud-label">HP</span><div class="hud-track"><div class="hud-fill" data-ref="hpFill"></div></div><span class="hud-num" data-ref="hpNum"></span></div>
       <div class="hud-bar hud-o2" data-ref="o2Bar" hidden><span class="hud-label">O2</span><div class="hud-track"><div class="hud-fill" data-ref="o2Fill"></div></div><span class="hud-num" data-ref="o2Num"></span></div>
-      <div class="hud-res"><span>🪵 <b data-ref="wood"></b></span><span>🪙 <b data-ref="coins"></b></span><span>⛏ <b data-ref="minerals"></b></span></div>`;
+      <div class="hud-res"><span>🪵 <b data-ref="wood"></b></span><span>🪙 <b data-ref="coins"></b></span><span>⛏ <b data-ref="minerals"></b></span></div>
+      <div class="hud-weather" data-ref="weather"></div>
+      <div class="hud-raid" data-ref="raidAlert" hidden></div>`;
     for (const el of this.root.querySelectorAll<HTMLElement>('[data-ref]')) this.refs[el.dataset.ref!] = el;
     document.body.appendChild(this.root);
     this.refresh();
@@ -100,6 +118,17 @@ export class Hud {
     refs.wood.textContent = String(s.wood);
     refs.coins.textContent = String(s.coins);
     refs.minerals.textContent = String(s.minerals);
+
+    const isSnow = s.weatherKind === 'snow' || s.weatherKind === 'blizzard';
+    const isRain = s.weatherKind === 'rain' || s.weatherKind === 'storm';
+    refs.weather.classList.toggle('is-snow', isSnow);
+    refs.weather.classList.toggle('is-rain', isRain);
+    refs.weather.textContent = s.weatherKind === 'clear'
+      ? `${s.weatherIcon} ${s.weatherLabel}`
+      : `${s.weatherIcon} ${s.weatherLabel} · ${s.weatherSpeedPct}% spd · ${s.weatherVisPct}% vis`;
+
+    refs.raidAlert.hidden = !s.raidAlert;
+    refs.raidAlert.textContent = s.raidAlert ? `⚔ ${s.raidAlert}` : '';
   }
 
   dispose(): void {

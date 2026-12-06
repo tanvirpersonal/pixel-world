@@ -1,14 +1,14 @@
 import type { ResourceType } from '../engines/mountain';
 import type { SeaResourceType } from '../engines/water';
 
-export type GearKey = 'sturdyBlade' | 'snorkel' | 'woolCloak' | 'compass';
+export type GearKey = 'sturdyBlade' | 'snorkel' | 'woolCloak' | 'compass' | 'swiftBoots' | 'shellBuckler';
 
 export interface InventoryState {
   wood: number;
   minerals: Record<ResourceType, number>;
   seaResources: Record<SeaResourceType, number>;
   wildLoot: Record<string, number>;
-  gear: Record<GearKey, boolean>;
+  gear: Partial<Record<GearKey, boolean>>;
 }
 
 export interface CraftCost {
@@ -71,6 +71,29 @@ export const CRAFT_RECIPES: readonly CraftRecipe[] = [
     healAmount: 30,
   },
   {
+    id: 'herbal_salve',
+    name: 'Herbal Salve',
+    summary: 'Restore +55 HP using wild remedies',
+    category: 'consume',
+    costs: [
+      { kind: 'wild', key: 'Honey', label: 'Honey', amount: 1 },
+      { kind: 'wild', key: 'Clover', label: 'Clover', amount: 2 },
+      { kind: 'wild', key: 'Scale', label: 'Scale', amount: 1 },
+    ],
+    healAmount: 55,
+  },
+  {
+    id: 'crab_cake',
+    name: 'Spiced Crab Cake',
+    summary: 'Restore +50 HP coastal feast',
+    category: 'consume',
+    costs: [
+      { kind: 'wild', key: 'Crab Meat', label: 'Crab Meat', amount: 2 },
+      { kind: 'sea', key: 'kelp', label: 'Kelp', amount: 1 },
+    ],
+    healAmount: 50,
+  },
+  {
     id: 'campfire',
     name: 'Build Campfire',
     summary: 'Warmth vs cold, night light & +HP regen',
@@ -124,6 +147,30 @@ export const CRAFT_RECIPES: readonly CraftRecipe[] = [
       { kind: 'wild', key: 'Hide', label: 'Hide', amount: 1 },
     ],
     gearKey: 'woolCloak',
+  },
+  {
+    id: 'swift_boots',
+    name: 'Feather Trail Boots',
+    summary: '+25% faster travel speed on land',
+    category: 'gear',
+    costs: [
+      { kind: 'wild', key: 'Feather', label: 'Feather', amount: 3 },
+      { kind: 'wild', key: 'Spider Silk', label: 'Spider Silk', amount: 2 },
+      { kind: 'wild', key: 'Hide', label: 'Hide', amount: 1 },
+    ],
+    gearKey: 'swiftBoots',
+  },
+  {
+    id: 'shell_buckler',
+    name: 'Turtle Shell Buckler',
+    summary: 'Reduces wildlife attack damage by 35%',
+    category: 'gear',
+    costs: [
+      { kind: 'wild', key: 'Turtle Shell', label: 'Turtle Shell', amount: 1 },
+      { kind: 'wild', key: 'Crab Claw', label: 'Crab Claw', amount: 2 },
+      { kind: 'mineral', key: 'iron', label: 'Iron', amount: 1 },
+    ],
+    gearKey: 'shellBuckler',
   },
   {
     id: 'compass',

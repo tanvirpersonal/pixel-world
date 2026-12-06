@@ -54,6 +54,20 @@ export class LandChunkCache {
     this.entries.clear();
   }
 
+  invalidateChunk(cx: number, cy: number): void {
+    this.entries.delete(`${cx},${cy}`);
+  }
+
+  invalidateAt(tx: number, ty: number): void {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = Math.floor((tx + dx) / CHUNK_TILES);
+        const cy = Math.floor((ty + dy) / CHUNK_TILES);
+        this.entries.delete(`${cx},${cy}`);
+      }
+    }
+  }
+
   get size(): number {
     return this.entries.size;
   }

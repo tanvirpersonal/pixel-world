@@ -1,8 +1,17 @@
 import './styles/main.css';
 import './styles/ui-polish.css';
+import { registerSW } from 'virtual:pwa-register';
 import { Game } from './game/Game';
 import { MusicController } from './audio/MusicController';
 import { isBuildTool } from './building/BuildEditor';
+import {
+  GROUP_TRAITS,
+  getEncyclopediaByGroup,
+  getEncyclopediaSummary,
+  renderSpeciesPortrait,
+  SCIENCE_GROUPS,
+  type ScienceGroup,
+} from './engines/wildlife';
 import { CRAFT_RECIPES, canCraft, countCostOwned } from './systems/Crafting';
 import {
   enterFullscreenLandscape,
@@ -13,6 +22,13 @@ import {
 import { loadWorldState, type SavedGameState } from './systems/SaveSystem';
 import { Hud } from './ui/Hud';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+registerSW({ immediate: true });
+
 const status = document.getElementById('status')!;
 const musicButton = document.getElementById('music-toggle') as HTMLButtonElement;
 const menuToggle = document.getElementById('menu-toggle') as HTMLButtonElement | null;
@@ -22,17 +38,24 @@ const craftButton = document.getElementById('craft-toggle') as HTMLButtonElement
 const buildButton = document.getElementById('build-toggle') as HTMLButtonElement | null;
 const buildBar = document.getElementById('build-bar') as HTMLDivElement;
 const rotateButton = document.getElementById('rotate-cabin') as HTMLButtonElement;
+const buildCostToggle = document.getElementById('build-cost-toggle') as HTMLButtonElement;
 const toolButtons = [...buildBar.querySelectorAll<HTMLButtonElement>('[data-tool]')];
 const mapButton = document.getElementById('map-toggle') as HTMLButtonElement | null;
+const encyclopediaButton = document.getElementById('encyclopedia-toggle') as HTMLButtonElement | null;
 const animButton = document.getElementById('anim-toggle') as HTMLButtonElement | null;
 const seasonButton = document.getElementById('season-toggle') as HTMLButtonElement | null;
 const fullscreenButton = document.getElementById('fullscreen-toggle') as HTMLButtonElement | null;
+const installAppButton = document.getElementById('install-app') as HTMLButtonElement | null;
+const installMenuButton = document.getElementById('install-menu-button') as HTMLButtonElement | null;
+const iosInstallDialog = document.getElementById('ios-install-dialog') as HTMLDivElement | null;
+const offlineBadge = document.getElementById('offline-badge') as HTMLDivElement | null;
 const continueButton = document.getElementById('continue-world') as HTMLButtonElement | null;
 const titleScreen = document.getElementById('title-screen')!;
 const pauseScreen = document.getElementById('pause-screen')!;
 const craftScreen = document.getElementById('craft-screen')!;
 const mapScreen = document.getElementById('map-screen')!;
 const villageScreen = document.getElementById('village-screen')!;
+const encyclopediaScreen = document.getElementById('encyclopedia-screen')!;
 const villageText = (id: string, text: string) => { document.getElementById(`village-${id}`)!.textContent = text; };
 const gearBadgesEl = document.getElementById('gear-badges')!;
 const craftListEl = document.getElementById('craft-list')!;
@@ -73,6 +96,8 @@ try {
         }
         buildBar.hidden = !hud.buildMode;
         rotateButton.hidden = hud.buildTool !== 'cabin';
+        buildCostToggle.textContent = hud.buildCostMode === 'survival' ? 'SURVIVAL' : 'FREE';
+        buildCostToggle.setAttribute('aria-pressed', String(hud.buildCostMode === 'survival'));
         for (const b of toolButtons) b.setAttribute('aria-pressed', String(b.dataset.tool === hud.buildTool));
         if (diveButton) diveButton.textContent = hud.underwater ? 'Surface [F]' : 'Dive [F]';
       },
@@ -119,6 +144,7 @@ try {
   });
   buildButton?.addEventListener('click', () => { closeGameMenu(); buildButton.blur(); game?.toggleBuildMode(); });
   rotateButton.addEventListener('click', () => { rotateButton.blur(); game?.rotateCabin(); });
+  buildCostToggle.addEventListener('click', () => { buildCostToggle.blur(); game?.toggleBuildCostMode(); });
   for (const b of toolButtons) {
     b.addEventListener('click', () => {
       b.blur();
@@ -128,6 +154,48 @@ try {
   diveButton?.addEventListener('click', () => { closeGameMenu(); game?.requestDiveToggle(); });
   animButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleAnimationType(); });
   seasonButton?.addEventListener('click', () => { closeGameMenu(); game?.cycleSeason(); });
+
+  const syncOfflineBadge = () => {
+    if (offlineBadge) offlineBadge.hidden = navigator.onLine;
+  };
+  syncOfflineBadge();
+  window.addEventListener('online', syncOfflineBadge);
+  window.addEventListener('offline', syncOfflineBadge);
+
+  let deferredPrompt: BeforeInstallPromptEvent | null = null;
+  const isStandalone = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  const isIosSafari = /iPad|iPhone|iPod/.test(navigator.userAgent) && !('MSStream' in window);
+  const updateInstallVisibility = () => {
+    const show = !isStandalone && (deferredPrompt !== null || isIosSafari);
+    if (installAppButton) installAppButton.hidden = !show;
+    if (installMenuButton) installMenuButton.hidden = !show;
+  };
+  updateInstallVisibility();
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e as BeforeInstallPromptEvent;
+    updateInstallVisibility();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    updateInstallVisibility();
+  });
+  const handleInstallClick = async () => {
+    closeGameMenu();
+    if (deferredPrompt) {
+      await deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') deferredPrompt = null;
+      updateInstallVisibility();
+    } else if (isIosSafari && iosInstallDialog) {
+      iosInstallDialog.hidden = false;
+    }
+  };
+  installAppButton?.addEventListener('click', () => void handleInstallClick());
+  installMenuButton?.addEventListener('click', () => void handleInstallClick());
+  document.getElementById('close-ios-install')?.addEventListener('click', () => {
+    if (iosInstallDialog) iosInstallDialog.hidden = true;
+  });
 
   const syncFullscreenLabel = () => {
     if (!fullscreenButton) return;
@@ -272,10 +340,87 @@ try {
     document.body.classList.add('paused');
   };
 
+  let activePediaGroup: ScienceGroup | 'all' = 'all';
+  const renderEncyclopediaModal = () => {
+    if (!game) return;
+    const discovered = game.getDiscoveredSpecies();
+    const summary = getEncyclopediaSummary(discovered);
+    document.getElementById('encyclopedia-summary')!.textContent =
+      `DISCOVERED ${summary.found} / ${summary.total} SPECIES`;
+
+    const tabsEl = document.getElementById('encyclopedia-tabs')!;
+    const tabGroups: Array<ScienceGroup | 'all'> = ['all', ...SCIENCE_GROUPS];
+    tabsEl.replaceChildren(...tabGroups.map((g) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pedia-tab';
+      btn.textContent = g === 'all' ? 'All' : GROUP_TRAITS[g].label;
+      btn.setAttribute('aria-pressed', String(activePediaGroup === g));
+      btn.addEventListener('click', () => {
+        activePediaGroup = g;
+        renderEncyclopediaModal();
+      });
+      return btn;
+    }));
+
+    const groupsToShow = activePediaGroup === 'all' ? SCIENCE_GROUPS : [activePediaGroup];
+    const entries = groupsToShow.flatMap((g) => getEncyclopediaByGroup(g, discovered));
+    const listEl = document.getElementById('encyclopedia-list')!;
+    listEl.replaceChildren(...entries.map((entry) => {
+      const row = document.createElement('div');
+      row.className = `pedia-row${entry.discovered ? '' : ' unknown'}`;
+
+      const portrait = document.createElement('canvas');
+      portrait.width = 42;
+      portrait.height = 42;
+      portrait.className = 'pedia-portrait';
+      if (entry.discovered) {
+        renderSpeciesPortrait(portrait, entry.species);
+      } else {
+        const pctx = portrait.getContext('2d');
+        if (pctx) {
+          pctx.fillStyle = '#5a6684';
+          pctx.font = 'bold 16px ui-monospace, monospace';
+          pctx.textAlign = 'center';
+          pctx.fillText('?', 21, 27);
+        }
+      }
+
+      const info = document.createElement('div');
+      info.className = 'craft-info';
+      const title = document.createElement('div');
+      title.className = 'craft-title';
+      title.textContent = entry.discovered ? entry.label : 'Undiscovered Species';
+      if (entry.discovered) {
+        const latin = document.createElement('span');
+        latin.className = 'pedia-latin';
+        latin.textContent = entry.latin;
+        title.appendChild(latin);
+      }
+
+      const desc = document.createElement('div');
+      desc.className = 'craft-desc';
+      desc.textContent = entry.discovered
+        ? `${entry.groupLabel} · ${entry.habitat} · ${entry.activity} · ${entry.uniqueLabel}`
+        : `${entry.groupLabel} · Explore ${entry.habitat} habitats to log this species`;
+
+      const drops = document.createElement('div');
+      drops.className = 'craft-cost';
+      drops.textContent = entry.discovered && entry.drops.length > 0
+        ? `Drops: ${entry.drops.join(', ')}`
+        : entry.discovered ? 'No resource drops' : '???';
+
+      info.append(title, desc, drops);
+      row.append(portrait, info);
+      return row;
+    }));
+  };
+
   const closeOverlays = () => {
     villageScreen.hidden = true;
     craftScreen.hidden = true;
     mapScreen.hidden = true;
+    encyclopediaScreen.hidden = true;
     document.body.classList.remove('paused');
     game?.resume();
   };
@@ -283,6 +428,7 @@ try {
   const openCraft = () => {
     if (!game || game.isBuilding || !pauseScreen.hidden || !titleScreen.hidden) return;
     mapScreen.hidden = true;
+    encyclopediaScreen.hidden = true;
     game.pause();
     renderCraftModal();
     craftScreen.hidden = false;
@@ -292,9 +438,21 @@ try {
   const openMap = () => {
     if (!game || !pauseScreen.hidden || !titleScreen.hidden) return;
     craftScreen.hidden = true;
+    encyclopediaScreen.hidden = true;
     game.pause();
     game.drawWorldMap(worldMapCanvas);
     mapScreen.hidden = false;
+    document.body.classList.add('paused');
+  };
+
+  const openEncyclopedia = () => {
+    if (!game || !pauseScreen.hidden || !titleScreen.hidden) return;
+    craftScreen.hidden = true;
+    mapScreen.hidden = true;
+    villageScreen.hidden = true;
+    game.pause();
+    renderEncyclopediaModal();
+    encyclopediaScreen.hidden = false;
     document.body.classList.add('paused');
   };
 
@@ -308,9 +466,15 @@ try {
     if (mapScreen.hidden) openMap();
     else closeOverlays();
   });
+  encyclopediaButton?.addEventListener('click', () => {
+    closeGameMenu();
+    if (encyclopediaScreen.hidden) openEncyclopedia();
+    else closeOverlays();
+  });
   document.getElementById('close-craft')?.addEventListener('click', closeOverlays);
   document.getElementById('close-map')?.addEventListener('click', closeOverlays);
   document.getElementById('close-village')?.addEventListener('click', closeOverlays);
+  document.getElementById('close-encyclopedia')?.addEventListener('click', closeOverlays);
   document.getElementById('village-toggle')?.addEventListener('click', () => { closeGameMenu(); openVillage(); });
 
   const pause = () => {
@@ -352,12 +516,12 @@ try {
     if (event.code === 'Escape') {
       event.preventDefault();
       if (gameMenu && !gameMenu.hidden) closeGameMenu();
-      else if (!craftScreen.hidden || !mapScreen.hidden || !villageScreen.hidden) closeOverlays();
+      else if (!craftScreen.hidden || !mapScreen.hidden || !villageScreen.hidden || !encyclopediaScreen.hidden) closeOverlays();
       else if (pauseScreen.hidden) pause();
       else resume();
       return;
     }
-    if (!pauseScreen.hidden || !villageScreen.hidden) return;
+    if (!pauseScreen.hidden || !villageScreen.hidden || !encyclopediaScreen.hidden) return;
     if (event.code === 'KeyC') {
       event.preventDefault();
       if (craftScreen.hidden) openCraft();

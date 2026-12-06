@@ -102,6 +102,8 @@ export interface MobEntity {
   hitFlash: number;
   befriendedTimer: number;
   trust: number;
+  tamed?: boolean;
+  produceTimer?: number;
   targetMobId: string | null;
   emote: MobEmote;
   emoteTimer: number;
@@ -140,4 +142,5 @@ export interface MobInteractOutcome {
   defeated: boolean;
   rewardLabel: string | null;
   rewardAmount: number;
+  tamedNow?: boolean;
 }

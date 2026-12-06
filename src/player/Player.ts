@@ -215,7 +215,13 @@ export class Player {
     jumpPressed = false,
     water?: SwimWorld,
     divePressed = false,
-    modifiers?: { oxygenDrainMult?: number; gripDrainMult?: number; nearWarmth?: boolean },
+    modifiers?: {
+      oxygenDrainMult?: number;
+      gripDrainMult?: number;
+      nearWarmth?: boolean;
+      speedMult?: number;
+      extraBlocked?: (box: Box) => boolean;
+    },
   ): void {
     const clampedDt = Math.min(0.05, Math.max(0, dt));
     this.autoSurfacedOutOfBreath = false;
@@ -461,7 +467,7 @@ export class Player {
 
     this.idleTime = 0;
     this.running = running && !this.climb;
-    const baseWalk = this.running ? CONFIG.runSpeed : CONFIG.walkSpeed;
+    const baseWalk = (this.running ? CONFIG.runSpeed : CONFIG.walkSpeed) * (modifiers?.speedMult ?? 1);
     let speed: number;
     if (this.climb) {
       speed = CLIMB_SPEED;
@@ -475,9 +481,11 @@ export class Player {
       speed = baseWalk;
     }
 
+    const blockExtras = !this.climb && !this.inWater && this.jumpZ === 0 ? modifiers?.extraBlocked : undefined;
+    const activeExtras = blockExtras && !blockExtras(this.box) ? blockExtras : undefined;
     const prevX = this.box.x;
     const prevY = this.box.y;
-    moveBox(map, this.box, x * speed * clampedDt, y * speed * clampedDt, undefined, canEnterTile);
+    moveBox(map, this.box, x * speed * clampedDt, y * speed * clampedDt, undefined, canEnterTile, activeExtras);
     const moved = Math.hypot(this.box.x - prevX, this.box.y - prevY);
 
     if (this.waterMode !== 'none') {

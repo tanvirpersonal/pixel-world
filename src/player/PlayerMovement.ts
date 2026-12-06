@@ -9,13 +9,14 @@ export function moveBox(
   dy: number,
   level?: (tx: number, ty: number) => boolean,
   canEnter?: (tx: number, ty: number) => boolean,
+  extraBlocked?: (box: Box) => boolean,
 ): void {
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
   for (let i = 0; i < steps; i++) {
     box.x += dx / steps;
-    if (collides(map, box, level, canEnter)) box.x -= dx / steps;
+    if (collides(map, box, level, canEnter, extraBlocked)) box.x -= dx / steps;
     box.y += dy / steps;
-    if (collides(map, box, level, canEnter)) box.y -= dy / steps;
+    if (collides(map, box, level, canEnter, extraBlocked)) box.y -= dy / steps;
   }
 }
 

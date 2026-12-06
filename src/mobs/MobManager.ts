@@ -65,6 +65,16 @@ const TERRITORIAL_STRIKE_SPECIES = new Set<AnimalSpecies>([
   'crab',
 ]);
 
+export const TAMEABLE_SPECIES = new Set<AnimalSpecies>([
+  'sheep',
+  'meadow_rabbit',
+  'duck',
+  'otter',
+  'turtle',
+  'red_fox',
+  'deer',
+]);
+
 /** Most animals of one species allowed close together before breeding pauses. */
 const CROWD_LIMIT = 6;
 const CROWD_RADIUS = 170;
@@ -146,6 +156,16 @@ export class MobManager {
 
     const pool = this.activeAnimals();
     for (const a of pool) {
+      if (a.tamed) {
+        a.disposition = 'friendly';
+        a.befriendedTimer = Math.max(a.befriendedTimer, 120);
+        const prev = a.produceTimer ?? 45;
+        a.produceTimer = Math.max(0, prev - clampedDt);
+        if (prev > 0 && a.produceTimer <= 0) {
+          a.emote = 'heart';
+          a.emoteTimer = 1.4;
+        }
+      }
       const event = stepLife(a, clampedDt);
       if (event === 'birth') this.birth(a);
       else if (event) this.bury(a, event);
@@ -323,6 +343,15 @@ export class MobManager {
     return this.activeAnimals().map(asMob);
   }
 
+  /** Species of living animals currently within `radius` world pixels of `(px, py)`. */
+  nearbySpecies(px: number, py: number, radius = 96): AnimalSpecies[] {
+    const out = new Set<AnimalSpecies>();
+    for (const a of this.activeAnimals()) {
+      if (Math.hypot(a.x - px, a.y - py) <= radius) out.add(a.species);
+    }
+    return [...out];
+  }
+
   /** Remains on the ground that can still be searched. */
   getCarcasses(): readonly Carcass[] {
     return this.carcasses;
@@ -377,6 +406,16 @@ export class MobManager {
     const mob = asMob(animal);
     const group = GROUP_TRAITS[getBio(animal.species).group].label;
     const name = `${animal.variantName} (${group})`;
+    if (animal.tamed) {
+      const spec = getAnimalSpec(animal.species);
+      const gift = getAnimalVariant(animal.species, animal.variantId).dropOverride ?? spec.dropLabel;
+      const ready = (animal.produceTimer ?? 99) <= 0;
+      return {
+        mob,
+        verb: 'Pet',
+        actionLabel: ready ? `Collect ${gift} (${animal.variantName})` : `Pet Tamed ${animal.variantName}`,
+      };
+    }
     if (animal.disposition === 'hostile' || TERRITORIAL_STRIKE_SPECIES.has(animal.species)) {
       return { mob, verb: 'Strike', actionLabel: `Fend ${name}` };
     }
@@ -409,15 +448,29 @@ export class MobManager {
     const none = { mob, defeated: false, rewardLabel: null, rewardAmount: 0 };
 
     if (hint.verb === 'Pet') {
-      mob.befriendedTimer = 28;
+      mob.befriendedTimer = animal.tamed ? 180 : 28;
       mob.trust += 1;
       mob.emote = 'heart';
       mob.emoteTimer = 1.4;
       this.spawnParticles(mob.x, mob.y - 10, 'heart', 4);
+      const gift = getAnimalVariant(animal.species, animal.variantId).dropOverride ?? spec.dropLabel;
+      if (animal.tamed && (animal.produceTimer ?? 99) <= 0) {
+        animal.produceTimer = 55;
+        this.touched.add(this.groupIdOf(animal.id));
+        return { ...none, kind: 'pet', rewardLabel: gift, rewardAmount: 1 };
+      }
+      let tamedNow = false;
+      if (!animal.tamed && mob.trust >= 2 && TAMEABLE_SPECIES.has(animal.species)) {
+        animal.tamed = true;
+        animal.disposition = 'friendly';
+        animal.befriendedTimer = 180;
+        animal.produceTimer = 45;
+        tamedNow = true;
+        this.touched.add(this.groupIdOf(animal.id));
+      }
       const firstGift = !this.giftedIds.has(mob.id);
       this.giftedIds.add(mob.id);
-      const gift = getAnimalVariant(animal.species, animal.variantId).dropOverride ?? spec.dropLabel;
-      return { ...none, kind: 'pet', rewardLabel: firstGift ? gift : null, rewardAmount: firstGift ? 1 : 0 };
+      return { ...none, kind: 'pet', rewardLabel: firstGift ? gift : null, rewardAmount: firstGift ? 1 : 0, tamedNow };
     }
 
     if (hint.verb === 'Soothe') {
@@ -426,6 +479,10 @@ export class MobManager {
       mob.warnTimer = 0;
       mob.emote = 'heart';
       mob.emoteTimer = 1.2;
+      if (animal.disposition === 'neutral') {
+        animal.disposition = 'friendly';
+        animal.befriendedTimer = 45;
+      }
       this.spawnParticles(mob.x, mob.y - 10, 'heart', 3);
       return { ...none, kind: 'soothe' };
     }
