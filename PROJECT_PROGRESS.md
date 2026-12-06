@@ -1,10 +1,7 @@
 # Project Progress
 
-## Ground textures and HUD (2026-12-06)
-Ground tiles are painted from world pixel coordinates, so neighbouring tiles continue each other's texture (no tile-grid seams, no stamped repeats); turf/soil outlines cross tile borders; forest biomes dither into each other instead of meeting in a straight line; sand rounds off where water touches only at a corner. New HUD (`src/ui/Hud.ts`, `src/styles/ui-polish.css`): day clock, HP and oxygen bars, wood/coins/minerals. The menu button no longer floats over pause/craft/map overlays, and Continue reads "NO SAVE YET" when there is no save. Checks: typecheck, 159/159 Vitest tests, production build. Not seen in a browser or on a real phone; GitHub Actions for these commits not yet checked. Remaining: browser/Android visual check, a public vitals getter on `Game` (the HUD currently reads private fields), integer-friendly zoom and a device-pixel-ratio-aware canvas to stop uneven pixels at fractional zoom.
-
 ## Wildlife engine (2026-12-06)
-39 species in 8 science groups with food chain, hunger, sleep, breeding/eggs, growth, death and species drops. Details: `src/engines/wildlife/README.md` and `DEVELOPMENT_LOG.md`. Checks: typecheck, 155/155 Vitest tests, build, headless browser load without errors. Not tested on a real phone. Remaining: save wildlife state, animal encyclopedia panel, taming/farming of livestock, drops used in more recipes, redraw the 20 original sprites in the new outlined style.
+39 species in 8 science groups with food chain, hunger, sleep, breeding/eggs, growth, death and species drops. Details: `src/engines/wildlife/README.md` and `DEVELOPMENT_LOG.md`. Checks: typecheck, 156/156 Vitest tests, build, headless browser load without errors. Not tested on a real phone. Wildlife births, deaths, remains and eggs now persist (own localStorage key). Remaining: animal encyclopedia panel, taming/farming of livestock, drops used in more recipes, redraw the 20 original sprites in the new outlined style.
 
 ## Village life (2026-12-05)
 Day/night routines (sleep indoors, evening gathering, guard patrol), tile pathfinding around houses, roads laid to new houses, talking and barter with coins, village report panel, visiting village houses. Village life: typecheck, 146/146 Vitest tests, build, and a headless phone-size Chromium check (talk, trade panel, village report, visit a house with residents; no page errors) passed. A full day/night cycle was not watched in the browser; not tested on a real phone.
@@ -29,7 +26,6 @@ Exploration/survival prototype plus the first integrated NPC village-life milest
 - NPC life-simulation foundation: six distinct starter citizens, gender and appearance variation, jobs, paired households, family links, job-specific work targets, persistent harvestable food/wood/stone nodes, visible resource patches, obstacle-aware movement, hunger/energy/health needs, marriage, births, children, profession-themed houses, guard combat and civilian fleeing, and automated village barter once a market opens. NPC state is saved with backward-compatible optional save data.
 - Deterministic starter-village layout generation: a village is planned before forest trees; exactly 1% of seed rolls place its center at the player spawn, otherwise it is offset 13–20 tiles away and shifted to nearby suitable ground. Four job-specialized houses are placed with six-tile center spacing, their door sides face the central street, and continuous road branches connect every entrance. House footprints and road tiles are reserved before forest creation so trees are excluded from those spaces. Generated roads and house door orientation are saved; older NPC saves remain readable.
 - Title and in-game menus, local map, touch controls.
-- World-space ground textures and a vitals/clock/resource HUD (see the 2026-12-06 section above).
 
 ## Remaining
 - Road bridges, road costs, building-to-road links.
