@@ -1,5 +1,8 @@
 # Project Progress
 
+## Wildlife engine (2026-12-06)
+39 species in 8 science groups with food chain, hunger, sleep, breeding/eggs, growth, death and species drops. Details: `src/engines/wildlife/README.md` and `DEVELOPMENT_LOG.md`. Checks: typecheck, 155/155 Vitest tests, build, headless browser load without errors. Not tested on a real phone. Remaining: save wildlife state, animal encyclopedia panel, taming/farming of livestock, drops used in more recipes, redraw the 20 original sprites in the new outlined style.
+
 ## Village life (2026-12-05)
 Day/night routines (sleep indoors, evening gathering, guard patrol), tile pathfinding around houses, roads laid to new houses, talking and barter with coins, village report panel, visiting village houses. Village life: typecheck, 146/146 Vitest tests, build, and a headless phone-size Chromium check (talk, trade panel, village report, visit a house with residents; no page errors) passed. A full day/night cycle was not watched in the browser; not tested on a real phone.
 Remaining: multiple villages, player-driven construction orders, raids/territory, adult job choice for children.
