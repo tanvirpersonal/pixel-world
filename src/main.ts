@@ -1,4 +1,5 @@
 import './styles/main.css';
+import './styles/ui-polish.css';
 import { Game } from './game/Game';
 import { MusicController } from './audio/MusicController';
 import { isBuildTool } from './building/BuildEditor';
@@ -10,6 +11,7 @@ import {
   toggleFullscreenLandscape,
 } from './systems/DisplayMode';
 import { loadWorldState, type SavedGameState } from './systems/SaveSystem';
+import { Hud } from './ui/Hud';
 
 const status = document.getElementById('status')!;
 const musicButton = document.getElementById('music-toggle') as HTMLButtonElement;
@@ -42,11 +44,14 @@ const gameCanvas = document.getElementById('game')!;
 
 try {
   let game: Game | null = null;
+  let vitalsHud: Hud | null = null;
 
   const existingSave = loadWorldState();
   if (existingSave && continueButton) {
     continueButton.disabled = false;
     continueButton.innerHTML = 'CONTINUE <span>▶</span>';
+  } else if (continueButton) {
+    continueButton.innerHTML = 'CONTINUE <small>NO SAVE YET</small>';
   }
 
   const hideTitleDialogs = () => {
@@ -79,6 +84,8 @@ try {
     titleScreen.hidden = true;
     gameCanvas.classList.add('playing');
     document.body.classList.add('in-game');
+    vitalsHud?.dispose();
+    vitalsHud = new Hud(game);
     if (isTouchDevice()) void enterFullscreenLandscape();
     game.start();
   };
