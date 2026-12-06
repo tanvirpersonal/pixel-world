@@ -1,5 +1,9 @@
 # NEXT SESSION HANDOVER
 
+## Ground textures and HUD (2026-12-06)
+Done: ground tiles are painted from world pixel coordinates (`src/world/TerrainTileRenderer.ts`, palettes in `src/world/GroundPalette.ts`), so tiles are seamless; turf/soil outlines read a one-pixel apron from neighbours; forest biomes dither into each other (`LandChunkCache` passes `biomeAt`); sand rounds off at diagonal water corners. New HUD in `src/ui/Hud.ts` with `src/styles/ui-polish.css` (day clock, HP/oxygen bars, wood/coins/minerals). Menu button hides while an overlay pauses the game; Continue says "NO SAVE YET" without a save. Tests: `tests/world/GroundSeams.test.ts`. Typecheck, 159/159 Vitest tests and production build passed on the latest `main`; GitHub Actions for these commits was not checked, and nothing was seen in a browser or on a real phone.
+Next: (1) look at the ground and HUD in a real browser and on Android, and fix whatever still looks wrong; (2) add a public vitals getter on `Game` so `Hud.ts` stops reading private fields; (3) fractional zoom and fractional screen scale still make pixels uneven; the fix is an integer-friendly zoom and a device-pixel-ratio-aware canvas, both in `Game.ts`/`CameraController.ts`; (4) owner preference from earlier: the HUD showed coordinates only, so confirm the new HUD is wanted before building more on it. Do not move ground detail back to tile-local coordinates.
+
 ## Wildlife engine (2026-12-06)
 Done: `src/engines/wildlife/` (see its README). `MobManager` runs it. Do not rebuild species, ecology or drops. Next: save wildlife populations in the save file (optional field, keep old saves loading), an animal encyclopedia panel grouped by science group, livestock taming and farming, and more recipes from drops. Verify births and deaths in a real browser session over several in-game days.
 
