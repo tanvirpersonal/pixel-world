@@ -68,7 +68,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [ ] Building system and broader economy
 - [x] src/territory/TerritoryManager.ts (claims, conquest transfer, borders; tests/territory/TerritoryManager.test.ts)
 - [x] Territory wiring (Game.ts, SaveSystem.ts optional `territory`); minimap borders coloured by owner
-- [ ] Territory borders drawn in the main world view
+- [x] src/territory/BorderRenderer.ts (pixel-dash borders in the world view; tests/territory/BorderRenderer.test.ts)
 - [ ] Military
 - [ ] Vehicles, weather and extended UI
 

@@ -1,5 +1,5 @@
 ## Status (2026-12-07)
-Verified at `3e80243`: typecheck, 189/189 Vitest tests, 15/15 pixel-trees tests, build and `npm ci` pass. Terrain painting and PWA/offline support are implemented. Exact next task: territory ownership (`src/territory/TerritoryManager.ts`). Not tested on a real phone.
+Verified at `3e80243`: typecheck, 189/189 Vitest tests, 15/15 pixel-trees tests, build and `npm ci` pass. Terrain painting and PWA/offline support are implemented. Territory ownership is done (`src/territory/`: claims, conquest transfer, saved, borders drawn). Exact next task: military module (`src/military/`). Not tested on a real phone.
 
 # Project Progress
 

@@ -26,6 +26,7 @@ import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type Inventory
 import { InputManager } from '../systems/InputManager';
 import { saveWorldState, type SavedGameState } from '../systems/SaveSystem';
 import { PLAYER_OWNER, TerritoryManager } from '../territory/TerritoryManager';
+import { borderDots, drawBorders } from '../territory/BorderRenderer';
 import { TreeAnimationController } from '../systems/TreeAnimationController';
 import { spillsFor } from '../world/EdgeBlend';
 import { LandChunkCache } from '../world/LandChunkCache';
@@ -1717,6 +1718,7 @@ export class Game {
       const villageHomes = this.npcs.getHouseSites();
       this.buildings.drawGround(ctx, [...this.structures.getAll(), ...villageHomes], view, season, this.roads);
       this.roadRenderer.draw(ctx, this.roads, view, season);
+      drawBorders(ctx, borderDots(this.territory, view), time);
 
       const standingTrees = this.visibleTrees(view);
       this.mountains.updateWildlife(view, simDt, focus.x, focus.y, time);

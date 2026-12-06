@@ -3,7 +3,7 @@
 ## Status check (2026-12-07)
 Verified at `3e80243`: typecheck, 189/189 Vitest tests (36 files), 15/15 pixel-trees tests, production build (with PWA service worker) and `npm ci` on a fresh clone all pass. Not watched in a real browser session or on a phone.
 Already done, do not rebuild: terrain painting (`src/world/TerrainEdits.ts`, used by `BuildEditor.ts`, saved in `SaveSystem.ts`), PWA/offline support (`vite-plugin-pwa` in `vite.config.ts`, generated `sw.js`), village network, raids, careers.
-Done: `src/territory/TerritoryManager.ts` (claims with owners, claim neutral land, conquest transfer, border query, serialize; 8 tests). Wired into `Game.ts` (synced each frame from villages and cabins, saved as optional `territory`, minimap borders coloured by owner); typecheck, 197/197 tests, build and a headless Chromium load plus save check passed (no page errors). Caravans, raid warning and raiders on the minimap already exist, do not rebuild. Next: draw borders in the main world view, then the military module (`src/military/`) so claims can be conquered via `TerritoryManager.transfer`.
+Done: `src/territory/TerritoryManager.ts` (claims with owners, claim neutral land, conquest transfer, border query, serialize; 8 tests). Wired into `Game.ts` (synced each frame from villages and cabins, saved as optional `territory`, minimap borders coloured by owner); typecheck, 197/197 tests, build and a headless Chromium load plus save check passed (no page errors). Caravans, raid warning and raiders on the minimap already exist, do not rebuild. Borders are drawn in the world view (`BorderRenderer.ts`, 201/201 tests, headless Chromium screenshot showed the dotted village border, no page errors; not checked on a real phone). Next: the military module (`src/military/`): recruit soldiers, barracks, move troops, attack a village, and on success call `TerritoryManager.transfer`. Also still missing: a way for the player to claim neutral land other than building a cabin.
 Lockfile note: keep `package-lock.json` in sync after adding dependencies (`npm install`, then commit it), or `npm ci` fails.
 
 ## Village network, raids, careers (2026-12-06)
@@ -46,7 +46,7 @@ Earlier: Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, b
 - Title and in-game menus, local map, touch controls.
 
 ## Next File To Implement
-`src/territory/BorderRenderer.ts` (new). See the Status check above.
+`src/military/Soldier.ts` (new). See the Status check above.
 
 ## Next Development Action
 Territory ownership. Owner preference: HUD shows coordinates only.
