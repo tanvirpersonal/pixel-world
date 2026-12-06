@@ -7,7 +7,7 @@ import { TileMap } from '../../src/world/TileMap';
 type Px = Uint8ClampedArray<ArrayBuffer>;
 
 /** A renderer whose tile sprites can be read back as raw RGBA, keyed by the tile they were drawn at. */
-function harness() {
+function harness(seed = 1337) {
   const surfaces: Array<{ data: Px }> = [];
   const factory = () => {
     const surface = {
@@ -37,7 +37,7 @@ function harness() {
   return {
     tile(map: TileMap, x: number, y: number, biome: 'temperate' | 'riverside' = 'temperate', biomeAt?: (x: number, y: number) => 'temperate' | 'riverside') {
       current = `${x},${y}`;
-      renderer.drawTile(ctx, map, x, y, 1337, 0, 'summer', biome, biomeAt);
+      renderer.drawTile(ctx, map, x, y, seed, 0, 'summer', biome, biomeAt);
       return drawn.get(current)!;
     },
   };
@@ -101,5 +101,18 @@ describe('ground textures are driven by world position', () => {
     const wetDark: [number, number, number] = [126, 104, 64];
     expect(colorAt(h.tile(map, 5, 5), 0, 0)).toEqual(wetDark);
     expect(colorAt(h.tile(map, 9, 9), 0, 0)).not.toEqual(wetDark);
+  });
+
+  it('stays independent of draw order for large random seeds (no cache collisions)', () => {
+    const seed = 2_100_000_000;
+    const map = new TileMap(64, 64, Terrain.Forest);
+    const busy = harness(seed);
+    for (let y = 0; y < 64; y++) for (let x = 20; x < 40; x++) busy.tile(map, x, y);
+    let differing = 0;
+    for (let y = 8; y < 56; y += 3) {
+      const alone = harness(seed).tile(map, 30, y);
+      if (Array.from(busy.tile(map, 30, y)).join() !== Array.from(alone).join()) differing++;
+    }
+    expect(differing).toBe(0);
   });
 });
