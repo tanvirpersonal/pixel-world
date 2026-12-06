@@ -1,0 +1,42 @@
+/* UI polish & HUD. Loaded after main.css so these rules win at equal specificity. */
+
+/* Pause / craft / map overlays used to sit underneath the always-on-top menu button. */
+body.paused #top-actions,
+body.paused #hud { visibility: hidden; }
+
+/* Crisp, consistent pixel-art chrome for every HUD panel (hard edges, no blur halos). */
+.panel { border-radius: 0; box-shadow: 0 0 0 2px #0b1020, 0 4px 0 2px #0b1020; }
+
+/* ---- Vitals / clock / resources HUD ---- */
+#hud {
+  position: fixed; z-index: 2; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  display: none; flex-direction: column; gap: 5px; width: min(230px, 34vw); padding: 7px 9px;
+  color: #f4ecd8; background: rgba(18, 22, 40, .86); border: 2px solid #c9a24b;
+  box-shadow: 0 0 0 2px #0b1020, 0 4px 0 2px #0b1020;
+  font: 700 11px/1.2 ui-monospace, monospace; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.in-game #hud { display: flex; }
+#hud[hidden] { display: none !important; }
+.hud-clock { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hud-sun { font-size: 14px; line-height: 1; }
+.hud-phase, .hud-season { color: #d6ba79; }
+.hud-season { margin-left: auto; }
+.hud-bar { display: grid; grid-template-columns: 20px 1fr 28px; align-items: center; gap: 6px; }
+.hud-label { color: #d6ba79; letter-spacing: .08em; }
+.hud-num { text-align: right; }
+.hud-track { height: 8px; background: #0b1020; border: 1px solid #3a4468; padding: 1px; }
+.hud-fill { height: 100%; width: 100%; background: #62c554; transition: width 140ms steps(6); }
+.hud-o2 .hud-fill { background: #4fb6e8; }
+.hud-bar.low .hud-fill { background: #e0523f; animation: hud-pulse 700ms steps(2) infinite; }
+.hud-res { display: flex; flex-wrap: wrap; gap: 4px 10px; color: #f4ecd8; }
+.hud-res span { white-space: nowrap; }
+@keyframes hud-pulse { 50% { opacity: .45; } }
+
+@media (max-width: 700px) {
+  #hud { width: min(180px, 38vw); padding: 5px 7px; font-size: 10px; }
+  .hud-season { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-bar.low .hud-fill { animation: none; }
+  .hud-fill { transition: none; }
+}
