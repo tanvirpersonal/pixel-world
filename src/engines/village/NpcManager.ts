@@ -12,6 +12,7 @@ import { findPath, houseFootprint, type Tile } from './Pathfinding';
 import { chooseActivity } from './Routine';
 import { Chatter, type VillagerPopup } from './Chatter';
 import { describe, greeting, offersFor, trade, type Wallet } from './Trade';
+import { shouldRaid, spawnRaid, stepRaid } from './Raids';
 import type { NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState, NpcResourceNode } from './NpcTypes';
 
 const MALE_NAMES = ['Aren','Bram','Cai','Darin','Eren','Finn','Galen','Hale','Ilan','Jory','Kellan','Lio'];
@@ -61,6 +62,7 @@ export class NpcManager {
   private readonly newRoads: Tile[] = [];
   private progress = 0.3;
   private clock = 0;
+  private readonly alerts: string[] = [];
   readonly chatter = new Chatter();
 
   constructor(private readonly map: TileMap, private readonly seed: number, private readonly tileSize: number, centerX: number, centerY: number, saved?: NpcWorldState) {
@@ -117,6 +119,10 @@ export class NpcManager {
       this.reactToThreats(npc, mobs);
       this.moveCitizen(npc, step, mountain, water);
     }
+    if (this.state.raid) {
+      const outcome = stepRaid(this.state.raid, step, this.state.citizens, (n) => this.isIndoors(n));
+      if (outcome) this.endRaid(outcome);
+    }
     if (day > this.state.lastSimulatedDay) {
       for (let d = this.state.lastSimulatedDay + 1; d <= day; d++) this.simulateDay(d);
       this.state.lastSimulatedDay = day;
@@ -136,7 +142,7 @@ export class NpcManager {
     const citizens = this.state.citizens.filter(n => n.alive && !this.isIndoors(n) && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
     const settlements = this.state.settlements.filter(s => s.centerX >= view.x-300 && s.centerX <= view.x+view.width+300 && s.centerY >= view.y-300 && s.centerY <= view.y+view.height+300);
     const resources = (this.state.resources ?? []).filter(n => n.stock > 0 && n.x >= view.x-pad && n.x <= view.x+view.width+pad && n.y >= view.y-pad && n.y <= view.y+view.height+pad);
-    return npcDepthItems(ctx, citizens, settlements, time, resources, this.actors);
+    return npcDepthItems(ctx, citizens, settlements, time, resources, this.actors, this.state.raid?.raiders ?? []);
   }
 
   private assignInitialHomes(): void {
@@ -432,8 +438,29 @@ export class NpcManager {
     }
   }
 
+  getRaid() { return this.state.raid ?? null; }
+  takeAlerts(): string[] { return this.alerts.splice(0); }
+
+  private endRaid(outcome: 'won' | 'lost'): void {
+    const village = this.state.settlements[0];
+    this.state.raid = null;
+    if (outcome === 'won') {
+      village.coins = (village.coins ?? 0) + 8;
+      this.alerts.push('The raiders were driven off! The village gains 8 coins');
+    } else {
+      const lostFood = Math.floor(village.food * 0.25), lostCoins = Math.floor((village.coins ?? 0) * 0.25);
+      village.food -= lostFood; village.coins = (village.coins ?? 0) - lostCoins;
+      this.alerts.push(`Raiders looted ${lostFood} food and ${lostCoins} coins and left`);
+    }
+  }
+
   private simulateDay(day: number): void {
     const settlement = this.state.settlements[0];
+    if (!this.state.raid && shouldRaid(this.seed, day, this.state.lastRaidDay ?? -99, this.state.citizens)) {
+      this.state.raid = spawnRaid(this.seed, day, settlement.centerX, settlement.centerY, this.state.citizens);
+      this.state.lastRaidDay = day;
+      this.alerts.push(`Raiders are approaching ${settlement.name}!`);
+    }
     const living = this.state.citizens.filter(n => n.alive);
     for (const npc of living) {
       npc.age += 1;

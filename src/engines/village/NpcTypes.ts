@@ -1,3 +1,4 @@
+import type { RaidState } from './Raids';
 export type NpcGender = 'male' | 'female';
 export type NpcJob = 'farmer' | 'woodcutter' | 'hunter' | 'builder' | 'guard' | 'trader';
 export type NpcAction = 'idle' | 'working' | 'gathering' | 'building' | 'eating' | 'sleeping' | 'socializing' | 'fighting' | 'fleeing';
@@ -82,6 +83,8 @@ export interface NpcWorldState {
   villageRoads?: { x: number; y: number }[];
   nextId: number;
   lastSimulatedDay: number;
+  raid?: RaidState | null;
+  lastRaidDay?: number;
 }
 
 export interface NpcDepthItem {

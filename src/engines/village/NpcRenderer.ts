@@ -1,6 +1,7 @@
 import { facingOf } from '../building/Facing';
 import type { BuildingSite } from '../building/BuildingEngine';
 import type { Player } from '../../player/Player';
+import type { Raider } from './Raids';
 import type { NpcCitizen, NpcDepthItem, NpcHouse, NpcResourceNode, NpcSettlement } from './NpcTypes';
 
 function pixel(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
@@ -151,8 +152,23 @@ export function drawSettlement(ctx: CanvasRenderingContext2D, settlement: NpcSet
   if (Math.sin(time * 2 + settlement.centerX) > 0.6) pixel(ctx, '#fff0ad', x + 11, y - 17, 2, 2);
 }
 
-export function npcDepthItems(ctx: CanvasRenderingContext2D, citizens: NpcCitizen[], settlements: NpcSettlement[], time: number, resources: NpcResourceNode[] = [], actors?: ReadonlyMap<string, Player>): NpcDepthItem[] {
+export function drawRaider(ctx: CanvasRenderingContext2D, r: Raider, time: number): void {
+  const x = Math.round(r.x), y = Math.round(r.y), step = Math.sin(time * 10 + r.x) > 0 ? 1 : 0;
+  ctx.save();
+  if (r.facing < 0) { ctx.translate(x * 2, 0); ctx.scale(-1, 1); }
+  pixel(ctx, 'rgba(15, 20, 17, .3)', x - 5, y + 7, 10, 3);
+  pixel(ctx, '#2c2428', x - 4, y + 1, 3, 6 - step); pixel(ctx, '#2c2428', x + 1, y + 1, 3, 5 + step);
+  pixel(ctx, '#8c2f35', x - 5, y - 5, 10, 7);
+  pixel(ctx, '#c9a07a', x - 4, y - 12, 8, 8);
+  pixel(ctx, '#2c2428', x - 5, y - 13, 10, 4);
+  pixel(ctx, '#e8d9b0', x + 1, y - 9, 2, 1);
+  pixel(ctx, '#c5ccd8', x + 6, y - 8, 2, 11); pixel(ctx, '#e9d36b', x + 5, y + 1, 4, 1);
+  ctx.restore();
+}
+
+export function npcDepthItems(ctx: CanvasRenderingContext2D, citizens: NpcCitizen[], settlements: NpcSettlement[], time: number, resources: NpcResourceNode[] = [], actors?: ReadonlyMap<string, Player>, raiders: readonly Raider[] = []): NpcDepthItem[] {
   const items: NpcDepthItem[] = [];
+  for (const r of raiders) items.push({ y: r.y + 7, draw: () => drawRaider(ctx, r, time) });
   for (const node of resources) if (node.stock > 0) items.push({ y: node.y + 5, draw: () => drawResourceNode(ctx, node) });
   for (const settlement of settlements) if (settlement.hasMarket) items.push({ y: settlement.marketY + 7, draw: () => drawSettlement(ctx, settlement, time) });
   for (const npc of citizens) if (npc.alive) items.push({ y: npc.y + 7, draw: () => { const actor = actors?.get(npc.id); if (actor) actor.draw(ctx); else drawNpc(ctx, npc, time); } });

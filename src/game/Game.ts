@@ -1276,6 +1276,7 @@ export class Game {
       const clock = this.timeCycle.snapshot();
       this.npcs.update(view, dt, clock.day, this.mobs.getActiveMobs(), this.mountains, this.water, clock.progress);
       for (const road of this.npcs.takeNewRoads()) this.roads.add(road.x, road.y);
+      for (const alert of this.npcs.takeAlerts()) this.setFeedback(alert, 3.2);
       const popup = this.npcs.chat(dt, this.player.box.x, this.player.box.y, this.wallet());
       if (popup) this.onVillagerPopup?.(popup);
     }
