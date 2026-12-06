@@ -13,4 +13,4 @@ add it to `NewSpecies`, give it a `spawn.ts` entry and list it as someone's prey
 
 Controls: E pets, soothes or fends. Hold Run + E to hunt a calm animal. E on remains collects one item.
 
-Limits: population changes are remembered for the session only (not saved to the save file).
+Saving: groups changed by births, deaths or hunts, plus remains and eggs, are saved under `pixel-world-wildlife-v1` (every 20 s and on page hide). This is separate from the manual save record. Untouched groups regenerate from the seed.
