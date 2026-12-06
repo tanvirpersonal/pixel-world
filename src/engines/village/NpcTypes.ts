@@ -84,6 +84,8 @@ export interface NpcWorldState {
   nextId: number;
   lastSimulatedDay: number;
   raid?: RaidState | null;
+  /** Neighbouring villages; only present on the home village's saved state. */
+  extraVillages?: NpcWorldState[];
   lastRaidDay?: number;
 }
 

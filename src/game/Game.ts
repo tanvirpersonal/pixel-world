@@ -3,7 +3,7 @@ import { CameraController } from '../camera/CameraController';
 import { DEFAULT_ZONE_THRESHOLDS, type Mountain, type ResourceType } from '../engines/mountain';
 import { UnderwaterBiome, type SeaResourceType } from '../engines/water';
 import { MobManager, type MobInteractionHint } from '../mobs';
-import { NpcManager } from '../engines/village';
+import { VillageNetwork } from '../engines/village';
 import { drawBubble, type VillagerPopup } from '../engines/village';
 import { drawNpcHouseSign } from '../engines/village/NpcRenderer';
 import { Player } from '../player/Player';
@@ -85,7 +85,7 @@ export class Game {
   private readonly mountains: MountainLayer;
   private readonly water: WaterLayer;
   private readonly mobs: MobManager;
-  private readonly npcs: NpcManager;
+  private readonly npcs: VillageNetwork;
   private readonly tileRenderer = new TerrainTileRenderer();
   private readonly landChunks = new LandChunkCache(96);
   private readonly seed: number;
@@ -201,13 +201,14 @@ export class Game {
     const startX = savedState ? savedState.playerX : (spawn.x + 0.5) * T;
     const startY = savedState ? savedState.playerY : (spawn.y + 0.5) * T;
     this.player = new Player(startX, startY);
-    this.npcs = new NpcManager(this.map, this.seed, T, startX, startY, savedState?.npcs);
+    this.npcs = new VillageNetwork(this.map, this.seed, T, startX, startY, savedState?.npcs);
 
     // Place the village before creating forests so generated trees can respect building and road clearances.
-    const villageState = this.npcs.getState();
-    this.roads.load(savedState?.roads ?? villageState.villageRoads ?? []);
+    const villageStates = this.npcs.allStates();
+    const villageState = { villageRoads: villageStates.flatMap((s) => s.villageRoads ?? []), houses: villageStates.flatMap((s) => s.houses) };
+    this.roads.load(savedState?.roads ?? villageState.villageRoads);
     const reservedVillageTiles = new Set<string>();
-    for (const road of villageState.villageRoads ?? []) reservedVillageTiles.add(`${road.x},${road.y}`);
+    for (const road of villageState.villageRoads) reservedVillageTiles.add(`${road.x},${road.y}`);
     for (const house of villageState.houses) {
       const hx = Math.floor(house.x / T), hy = Math.floor(house.y / T);
       for (let ty = hy - 3; ty <= hy + 4; ty++) for (let tx = hx - 3; tx <= hx + 3; tx++) reservedVillageTiles.add(`${tx},${ty}`);

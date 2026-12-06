@@ -66,7 +66,7 @@ export class NpcManager {
   private readonly alerts: string[] = [];
   readonly chatter = new Chatter();
 
-  constructor(private readonly map: TileMap, private readonly seed: number, private readonly tileSize: number, centerX: number, centerY: number, saved?: NpcWorldState) {
+  constructor(private readonly map: TileMap, private readonly seed: number, private readonly tileSize: number, centerX: number, centerY: number, saved?: NpcWorldState, private readonly origin: { idPrefix: string; name: string } = { idPrefix: '', name: 'Greenhaven' }) {
     if (saved && Array.isArray(saved.citizens) && Array.isArray(saved.houses) && Array.isArray(saved.settlements)) {
       this.state = structuredClone(saved);
       for (const settlement of this.state.settlements) { settlement.coins ??= 0; settlement.tradeCount ??= 0; }
@@ -76,7 +76,7 @@ export class NpcManager {
     const layout = generateVillageLayout(map, seed, centerX, centerY, tileSize);
     const cx = layout?.centerX ?? centerX, cy = layout?.centerY ?? centerY;
     const initialHouses: NpcHouse[] = (layout?.houses ?? []).map((site, i) => ({
-      id: `house-${7 + i}`, x: site.x, y: site.y, ownerIds: [], level: 1, specialty: site.specialty, doorSide: site.doorSide,
+      id: `${this.origin.idPrefix}house-${7 + i}`, x: site.x, y: site.y, ownerIds: [], level: 1, specialty: site.specialty, doorSide: site.doorSide,
     }));
     const citizens: NpcCitizen[] = [];
     const jobs: NpcJob[] = ['farmer','woodcutter','builder','hunter','guard','trader'];
@@ -85,13 +85,13 @@ export class NpcManager {
       const x = cx + Math.cos(angle) * (26 + (i % 2) * 10);
       const y = cy + Math.sin(angle) * (20 + (i % 2) * 8);
       const gender: NpcGender = i % 2 === 0 ? 'male' : 'female';
-      const citizen = makeCitizen(`npc-${i + 1}`, seed + i * 173, x, y, gender, 22 + (i * 7) % 18, jobs[i]);
+      const citizen = makeCitizen(`${this.origin.idPrefix}npc-${i + 1}`, seed + i * 173, x, y, gender, 22 + (i * 7) % 18, jobs[i]);
       citizen.name = uniqueName(gender, seed + i * 173, citizens);
       citizens.push(citizen);
     }
     this.state = {
       citizens, houses: initialHouses, villageRoads: layout?.roads.map(r => ({ x: r.x, y: r.y })) ?? [], resources: this.createResourceNodes(cx, cy), settlements: [{
-        id: 'settlement-1', name: 'Greenhaven', centerX: cx, centerY: cy,
+        id: `${this.origin.idPrefix}settlement-1`, name: this.origin.name, centerX: cx, centerY: cy,
         houseIds: initialHouses.map(h => h.id), food: 48, wood: 36, stone: 8, coins: 12, tradeCount: 0, hasMarket: false, marketX: cx + 54, marketY: cy + 34,
       }], nextId: 7 + initialHouses.length, lastSimulatedDay: 0,
     };
@@ -171,7 +171,7 @@ export class NpcManager {
         px = (tx + 0.5) * this.tileSize; py = (ty + 1) * this.tileSize; break;
       }
     }
-    const house: NpcHouse = { id: `house-${this.state.nextId++}`, x: px, y: py, ownerIds: [], level: 1, specialty, doorSide: doorToward(center.centerX - px, center.centerY - py) };
+    const house: NpcHouse = { id: `${this.origin.idPrefix}house-${this.state.nextId++}`, x: px, y: py, ownerIds: [], level: 1, specialty, doorSide: doorToward(center.centerX - px, center.centerY - py) };
     this.state.houses.push(house);
     this.state.settlements[0].houseIds.push(house.id);
     this.layRoad(house);
@@ -513,7 +513,7 @@ export class NpcManager {
   private createBaby(mother: NpcCitizen, day: number): void {
     const father = this.state.citizens.find(n => n.id === mother.spouseId && n.alive);
     if (!father) return;
-    const id = `npc-${this.state.nextId++}`;
+    const id = `${this.origin.idPrefix}npc-${this.state.nextId++}`;
     const gender: NpcGender = hash2(this.seed, day + this.state.nextId, 91) > .5 ? 'male' : 'female';
     const baby = makeCitizen(id, this.seed + day * 13 + this.state.nextId, mother.x, mother.y, gender, 0, mother.job);
     baby.name = uniqueName(gender, this.seed + day * 13 + this.state.nextId, this.state.citizens);

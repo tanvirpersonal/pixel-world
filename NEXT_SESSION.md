@@ -1,5 +1,8 @@
 # NEXT SESSION HANDOVER
 
+## Village network, raids, careers (2026-12-06)
+Done: `VillageNetwork` (home village plus a neighbour about 70 tiles away; each village has its own people, houses, economy and raids; extra villages are saved under `extraVillages`), raids (`Raids.ts`, from day 4, guards and brave villagers fight, loot on loss, coins on win), careers at age 16 (`Careers.ts`). Typecheck, 174 Vitest tests, build and a headless load with no page errors passed. Not watched over several game days, not tested on a real phone. Next: trade caravans between villages, a raid warning on the HUD, raiders visible on the minimap, territory ownership.
+
 ## Village engine update (2026-12-06)
 Done: village engine in `src/engines/village/`, villager popups and bubbles, trade, visiting houses with profession-specific interiors (`src/engines/interior/Trades.ts`), visible work tools and particles per job (`NpcRenderer.ts`). Typecheck, tests and build pass. Not watched in a real browser session or on a phone. Next: multiple villages, raids and defense, children choosing jobs.
 
