@@ -12,6 +12,7 @@ import { findPath, houseFootprint, type Tile } from './Pathfinding';
 import { chooseActivity } from './Routine';
 import { Chatter, type VillagerPopup } from './Chatter';
 import { describe, greeting, offersFor, trade, type Wallet } from './Trade';
+import { chooseCareer, CAREER_AGE } from './Careers';
 import { shouldRaid, spawnRaid, stepRaid } from './Raids';
 import type { NpcCitizen, NpcDepthItem, NpcGender, NpcHouse, NpcJob, NpcSettlement, NpcTrait, NpcWorldState, NpcResourceNode } from './NpcTypes';
 
@@ -464,6 +465,11 @@ export class NpcManager {
     const living = this.state.citizens.filter(n => n.alive);
     for (const npc of living) {
       npc.age += 1;
+      if (npc.age === CAREER_AGE) {
+        const job = chooseCareer(npc, this.state.citizens, this.seed);
+        if (job !== npc.job) { npc.job = job; }
+        this.alerts.push(`${npc.name} has grown up and became a ${job}`);
+      }
       npc.hunger = Math.min(100, npc.hunger + 14);
       if (npc.job === 'trader') { settlement.food += 1; settlement.wood += 1; }
       const workOffset = (hash2(this.seed + day, Number(npc.id.replace(/\D/g, '')) || 0, 77) - .5) * 90;
