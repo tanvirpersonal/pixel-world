@@ -66,8 +66,9 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [~] NPC life simulation: citizen variation, gender, jobs, needs, families, marriage, births, houses, settlement growth, profession-themed homes, automated market barter and guard/flee response
 - [ ] Advanced NPC pathfinding, resource collection, child growth, multiple villages and actual trading economy
 - [ ] Building system and broader economy
-- [x] src/territory/TerritoryManager.ts (claims, conquest transfer, borders; tests/territory/TerritoryManager.test.ts; not wired into Game yet)
-- [ ] Territory wiring (Game.ts, SaveSystem.ts), border rendering
+- [x] src/territory/TerritoryManager.ts (claims, conquest transfer, borders; tests/territory/TerritoryManager.test.ts)
+- [x] Territory wiring (Game.ts, SaveSystem.ts optional `territory`); minimap borders coloured by owner
+- [ ] Territory borders drawn in the main world view
 - [ ] Military
 - [ ] Vehicles, weather and extended UI
 

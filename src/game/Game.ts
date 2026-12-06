@@ -25,6 +25,7 @@ import { BuildingEngine, FACING_NAMES, type GroundAt } from '../engines/building
 import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
 import { saveWorldState, type SavedGameState } from '../systems/SaveSystem';
+import { PLAYER_OWNER, TerritoryManager } from '../territory/TerritoryManager';
 import { TreeAnimationController } from '../systems/TreeAnimationController';
 import { spillsFor } from '../world/EdgeBlend';
 import { LandChunkCache } from '../world/LandChunkCache';
@@ -104,6 +105,7 @@ export class Game {
   private readonly water: WaterLayer;
   private readonly mobs: MobManager;
   private readonly npcs: VillageNetwork;
+  private readonly territory: TerritoryManager;
   private readonly tileRenderer = new TerrainTileRenderer();
   private readonly landChunks = new LandChunkCache(96);
   private readonly seed: number;
@@ -235,6 +237,8 @@ export class Game {
     const startY = savedState ? savedState.playerY : (spawn.y + 0.5) * T;
     this.player = new Player(startX, startY);
     this.npcs = new VillageNetwork(this.map, this.seed, T, startX, startY, savedState?.npcs);
+    this.territory = new TerritoryManager(savedState?.territory);
+    this.territory.syncVillages(this.npcs.allSettlements());
 
     // Place the village before creating forests so generated trees can respect building and road clearances.
     const villageStates = this.npcs.allStates();
@@ -1405,6 +1409,7 @@ export class Game {
       gear: { ...this.gear },
       structures: [...this.structures.getAll()],
       npcs: this.npcs.getState(),
+      territory: this.territory.serialize(),
       roads: this.roads.serialize(),
       terrainEdits: this.terrainEdits.serialize(),
       buildCostMode: this.buildCostMode,
@@ -1507,12 +1512,12 @@ export class Game {
     }
     mctx.putImageData(img, 0, 0);
 
-    // Village & outpost territory boundaries
-    for (const z of this.npcs.territoryZones(this.structures.getAll())) {
-      const zx = z.x / T - minTx;
-      const zy = z.y / T - minTy;
-      const zr = z.radius / T;
-      mctx.strokeStyle = z.kind === 'village' ? 'rgba(96, 165, 250, 0.55)' : 'rgba(251, 191, 36, 0.55)';
+    // Territory boundaries, coloured by owner
+    for (const c of this.territory.getClaims()) {
+      const zx = c.x / T - minTx;
+      const zy = c.y / T - minTy;
+      const zr = c.radius / T;
+      mctx.strokeStyle = c.owner === PLAYER_OWNER ? 'rgba(74, 222, 128, 0.6)' : 'rgba(96, 165, 250, 0.55)';
       mctx.lineWidth = 1;
       mctx.beginPath();
       mctx.arc(zx, zy, zr, 0, Math.PI * 2);
@@ -1610,6 +1615,8 @@ export class Game {
       inWater: this.player.inWater,
       underwater: this.player.underwater,
     });
+    this.territory.syncVillages(this.npcs.allSettlements());
+    this.territory.syncOutposts(this.structures.getAll());
     if (!this.buildMode) {
       const clock = this.timeCycle.snapshot();
       this.npcs.update(view, dt, clock.day, this.mobs.getActiveMobs(), this.mountains, this.water, clock.progress);

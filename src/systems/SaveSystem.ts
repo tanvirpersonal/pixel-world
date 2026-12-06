@@ -9,6 +9,7 @@ import type { TerrainEdit } from '../world/TerrainEdits';
 import type { FelledTreeRecord } from '../world/TreeLifecycle';
 import type { GearKey } from './Crafting';
 import type { NpcWorldState } from '../engines/village';
+import type { TerritoryClaim } from '../territory/TerritoryManager';
 import type { SavedWeatherState } from '../world/WeatherSystem';
 
 export const SAVE_STORAGE_KEY = 'pixel-world-save-v1';
@@ -35,6 +36,8 @@ export interface SavedGameState {
   /** Optional so saves made before roads still load. */
   readonly roads?: RoadTile[];
   readonly terrainEdits?: TerrainEdit[];
+  /** Optional so saves made before territory ownership still load. */
+  readonly territory?: TerritoryClaim[];
   readonly buildCostMode?: BuildCostMode;
   readonly coins?: number;
   /** Items kept in the cabin chest. */
