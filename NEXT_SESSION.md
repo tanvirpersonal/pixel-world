@@ -3,7 +3,7 @@
 ## Status check (2026-12-07)
 Verified at `3e80243`: typecheck, 189/189 Vitest tests (36 files), 15/15 pixel-trees tests, production build (with PWA service worker) and `npm ci` on a fresh clone all pass. Not watched in a real browser session or on a phone.
 Already done, do not rebuild: terrain painting (`src/world/TerrainEdits.ts`, used by `BuildEditor.ts`, saved in `SaveSystem.ts`), PWA/offline support (`vite-plugin-pwa` in `vite.config.ts`, generated `sw.js`), village network, raids, careers.
-Next file: `src/territory/TerritoryManager.ts` (new). Next action: territory ownership per village (claimed tiles, borders, owner id), saved with the game. Then trade caravans, a raid warning on the HUD, raiders on the minimap.
+Done: `src/territory/TerritoryManager.ts` (claims with owners, claim neutral land, conquest transfer, border query, serialize; 8 tests; NOT wired into Game yet). Caravans, raid warning and raiders on the minimap already exist, do not rebuild. Next: wire it into `Game.ts` (replace `VillageNetwork.territoryZones` use, claim on cabin build) and save it as optional `territory` in `SaveSystem.ts`; then draw borders in the world; then military.
 Lockfile note: keep `package-lock.json` in sync after adding dependencies (`npm install`, then commit it), or `npm ci` fails.
 
 ## Village network, raids, careers (2026-12-06)
@@ -46,7 +46,7 @@ Earlier: Build mode: typecheck, 123/123 Vitest tests, 15/15 pixel-trees tests, b
 - Title and in-game menus, local map, touch controls.
 
 ## Next File To Implement
-`src/territory/TerritoryManager.ts` (new). See the Status check above.
+`src/game/Game.ts` (wire TerritoryManager). See the Status check above.
 
 ## Next Development Action
 Territory ownership. Owner preference: HUD shows coordinates only.
