@@ -88,6 +88,16 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/world/EdgeBlend.ts
 - [x] tests/world/EdgeBlend.test.ts
 
+## Ground textures and HUD (2026-12-06)
+- [x] src/world/GroundPalette.ts - season/biome ground palettes (moved out of TerrainTileRenderer.ts)
+- [x] src/world/TerrainTileRenderer.ts - world-space ground and sand textures, seamless soil edges, biome dithering
+- [x] src/world/LandChunkCache.ts - passes the biome lookup into the chunk bake
+- [x] tests/world/GroundSeams.test.ts
+- [x] src/ui/Hud.ts - day clock, HP/oxygen bars, wood/coins/minerals
+- [x] src/styles/ui-polish.css - HUD styles, pause-overlay fix, panel chrome
+- [ ] Browser and Android visual check of ground seams and HUD layout
+- [ ] Public vitals getter on Game so the HUD no longer reads private fields
+
 ## Other source and test files (present; covered by the build/test run at 97ad47a, not playtested)
 - [x] src/engines/water/WaterEngine.ts
 - [x] src/engines/water/WaterRenderer.ts
@@ -105,11 +115,9 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/systems/DisplayMode.ts
 - [x] src/systems/TreeAnimationController.ts
 - [x] src/vite-env.d.ts
-- [x] src/world/LandChunkCache.ts
 - [x] src/world/MountainOutcrops.ts
 - [x] src/world/MountainWildlifeActors.ts
 - [x] src/world/Structures.ts
-- [x] src/world/TerrainTileRenderer.ts
 - [x] src/world/TimeCycle.ts
 - [x] src/world/TreeParticles.ts
 - [x] src/world/WaterLayer.ts
