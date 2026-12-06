@@ -40,7 +40,24 @@ export function drawNpc(ctx: CanvasRenderingContext2D, npc: NpcCitizen, time: nu
   if (npc.action === 'fighting') {
     pixel(ctx, '#f4d35e', x + 6, y - 8, 3, 3);
   }
+  drawWorkTool(ctx, npc, x, y, time);
   ctx.restore();
+}
+
+/** A small tool that swings while the villager is busy, so daily work is visible. */
+function drawWorkTool(ctx: CanvasRenderingContext2D, npc: NpcCitizen, x: number, y: number, time: number): void {
+  const busy = npc.action === 'working' || npc.action === 'gathering' || npc.action === 'building';
+  if (!busy || npc.age < 12) return;
+  const swing = Math.sin(time * 8 + npc.x * 0.3) > 0 ? 1 : 0;
+  const hx = x + 5, hy = y - 4 - swing * 3;
+  switch (npc.job) {
+    case 'woodcutter': pixel(ctx, '#7d5233', hx, hy - 4, 2, 9); pixel(ctx, '#aab3c2', hx + 2, hy - 5, 4, 3); break;
+    case 'farmer': pixel(ctx, '#7d5233', hx, hy - 5, 2, 10); pixel(ctx, '#aab3c2', hx - 2, hy + 4, 6, 2); break;
+    case 'hunter': pixel(ctx, '#6a4229', hx, hy - 6, 2, 12); pixel(ctx, '#d6b877', hx + 2, hy - 5, 1, 10); break;
+    case 'builder': pixel(ctx, '#7d5233', hx, hy - 2, 2, 6); pixel(ctx, '#8a8f99', hx - 1, hy - 4, 5, 3); break;
+    case 'guard': pixel(ctx, '#c5ccd8', hx, hy - 9, 2, 12); pixel(ctx, '#e9d36b', hx - 1, hy + 2, 4, 1); break;
+    default: pixel(ctx, '#d9a457', hx, hy - 1, 5, 4); pixel(ctx, '#f0c75e', hx + 1, hy - 2, 2, 1);
+  }
 }
 
 /** Reuses the exact player Build Mode cabin sprite family for NPC homes. */
