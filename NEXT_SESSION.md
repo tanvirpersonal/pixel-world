@@ -1,5 +1,8 @@
 # NEXT SESSION HANDOVER
 
+## Village engine update (2026-12-06)
+Done: village engine in `src/engines/village/`, villager popups and bubbles, trade, visiting houses with profession-specific interiors (`src/engines/interior/Trades.ts`), visible work tools and particles per job (`NpcRenderer.ts`). Typecheck, tests and build pass. Not watched in a real browser session or on a phone. Next: multiple villages, raids and defense, children choosing jobs.
+
 ## Wildlife engine (2026-12-06)
 Done: `src/engines/wildlife/` (see its README). `MobManager` runs it. Do not rebuild species, ecology or drops. Wildlife births, deaths, remains and eggs are saved (`persist.ts`, own localStorage key, commit 37a734a, 156/156 tests); do not rebuild. Next: an animal encyclopedia panel grouped by science group, livestock taming and farming, and more recipes from drops. Verify births and deaths in a real browser session over several in-game days.
 
