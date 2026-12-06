@@ -1,4 +1,5 @@
 import { blocked, FURNITURE, nearestFurniture, ROOM_H, ROOM_W, SPAWN, type Furniture } from './Layout';
+import { paintTrade, type Trade } from './Trades';
 import { paintFurniture, paintLight, paintShell } from './Painter';
 
 const SPEED = 62;
@@ -16,7 +17,7 @@ export interface Guest {
 export const GUEST_SPOTS = [{ x: 64, y: 76 }, { x: 152, y: 122 }, { x: 118, y: 74 }, { x: 150, y: 78 }] as const;
 
 export class InteriorScene {
-  constructor(readonly guests: readonly Guest[] = []) {}
+  constructor(readonly guests: readonly Guest[] = [], readonly trade?: Trade) {}
 
   guestNear(reach = 18): Guest | null {
     return this.guests.find((g) => Math.hypot(g.x - this.x, g.y - this.y) < reach) ?? null;
@@ -45,6 +46,7 @@ export class InteriorScene {
     const scale = Math.max(1, Math.min(width / (ROOM_W + 16), height / (ROOM_H + 16)));
     ctx.setTransform(scale, 0, 0, scale, Math.round((width - ROOM_W * scale) / 2), Math.round((height - ROOM_H * scale) / 2));
     paintShell(ctx, night, time);
+    paintTrade(ctx, this.trade);
     const items = [
       ...FURNITURE.map((f) => ({ y: f.y + f.h, draw: () => paintFurniture(ctx, f, time) })),
       { y: this.y, draw: () => drawPlayer(this.x, this.y) },

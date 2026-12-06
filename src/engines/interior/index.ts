@@ -1,3 +1,4 @@
+export { TRADE_TITLE, type Trade } from './Trades';
 export { InteriorScene, GUEST_SPOTS, type Guest } from './InteriorScene';
 export {
   blocked,

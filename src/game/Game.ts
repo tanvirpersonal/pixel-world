@@ -11,7 +11,7 @@ import { LOW_OXYGEN_THRESHOLD, MAX_OXYGEN } from '../player/Swimming';
 import { RoadManager, type RoadTile } from '../roads/RoadManager';
 import { applyRoadStroke, tileLine } from '../roads/RoadPlacement';
 import { RoadRenderer } from '../roads/RoadRenderer';
-import { emptyGoods, GUEST_SPOTS, InteriorScene, moveGoods, type Goods } from '../engines/interior';
+import { emptyGoods, GUEST_SPOTS, TRADE_TITLE, type Trade, InteriorScene, moveGoods, type Goods } from '../engines/interior';
 import { BuildingEngine, FACING_NAMES, type GroundAt } from '../engines/building';
 import { CRAFT_RECIPES, canCraft, spendRecipeCosts, type GearKey, type InventoryState } from '../systems/Crafting';
 import { InputManager } from '../systems/InputManager';
@@ -296,11 +296,11 @@ export class Game {
     const npc = this.npcs.nearestCitizen(x, y);
     if (npc) return { shortLabel: 'TALK', buttonLabel: `Talk to ${npc.name} [E]`, hintText: 'E: Talk', run: () => this.onTalk?.(npc.id) };
     const house = this.npcs.houseAtDoor(x, y);
-    if (house) return { shortLabel: 'VISIT', buttonLabel: 'Visit House [E]', hintText: 'E: Visit', run: () => this.visitHouse(house.id) };
+    if (house) return { shortLabel: 'VISIT', buttonLabel: 'Visit House [E]', hintText: 'E: Visit', run: () => this.visitHouse(house.id, house.specialty) };
     return null;
   }
 
-  private visitHouse(houseId: string): void {
+  private visitHouse(houseId: string, trade?: Trade): void {
     const guests = this.npcs.residentsAtHome(houseId).slice(0, GUEST_SPOTS.length).map((npc, i) => {
       const spot = GUEST_SPOTS[i];
       const actor = new Player(spot.x, spot.y);
@@ -308,8 +308,8 @@ export class Game {
       return { id: npc.id, name: npc.name, x: spot.x, y: spot.y, draw: (ctx: CanvasRenderingContext2D) => actor.draw(ctx) };
     });
     this.visiting = true;
-    this.setIndoors(new InteriorScene(guests));
-    this.setFeedback(guests.length ? `${guests.map((g) => g.name).join(', ')} at home` : 'Nobody is home right now', 2.4);
+    this.setIndoors(new InteriorScene(guests, trade));
+    this.setFeedback(trade ? TRADE_TITLE[trade] + (guests.length ? `: ${guests.map((g) => g.name).join(', ')}` : ' (empty)') : guests.length ? `${guests.map((g) => g.name).join(', ')} at home` : 'Nobody is home right now', 2.4);
   }
 
   getConversation(npcId: string) {
