@@ -42,6 +42,20 @@ export function drawNpc(ctx: CanvasRenderingContext2D, npc: NpcCitizen, time: nu
   }
   drawWorkTool(ctx, npc, x, y, time);
   ctx.restore();
+  drawWorkEffect(ctx, npc, x, y, time);
+}
+
+/** Tiny particles at the work spot: wood chips, soil, sparks, dust. Drawn unflipped. */
+function drawWorkEffect(ctx: CanvasRenderingContext2D, npc: NpcCitizen, x: number, y: number, time: number): void {
+  const busy = npc.action === 'working' || npc.action === 'gathering' || npc.action === 'building';
+  if (!busy || npc.age < 12) return;
+  const colors: Record<string, string> = { woodcutter: '#d3a56c', farmer: '#6b4a2f', hunter: '#c9b27a', builder: '#c9c2b0', guard: '#e9d36b', trader: '#f0c75e' };
+  const color = colors[npc.job] ?? '#c9c2b0';
+  const dir = npc.facing < 0 ? -1 : 1;
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 2 + i / 3 + npc.x * 0.01) % 1;
+    pixel(ctx, color, x + dir * (8 + t * 7 + i * 2), y + 4 - Math.sin(t * Math.PI) * 7 + t * 4, 2, 2);
+  }
 }
 
 /** A small tool that swings while the villager is busy, so daily work is visible. */
