@@ -1,5 +1,8 @@
 # NEXT SESSION HANDOVER
 
+## Wildlife engine (2026-12-06)
+Done: `src/engines/wildlife/` (see its README). `MobManager` runs it. Do not rebuild species, ecology or drops. Next: save wildlife populations in the save file (optional field, keep old saves loading), an animal encyclopedia panel grouped by science group, livestock taming and farming, and more recipes from drops. Verify births and deaths in a real browser session over several in-game days.
+
 ## Village life (2026-12-05)
 Day/night routines (sleep indoors, evening gathering, guard patrol), tile pathfinding around houses, roads laid to new houses, talking and barter with coins, village report panel, visiting village houses. Village life: typecheck, 146/146 Vitest tests, build, and a headless phone-size Chromium check (talk, trade panel, village report, visit a house with residents; no page errors) passed. A full day/night cycle was not watched in the browser; not tested on a real phone.
 Remaining: multiple villages, player-driven construction orders, raids/territory, adult job choice for children.
