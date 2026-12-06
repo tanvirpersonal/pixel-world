@@ -60,7 +60,7 @@ function sameColor(data: Uint8ClampedArray, x: number, y: number, c: RGB): boole
 export class TerrainTileRenderer {
   private readonly cache = new Map<string, Surface>();
   /** Soil-corner flags are pure per (map, seed, corner), and every tile reads 16 of them. */
-  private readonly cornerCache = new WeakMap<TileMap, Map<number, boolean>>();
+  private readonly cornerCache = new WeakMap<TileMap, Map<number, Map<number, boolean>>>();
   private readonly createSurface: (w: number, h: number) => Surface;
 
   constructor(createSurface: (w: number, h: number) => Surface = defaultSurface) {
@@ -98,12 +98,19 @@ export class TerrainTileRenderer {
       perMap = new Map();
       this.cornerCache.set(map, perMap);
     }
-    const key = (cx + 524288) * 1048576 + (cy + 524288) + seed * 1099511627776;
-    const hit = perMap.get(key);
+    // One table per seed, keyed by the corner alone. The key stays far below 2^53 for any seed;
+    // folding a large random seed into the number itself used to collide neighbouring rows.
+    let perSeed = perMap.get(seed);
+    if (!perSeed) {
+      perSeed = new Map();
+      perMap.set(seed, perSeed);
+    }
+    const key = (cx + 524288) * 1048576 + (cy + 524288);
+    const hit = perSeed.get(key);
     if (hit !== undefined) return hit;
-    if (perMap.size > 200_000) perMap.clear();
+    if (perSeed.size > 200_000) perSeed.clear();
     const value = this.computeSoilCorner(map, cx, cy, seed);
-    perMap.set(key, value);
+    perSeed.set(key, value);
     return value;
   }
 
