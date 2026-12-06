@@ -13,6 +13,10 @@ import {
   getBio,
   GROUP_TRAITS,
   offspring,
+  readWildlife,
+  restoreAnimals,
+  serializeWildlife,
+  writeWildlife,
   stepLife,
   stepWildlife,
   type AnimalEntity,
@@ -79,6 +83,9 @@ export class MobManager {
   private carcasses: Carcass[] = [];
   private season: Season = 'summer';
   private hunting = false;
+  private readonly touched = new Set<string>();
+  private saveTimer = 0;
+  private lastPlayer = { x: 0, y: 0 };
   private readonly worldQuery: WildlifeWorld;
   private readonly reflexWorld: MobWorldQuery;
 
@@ -120,6 +127,8 @@ export class MobManager {
       isDeepWater: (tx, ty) => this.map.get(tx, ty) === Terrain.DeepWater,
       isPassable: (species: MobSpecies, tx, ty) => this.worldQuery.isPassable(species, tx, ty),
     };
+    this.restore();
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => this.save());
   }
 
   update(
@@ -130,6 +139,9 @@ export class MobManager {
   ): MobAttackEvent[] {
     const clampedDt = Math.min(0.05, Math.max(0, dt));
     this.hunting = player.running;
+    this.lastPlayer = { x: player.x, y: player.y };
+    this.saveTimer += clampedDt;
+    if (this.saveTimer > 20) this.save();
     this.syncGroups(view);
 
     const pool = this.activeAnimals();
@@ -224,6 +236,24 @@ export class MobManager {
     }
   }
 
+  /** Writes changed groups, remains and eggs to browser storage. */
+  save(): void {
+    this.saveTimer = 0;
+    if (this.touched.size === 0 && this.carcasses.length === 0 && this.eggs.length === 0) return;
+    writeWildlife(serializeWildlife(this.seed, this.groups, this.touched, this.carcasses, this.eggs, this.lastPlayer));
+  }
+
+  private restore(): void {
+    const saved = readWildlife(this.seed);
+    if (!saved) return;
+    for (const [id, list] of Object.entries(saved.groups)) {
+      this.groups.set(id, restoreAnimals(list));
+      this.touched.add(id);
+    }
+    this.carcasses = saved.carcasses;
+    this.eggs = saved.eggs;
+  }
+
   private activeAnimals(): AnimalEntity[] {
     const out: AnimalEntity[] = [];
     for (const [id, list] of this.groups) {
@@ -246,6 +276,7 @@ export class MobManager {
 
   private join(motherId: string, babies: AnimalEntity[], home: { x: number; y: number }): void {
     const groupId = this.groupIdOf(motherId);
+    this.touched.add(groupId);
     const list = this.groups.get(groupId) ?? [];
     for (const baby of babies) {
       baby.homeX = home.x;
@@ -282,6 +313,7 @@ export class MobManager {
   private bury(animal: AnimalEntity, cause: DeathCause): Carcass {
     const carcass = createCarcass(animal, cause);
     animal.dead = true;
+    this.touched.add(this.groupIdOf(animal.id));
     this.carcasses.push(carcass);
     if (this.carcasses.length > 60) this.carcasses.shift();
     return carcass;

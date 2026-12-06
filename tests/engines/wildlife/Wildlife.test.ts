@@ -169,3 +169,32 @@ describe('manager drops', () => {
     }
   });
 });
+
+describe('wildlife save', () => {
+  it('remembers deaths, births and remains after a reload', () => {
+    const store = new Map<string, string>();
+    (globalThis as unknown as { window: unknown }).window = {
+      localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
+      addEventListener: () => undefined,
+    };
+    try {
+      const map = new TileMap(64, 64);
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) map.set(x, y, Terrain.Grass);
+      const view = { x: 0, y: 0, width: 1024, height: 1024 };
+      const first = new MobManager(map, 901, 16);
+      first.update(view, 0.05, 0.1, { ...farAway, running: true });
+      const target = first.getActiveMobs()[0];
+      const before = first.getActiveMobs().length;
+      expect(first.interactNearest(target.x, target.y, 0.5, false, false, 999)?.defeated).toBe(true);
+      first.save();
+      const second = new MobManager(map, 901, 16);
+      second.update(view, 0.05, 0.1, farAway);
+      expect(second.getActiveMobs().some((m) => m.id === target.id)).toBe(false);
+      expect(second.getActiveMobs().length).toBe(before - 1);
+      expect(second.getCarcasses().length).toBeGreaterThan(0);
+      expect(new MobManager(map, 5, 16).getCarcasses().length).toBe(0);
+    } finally {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    }
+  });
+});
