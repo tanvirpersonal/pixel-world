@@ -26,6 +26,7 @@
 | Progression | Inventory, recipes, equipment, campfires, cabins and rest |
 | Exploration | Local world map, summit discovery and underwater discovery |
 | World time | Dawn, day, dusk and night; four selectable seasons |
+| HUD | Day clock, season, HP and oxygen bars, wood, coins and minerals |
 | Persistence | Versioned browser-local save, manual save, pause autosave and Continue |
 | Platforms | Desktop keyboard/mouse and touch-oriented mobile controls |
 
@@ -43,6 +44,8 @@ The main terrain types are:
 - **Foothills, mountain rock and alpine peaks** — increasingly steep and hazardous highlands.
 
 Terrain edges use irregular, noise-driven transitions rather than perfectly straight tile borders. Visible terrain and tree rendering use camera-aware chunk preparation and caching.
+
+Ground textures (grass, forest floor, exposed soil, sand) are painted from world pixel coordinates, so neighbouring tiles continue each other's detail with no visible tile grid, soil outlines carry across tile borders, neighbouring forest biomes blend into each other, and sand rounds off where water touches only at a corner.
 
 ### Forests and trees
 
@@ -112,6 +115,7 @@ Depending on the creature, the player can **pet**, **soothe** or **strike** near
 ### Player survival
 
 - Health is represented by HP and can regenerate outside combat.
+- A heads-up display at the top of the screen shows the day, time of day and season, an HP bar, an oxygen bar (while underwater or below full), and wood, coin and mineral counts.
 - Taking damage can trigger knockback and a temporary invulnerability window.
 - Cold and extreme-cold mountain zones create environmental hazards.
 - Climbing consumes grip; exhausted grip or a slip can cause a fall.
@@ -185,7 +189,7 @@ On supported mobile browsers, the game requests fullscreen landscape mode when a
 
 ## Menus, audio and saving
 
-The title screen offers **New World**, **Continue**, **Settings** and **Credits**. New World creates a new random seed. Continue is enabled when a valid local save is available.
+The title screen offers **New World**, **Continue**, **Settings** and **Credits**. New World creates a new random seed. Continue is enabled when a valid local save is available; without one it reads "NO SAVE YET".
 
 Background music currently includes:
 
@@ -241,8 +245,9 @@ pixel-world/
 │   ├── mobs/                # Wildlife types, AI, spawning and rendering
 │   ├── player/              # Player, movement, climbing and swimming
 │   ├── systems/             # Input, crafting, saving and tree animation
-│   ├── styles/              # Responsive interface styling
-│   └── world/               # Terrain, chunks, structures, time and world layers
+│   ├── styles/              # Responsive interface styling (main.css, ui-polish.css)
+│   ├── ui/                  # HUD: day clock, vitals and resource counters
+│   └── world/               # Terrain, chunks, ground textures, structures, time and world layers
 ├── tests/                   # Unit and system tests
 ├── index.html               # Title screen and game UI
 ├── package.json
@@ -314,6 +319,7 @@ The project is an expanding exploration/survival prototype, not yet the full cit
 - PWA offline caching and install experience.
 - More soundtrack tracks and biome-/situation-aware adaptive music.
 - Comprehensive live-browser and real-device performance testing.
+- A real-browser and Android check of the ground textures and HUD layout; smoother pixels at fractional zoom.
 
 For the detailed phased roadmap and acceptance criteria, see [DETAILED_DEVELOPMENT_PLAN.md](https://github.com/tanvirpersonal/pixel-world/blob/2/DETAILED_DEVELOPMENT_PLAN.md).
 
