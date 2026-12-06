@@ -147,3 +147,21 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` implemented, validated and c
 - [x] src/engines/village/Trade.ts
 - [x] tests/engines/village/Routine.test.ts
 - [x] tests/engines/village/Trade.test.ts
+
+## Wildlife engine (src/engines/wildlife/)
+- [x] src/engines/wildlife/types.ts
+- [x] src/engines/wildlife/registry.ts
+- [x] src/engines/wildlife/ecology.ts
+- [x] src/engines/wildlife/brain.ts
+- [x] src/engines/wildlife/spawn.ts
+- [x] src/engines/wildlife/render.ts
+- [x] src/engines/wildlife/index.ts
+- [x] src/engines/wildlife/README.md
+- [x] src/engines/wildlife/groups/define.ts
+- [x] src/engines/wildlife/groups/mammals.ts
+- [x] src/engines/wildlife/groups/birds.ts
+- [x] src/engines/wildlife/groups/reptiles.ts
+- [x] src/engines/wildlife/groups/amphibians.ts
+- [x] src/engines/wildlife/groups/fish.ts
+- [x] src/engines/wildlife/groups/arthropods.ts
+- [x] tests/engines/wildlife/Wildlife.test.ts
